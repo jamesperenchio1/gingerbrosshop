@@ -24,7 +24,7 @@ function Loading() {
 }
 
 /** Ginger Fizz + Ginger Tea (with pack sizes), the mixed bundles, subscription strip. */
-export function DrinksLineup({ headingLevel = 'h3' }: { headingLevel?: 'h2' | 'h3' }) {
+export function DrinksLineup({ headingLevel = 'h3', priorityFirst = false }: { headingLevel?: 'h2' | 'h3'; priorityFirst?: boolean }) {
   const { t } = useI18n();
   const { products, loading, error } = useCatalog();
   const ids = useMemo(() => products.map((p) => p.id), [products]);
@@ -48,7 +48,7 @@ export function DrinksLineup({ headingLevel = 'h3' }: { headingLevel?: 'h2' | 'h
 
   return (
     <div className="space-y-8 md:space-y-10">
-      {fizz.length > 0 && <DrinkCard kind="fizz" options={fizz} review={reviews[fizz[0].product.id]} priority headingLevel={headingLevel} />}
+      {fizz.length > 0 && <DrinkCard kind="fizz" options={fizz} review={reviews[fizz[0].product.id]} priority={priorityFirst} headingLevel={headingLevel} />}
       {tea.length > 0 && <DrinkCard kind="tea" options={tea} review={reviews[tea[0].product.id]} headingLevel={headingLevel} />}
 
       {mix.length > 0 && (
@@ -170,7 +170,7 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
             </Tabs.Content>
           </Tabs.Root>
         ) : (
-          <DrinksLineup headingLevel={isPage ? 'h2' : 'h3'} />
+          <DrinksLineup headingLevel={isPage ? 'h2' : 'h3'} priorityFirst={isPage} />
         )}
 
         {!isPage && hasEquipment && (

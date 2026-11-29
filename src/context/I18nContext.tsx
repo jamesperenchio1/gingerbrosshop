@@ -106,6 +106,7 @@ const translations: Record<Locale, Record<string, string>> = {
     removedItem: 'Removed {name}',
     undo: 'Undo',
     genericError: 'Something went wrong. Please try again.',
+    inAppBrowserHint: 'Trouble checking out? Tap ••• and choose "Open in browser".',
 
     // Delivery estimate. `{date}` is formatted per locale, so Thai gets Thai
     // weekdays and months rather than an English date inside Thai copy.
@@ -354,6 +355,7 @@ const translations: Record<Locale, Record<string, string>> = {
     removedItem: 'ลบ {name} แล้ว',
     undo: 'เลิกทำ',
     genericError: 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง',
+    inAppBrowserHint: 'ชำระเงินไม่สำเร็จ? แตะ ••• แล้วเลือก "เปิดในเบราว์เซอร์"',
 
     // Delivery estimate (Thai)
     deliverByNow: 'สั่งเลย รับของภายใน {date}',

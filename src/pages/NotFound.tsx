@@ -3,7 +3,7 @@ import SEO from '@/components/SEO';
 
 export default function NotFound() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-charcoal px-6 pt-20 text-cream">
+    <div className="flex min-h-screen min-h-svh items-center justify-center bg-charcoal px-6 pt-20 text-cream">
       <SEO
         title="Page Not Found | GingerBros"
         description="Sorry, we couldn't find that page. Browse Ginger Fizz and Ginger Tea, or head back to the homepage."

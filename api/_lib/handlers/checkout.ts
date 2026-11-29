@@ -6,6 +6,7 @@ import { getCredit } from '../credits.js';
 import { multiBuyDiscount, bottlesFromMetadata, type BottleLine } from '../multiBuy.js';
 import { captureServerEvent, anonymousId, cartProperties } from '../posthog.js';
 import { str } from '../input.js';
+import { SITE_URL } from '../email.js';
 
 interface CheckoutLine {
   // The Stripe price ID to purchase. `id` is accepted as a legacy alias.
@@ -180,9 +181,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  const origin =
-    (req.headers.origin as string | undefined) ??
-    `https://${req.headers.host}`;
+  // In-app browsers (Instagram, Facebook) post with `Origin: null`, and a
+  // missing Origin made this fall back to the Vercel host header. Either way
+  // Stripe was handed a success_url like "null/order/success", so the shopper
+  // who paid came back to a broken page (or none at all). The site has exactly
+  // one public origin, so use it unconditionally.
+  const origin = SITE_URL;
+
+  const splitCheckout = req.body?.splitCheckout === true;
 
   const mode: Stripe.Checkout.SessionCreateParams.Mode = hasSubscription ? 'subscription' : 'payment';
 
@@ -288,7 +294,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const session = await stripe.checkout.sessions.create({
       mode,
       line_items: lineItems,
-      success_url: `${origin}/order/success?session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${origin}/order/success?session_id={CHECKOUT_SESSION_ID}${splitCheckout ? '&pending_subscription=1' : ''}`,
       cancel_url: `${origin}/?checkout=cancelled`,
       shipping_address_collection: { allowed_countries: ['TH'] },
       phone_number_collection: { enabled: true },

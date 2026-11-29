@@ -148,7 +148,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     // Don't overwrite the saved cart with the empty pre-restore state.
     if (!restored.current) return;
     const toStore = { items: state.items, isOpen: false };
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(toStore));
+    // Storage throws when the browser blocks it (private mode, some in-app
+    // WebViews). The cart still works for this visit; it just isn't remembered,
+    // and a throw here used to take the whole app down with it.
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(toStore));
+    } catch {
+      // ignore
+    }
     const email = typeof window !== 'undefined' ? getCartEmail() : null;
     const subtotal = state.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const id = window.setTimeout(() => { snapshotCart(email, state.items, subtotal); }, 1500);

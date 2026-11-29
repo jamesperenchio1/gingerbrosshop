@@ -69,7 +69,7 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
         type="button"
         aria-label={`Fewer ${label}`}
         onClick={() => onChange(Math.max(0, value - 1))}
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-cream/15 text-cream hover:bg-cream/25 disabled:opacity-40"
+        className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full bg-cream/15 text-cream hover:bg-cream/25 disabled:opacity-40"
         disabled={value <= 0}
       >
         <Minus className="h-4 w-4" />
@@ -79,7 +79,7 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
         type="button"
         aria-label={`More ${label}`}
         onClick={() => onChange(Math.min(MAX_SAMPLES_PER_DRINK, value + 1))}
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-amber text-deep-brown hover:bg-warm-gold disabled:opacity-40"
+        className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full bg-amber text-deep-brown hover:bg-warm-gold disabled:opacity-40"
         disabled={value >= MAX_SAMPLES_PER_DRINK}
       >
         <Plus className="h-4 w-4" />
@@ -126,19 +126,32 @@ function WholesaleForm() {
   const toggleDrink = (d: Drink) => setDrinks((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   const sampleTotal = sampleFizz + sampleTea;
 
+  // Errors are shown at the bottom next to the submit button, so pull the
+  // offending field into view instead of leaving the user staring at a
+  // paragraph they cannot associate with anything on screen.
+  const focusField = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     if (!wantsQuote && !wantsSamples) {
       setError('Tick at least one: a price quote or free samples.');
+      focusField('wholesale-options');
       return;
     }
     if (wantsSamples && sampleTotal === 0) {
       setError('Choose how many sample bottles you would like.');
+      focusField('wholesale-samples');
       return;
     }
     if (wantsSamples && !address.trim()) {
       setError('Add an address so we know where to send your samples.');
+      focusField('wholesale-address');
       return;
     }
 
@@ -233,7 +246,7 @@ function WholesaleForm() {
       </section>
 
       {/* 2 — what */}
-      <section>
+      <section id="wholesale-options" tabIndex={-1} className="scroll-mt-24 outline-none">
         <StepTitle n={2}>What do you need?</StepTitle>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TickCard checked={wantsQuote} onChange={setWantsQuote} title="A price quote" desc="Trade prices for your venue." />
@@ -241,10 +254,38 @@ function WholesaleForm() {
         </div>
       </section>
 
-      {/* 3a — samples */}
-      {wantsSamples && (
+      {/* 3 — quote */}
+      {wantsQuote && (
         <section className="rounded-2xl border border-cream/20 bg-cream/5 p-4 sm:p-5">
-          <StepTitle n={3}>How many sample bottles?</StepTitle>
+          <StepTitle n={3}>Tell us about your quote</StepTitle>
+          <p className="mb-2 font-body text-[13px] text-cream/70">Which drinks? Tap all that apply.</p>
+          <div className="flex flex-wrap gap-2">
+            {DRINKS.map((d) => (
+              <Chip key={d.name} active={drinks.includes(d.name)} onClick={() => toggleDrink(d.name)}>{d.name}</Chip>
+            ))}
+            <Chip active={sixPacks} onClick={() => setSixPacks((v) => !v)}>6-packs for retail shelves</Chip>
+          </div>
+          <p className="mt-4 mb-2 font-body text-[13px] text-cream/70">Roughly how much per month?</p>
+          <div className="flex flex-wrap gap-2">
+            {VOLUMES.map((v) => (
+              <Chip key={v} active={volume === v} onClick={() => setVolume(volume === v ? '' : v)}>{v}</Chip>
+            ))}
+          </div>
+          <label htmlFor="wholesale-cold-chain" className="mt-4 flex cursor-pointer touch-manipulation select-none items-start gap-3 py-1">
+            <input id="wholesale-cold-chain" type="checkbox" checked={coldChain} onChange={(e) => setColdChain(e.target.checked)}
+              className="mt-1 h-5 w-5 shrink-0 accent-[#F2B632]" />
+            <span className="font-body text-[14px] text-cream">
+              Cold-chain delivery
+              <span className="block text-[12px] text-cream/65">Insulated box with ice packs (extra charge). Otherwise standard courier.</span>
+            </span>
+          </label>
+        </section>
+      )}
+
+      {/* 4 — samples (kept last so ticking it never shifts the fields above) */}
+      {wantsSamples && (
+        <section id="wholesale-samples" tabIndex={-1} className="scroll-mt-24 rounded-2xl border border-cream/20 bg-cream/5 p-4 outline-none sm:p-5">
+          <StepTitle n={wantsQuote ? 4 : 3}>How many sample bottles?</StepTitle>
           <ul className="divide-y divide-cream/15">
             {[
               { name: 'Ginger Fizz', note: DRINKS[0].note, value: sampleFizz, set: setSampleFizz },
@@ -265,34 +306,6 @@ function WholesaleForm() {
           <label htmlFor="wholesale-address" className="mt-4 mb-1.5 block font-body text-[13px] text-cream/70">Where should we send them? *</label>
           <textarea id="wholesale-address" rows={2} value={address} onChange={(e) => setAddress(e.target.value)}
             placeholder="Venue name, street, district, province, postcode" className={`${INPUT} resize-none`} />
-        </section>
-      )}
-
-      {/* 3b — quote */}
-      {wantsQuote && (
-        <section className="rounded-2xl border border-cream/20 bg-cream/5 p-4 sm:p-5">
-          <StepTitle n={wantsSamples ? 4 : 3}>Tell us about your quote</StepTitle>
-          <p className="mb-2 font-body text-[13px] text-cream/70">Which drinks? Tap all that apply.</p>
-          <div className="flex flex-wrap gap-2">
-            {DRINKS.map((d) => (
-              <Chip key={d.name} active={drinks.includes(d.name)} onClick={() => toggleDrink(d.name)}>{d.name}</Chip>
-            ))}
-            <Chip active={sixPacks} onClick={() => setSixPacks((v) => !v)}>6-packs for retail shelves</Chip>
-          </div>
-          <p className="mt-4 mb-2 font-body text-[13px] text-cream/70">Roughly how much per month?</p>
-          <div className="flex flex-wrap gap-2">
-            {VOLUMES.map((v) => (
-              <Chip key={v} active={volume === v} onClick={() => setVolume(volume === v ? '' : v)}>{v}</Chip>
-            ))}
-          </div>
-          <label className="mt-4 flex cursor-pointer items-start gap-3">
-            <input type="checkbox" checked={coldChain} onChange={(e) => setColdChain(e.target.checked)}
-              className="mt-1 h-4 w-4 accent-[#F2B632]" />
-            <span className="font-body text-[14px] text-cream">
-              Cold-chain delivery
-              <span className="block text-[12px] text-cream/65">Insulated box with ice packs (extra charge). Otherwise standard courier.</span>
-            </span>
-          </label>
         </section>
       )}
 

@@ -282,7 +282,13 @@ async function handle(request: Request): Promise<Response> {
       if (body.includes('data-prerendered=')) {
         return new Response(body, {
           status: 200,
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=0, must-revalidate' },
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            // Prerendered markup is identical for every visitor, so let the CDN
+            // hold it for a few minutes instead of paying the internal fetch on
+            // every request. HTML stays revalidated from the browser's side.
+            'Cache-Control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400',
+          },
         });
       }
     }

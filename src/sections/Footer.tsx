@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useI18n } from '@/context/I18nContext';
 import { POPULAR_GUIDE_SLUGS, GUIDE_SHORT_LABELS, guidesFor } from '@/lib/guideIndex';
+import { openExternalLink } from '@/lib/inAppBrowser';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
@@ -65,7 +66,7 @@ export default function Footer() {
             <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2">
               {socials.map((s) => (
                 <li key={s.label}>
-                  <a href={s.href} target="_blank" rel="noopener noreferrer" className="font-body text-[12px] font-semibold uppercase tracking-[0.1em] text-cream/90 hover:text-ginger">
+                  <a href={s.href} target="_blank" rel="noopener noreferrer" onClick={(e) => openExternalLink(e, s.href)} className="font-body text-[12px] font-semibold uppercase tracking-[0.1em] text-cream/90 hover:text-ginger">
                     {s.label}
                   </a>
                 </li>

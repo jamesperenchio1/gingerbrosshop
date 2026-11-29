@@ -183,7 +183,7 @@ export default function FAQPage() {
   };
 
   return (
-    <div className="min-h-screen bg-warm-white">
+    <div className="min-h-screen min-h-svh bg-warm-white">
       <SEO
         route="/faq"
         jsonLd={faqSchema}

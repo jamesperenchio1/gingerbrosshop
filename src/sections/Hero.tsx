@@ -1,24 +1,19 @@
 import { useRef } from 'react';
 import { Link } from 'react-router';
 import { useI18n } from '@/context/I18nContext';
-import { useReveal } from '@/lib/reveal';
 import ResponsiveImage from '@/components/ResponsiveImage';
 
 /**
  * Charcoal stage, poster-size type, the two real bottles lit from behind.
- * The headline is the LCP element (text, so it paints with the first byte);
- * the bottles are high-priority responsive images.
+ * Everything paints with the prerendered HTML — nothing here is hidden behind
+ * a reveal animation, because the bottles are a candidate LCP element and
+ * `opacity: 0` until hydration would push their paint (and LCP) back to
+ * hydration + 250ms.
  */
 export default function Hero() {
   const { t } = useI18n();
   const sectionRef = useRef<HTMLElement>(null);
   const bottlesRef = useRef<HTMLDivElement>(null);
-
-  // Only the bottles animate in: the headline is the LCP element and must
-  // paint with the first frame.
-  useReveal(sectionRef, (reveal) => {
-    reveal(bottlesRef.current, { y: 40, scale: 0.96, duration: 0.9, delay: 0.25, immediate: true });
-  });
 
   return (
     <section
@@ -40,7 +35,10 @@ export default function Hero() {
               so the four-line headline never pushes the CTAs below the fold.
               `11vw` scaled with the screen instead of the column, which put the
               buttons ~500px off-screen on a 1400x800 laptop. */}
-          <h1 id="hero-title" className="font-poster text-[clamp(3.4rem,min(8.5vw,12.5svh),7.4rem)]">
+          <h1
+            id="hero-title"
+            className="font-poster text-[clamp(3.4rem,8.5vw,7.4rem)] text-[clamp(3.4rem,min(8.5vw,12.5svh),7.4rem)]"
+          >
             <span className="block">{t('heroHeadline1')}</span>
             <span className="block text-ginger">{t('heroHeadline2')}</span>
           </h1>

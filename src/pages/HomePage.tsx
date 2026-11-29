@@ -42,7 +42,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-warm-white">
+    <div className="min-h-screen min-h-svh bg-warm-white">
       <SEO route="/" jsonLd={[siteGraph(), productListSchema, faqSchema]} />
       <Hero />
       <Ticker />

@@ -15,7 +15,7 @@ import { Toaster } from '@/components/ui/sonner';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import BackToTop from '@/components/BackToTop';
 import { REFERRAL_CODE_STORAGE_KEY } from '@/lib/checkout';
-import { isLinkHost } from '@/lib/linkpage';
+import { isLinkHost } from '@/lib/linkhost';
 import { localeFromPath } from '@/lib/locale';
 import { trackPageView } from '@/lib/metaPixel';
 import { capturePageView, captureEvent } from '@/lib/posthog';
@@ -69,7 +69,12 @@ function ReferralCapture() {
     const ref = new URLSearchParams(location.search).get('ref');
     if (ref) {
       const code = ref.toUpperCase();
-      localStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code);
+      try {
+        localStorage.setItem(REFERRAL_CODE_STORAGE_KEY, code);
+      } catch {
+        // Storage blocked (in-app private mode): the code still rides along
+        // for this visit via the URL, it just isn't remembered.
+      }
       captureEvent('referral_link_visited', { referral_code: code });
     }
   }, [location.search]);
@@ -114,7 +119,7 @@ function SkipLink() {
 /** Lightweight branded fallback while a lazy page chunk loads. */
 function PageLoader() {
   return (
-    <div className="min-h-screen bg-warm-white flex items-center justify-center">
+    <div className="min-h-screen min-h-svh bg-warm-white flex items-center justify-center">
       <div className="w-8 h-8 border-2 border-deep-brown/20 border-t-deep-brown rounded-full animate-spin" />
     </div>
   );
@@ -184,6 +189,9 @@ function AppContent() {
  * the screen while it is open (and is full-width on mobile), so a toast there
  * lands on top of the checkout button and footer links. While the drawer is
  * open, move toasts to the top centre, clear of the drawer header.
+ *
+ * On phones the closed position also clears the sticky add-to-cart bar on
+ * product pages and the in-app browser's toolbar (safe-area inset).
  */
 function AppToaster() {
   const { state } = useCart();
@@ -191,6 +199,7 @@ function AppToaster() {
     <Toaster
       position={state.isOpen ? 'top-center' : 'bottom-right'}
       offset={state.isOpen ? { top: 84 } : undefined}
+      mobileOffset={state.isOpen ? { top: 84 } : { bottom: 'calc(5.5rem + env(safe-area-inset-bottom, 0px))' }}
     />
   );
 }
@@ -233,8 +242,11 @@ export default function App() {
 
   return (
     <I18nProvider locale={locale}>
-      <CartProvider>
-        <ErrorBoundary>
+      {/* The boundary sits above the cart so a failure inside the cart (or in
+          one of its effects) renders the recoverable error screen instead of
+          blanking the app. Provider ordering is unchanged. */}
+      <ErrorBoundary>
+        <CartProvider>
           <SkipLink />
           <AnnouncementBar />
           <Navigation />
@@ -243,13 +255,13 @@ export default function App() {
           </main>
           <Footer />
           <CartDrawer />
-        </ErrorBoundary>
-        <AppToaster />
-        <PromoNotice />
-        <BackToTop />
-        <Analytics />
-        <SpeedInsights />
-      </CartProvider>
+          <AppToaster />
+          <PromoNotice />
+          <BackToTop />
+          <Analytics />
+          <SpeedInsights />
+        </CartProvider>
+      </ErrorBoundary>
     </I18nProvider>
   );
 }

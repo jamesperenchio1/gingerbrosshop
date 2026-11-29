@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { clearStoredPromo } from '@/lib/promo';
 import { useSearchParams, Link } from 'react-router';
 import { CheckCircle, Package, Truck, Mail, FileText, Settings, Home, Gift } from 'lucide-react';
-import { useCart } from '@/context/CartContext';
-import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, startCheckout } from '@/lib/checkout';
+import { useCart, loadState } from '@/context/CartContext';
+import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, PENDING_SUBSCRIPTION_CHECKOUT_PARAM, startCheckout } from '@/lib/checkout';
+import { openExternalLink } from '@/lib/inAppBrowser';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent, identifyUser } from '@/lib/posthog';
 import type { CartItem } from '@/types/cart';
 import SEO from '@/components/SEO';
 import CopyButton from '@/components/CopyButton';
+import InAppBrowserHint from '@/components/InAppBrowserHint';
 import ReferralCard from '@/components/ReferralCard';
 import ReorderButton from '@/components/ReorderButton';
 
@@ -115,19 +117,33 @@ export default function OrderSuccess() {
     ran.current = true;
 
     // A mixed cart pays in two Stripe sessions: one-time items first, then the
-    // subscription. This flag is set right before redirecting to the first session,
-    // so landing back here with it set means the subscription leg still needs to run.
-    const isSplitCheckout = sessionStorage.getItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY) === '1';
-    sessionStorage.removeItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY);
+    // subscription. The flag rides in the success URL so it survives the hand-off
+    // from Instagram/Facebook's in-app browser into the system browser, where
+    // sessionStorage is a different, empty store; the stored copy is the fallback
+    // for the same-tab case.
+    let isSplitCheckout = searchParams.get(PENDING_SUBSCRIPTION_CHECKOUT_PARAM) === '1';
+    try {
+      if (sessionStorage.getItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY) === '1') isSplitCheckout = true;
+      sessionStorage.removeItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY);
+    } catch {
+      // Storage blocked (in-app private mode): the URL flag above still works.
+    }
 
     if (isSplitCheckout) {
-      const remaining = state.items.filter((i) => i.isSubscription);
-      state.items.filter((i) => !i.isSubscription).forEach((i) => removeItem(i.id));
+      // The cart provider restores the saved cart in an effect that runs after
+      // this one, so read the persisted copy rather than the still-empty state.
+      const saved = state.items.length > 0 ? state.items : loadState().items;
+      const remaining = saved.filter((i) => i.isSubscription);
+      saved.filter((i) => !i.isSubscription).forEach((i) => removeItem(i.id));
       setPendingSubscriptionItems(remaining);
     } else {
       clearCart();
     }
-    localStorage.removeItem('gingerbros-cart-note');
+    try {
+      localStorage.removeItem('gingerbros-cart-note');
+    } catch {
+      // Storage blocked; the note was never saved.
+    }
     clearStoredPromo();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -226,7 +242,7 @@ export default function OrderSuccess() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-warm-white flex items-center justify-center">
+      <div className="min-h-screen min-h-svh bg-warm-white flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-deep-brown/20 border-t-deep-brown rounded-full animate-spin" />
       </div>
     );
@@ -234,7 +250,7 @@ export default function OrderSuccess() {
 
   if (error || !order) {
     return (
-      <div className="min-h-screen bg-warm-white flex items-center justify-center px-6">
+      <div className="min-h-screen min-h-svh bg-warm-white flex items-center justify-center px-6">
         <div className="text-center max-w-md">
           <h1 className="font-display text-2xl text-deep-brown mb-3">Order Not Found</h1>
           <p className="font-body text-earth mb-6">{error || "We couldn't find your order details."}</p>
@@ -264,7 +280,7 @@ export default function OrderSuccess() {
   const hasBreakdown = order.amountSubtotal != null;
 
   return (
-    <div className="min-h-screen bg-warm-white">
+    <div className="min-h-screen min-h-svh bg-warm-white">
       <SEO
         title="Thank You for Your Order | GingerBros"
         description="Your GingerBros order has been confirmed. Check your email for the receipt and tracking updates."
@@ -282,6 +298,8 @@ export default function OrderSuccess() {
             Your order is confirmed{order.customerEmail ? <>. A receipt is on its way to <span className="text-deep-brown font-medium">{order.customerEmail}</span></> : ''}.
           </p>
         </div>
+
+        <InAppBrowserHint className="mb-6 text-center" />
 
         {/* Split-checkout: subscription leg still to run */}
         {pendingSubscriptionItems.length > 0 && (
@@ -444,6 +462,7 @@ export default function OrderSuccess() {
           {receiptUrl && (
             <a
               href={receiptUrl}
+              onClick={(e) => openExternalLink(e, receiptUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 bg-white border border-soft-peach rounded-full py-3 font-body font-medium text-[14px] text-deep-brown hover:border-amber transition-colors"

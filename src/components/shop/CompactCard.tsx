@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useI18n } from '@/context/I18nContext';
 import ResponsiveImage from '@/components/ResponsiveImage';
 import { useAddProduct } from '@/components/shop/useAddProduct';
+import { captureEvent } from '@/lib/posthog';
 import { prefetchProductDetail } from '@/lib/prefetch';
 import { defaultPrice, hasVariantPrices, stockStatus, type CatalogProduct } from '@/lib/catalog';
 
@@ -50,7 +51,19 @@ export default function CompactCard({ product, perBottle, saving, subtitle, land
         ) : null}
       </div>
       <h3 className="font-display text-[1.1rem] font-bold leading-tight text-deep-brown">
-        <Link to={`/product/${product.id}`} className="outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']">
+        <Link
+          to={`/product/${product.id}`}
+          data-ph-capture-attribute-product-id={product.id}
+          onClick={() =>
+            captureEvent('product_card_clicked', {
+              product_id: product.id,
+              product_name: product.name,
+              value: price?.unitAmount,
+              surface: landscape ? 'bundle_grid' : 'compact_grid',
+            })
+          }
+          className="outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
+        >
           {product.name}
         </Link>
       </h3>

@@ -14,7 +14,7 @@
 //   - Catalog: live API first, then scripts/catalog.snapshot.json (refresh with
 //     `node scripts/snapshot-catalog.mjs`), so a transient API blip does not
 //     drop product pages.
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -69,8 +69,33 @@ const CHUNK_FOR = [
   [/^\/shop/, 'ShopPage'], [/^\/story/, 'StoryPage'], [/^\/find-us/, 'FindUsPage'], [/^\/orders/, 'OrdersPage'],
 ];
 
+// The three faces that paint above the fold. The browser only discovers them
+// after parsing the CSS bundle (HTML -> CSS -> font serial), which puts two
+// round-trips in front of the LCP text, so preload them by name. Filenames are
+// content-hashed by Vite, so resolve them from dist/assets at build time.
+const LCP_FONTS = [
+  'bricolage-grotesque-latin-wght-normal',
+  'inter-latin-wght-normal',
+  'anuphan-thai-wght-normal',
+];
+let fontPreloadCache = null;
+async function fontPreloads() {
+  if (fontPreloadCache !== null) return fontPreloadCache;
+  let files = [];
+  try {
+    files = await readdir(path.join(dist, 'assets'));
+  } catch {
+    files = [];
+  }
+  fontPreloadCache = LCP_FONTS.flatMap((base) => {
+    const hit = files.find((f) => f.startsWith(`${base}-`) && f.endsWith('.woff2'));
+    return hit ? [`<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/${hit}">`] : [];
+  }).join('\n');
+  return fontPreloadCache;
+}
+
 // Preload the above-the-fold image(s) so they download in parallel with the JS.
-function resourceHints(route, html, manifest) {
+async function resourceHints(route, html, manifest) {
   const tags = [];
   const bare = route.replace(/^\/th(?=\/|$)/, '') || '/';
   const chunk = CHUNK_FOR.find(([re]) => re.test(bare))?.[1];
@@ -100,7 +125,7 @@ function resourceHints(route, html, manifest) {
     const src = img?.match(/\ssrc="([^"]+)"/)?.[1];
     if (src) tags.push(`<link rel="preload" as="image" href="${src}" fetchpriority="high">`);
   }
-  return tags.join('\n');
+  return [await fontPreloads(), ...tags].filter(Boolean).join('\n');
 }
 
 const escapeJson = (obj) => JSON.stringify(obj).replace(/</g, '\\u003c');
@@ -219,9 +244,10 @@ async function main() {
       if (!rendered.html || rendered.html.length < 500) throw new Error('empty render');
       const { body: html, head } = hoistHead(rendered.html);
       const lang = route === '/th' || route.startsWith('/th/') ? 'th' : 'en';
+      const hints = await resourceHints(route, html, manifest);
       let page = stripShellSeo(template)
         .replace('<html lang="en">', `<html lang="${lang}">`)
-        .replace('</head>', `${rendered.head}${head}\n${resourceHints(route, html, manifest)}\n</head>`)
+        .replace('</head>', `${rendered.head}${head}\n${hints}\n</head>`)
         .replace('<div id="root"></div>', `${catalogTag}<div id="root" data-prerendered="${route}">${html}</div>`);
       const out = route === '/' ? path.join(dist, 'index.html') : path.join(dist, route, 'index.html');
       await mkdir(path.dirname(out), { recursive: true });

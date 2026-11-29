@@ -46,7 +46,7 @@ export default function PromoNotice() {
   return (
     <div
       role="status"
-      className="fixed left-3 bottom-3 z-40 flex items-center gap-2 rounded-full bg-deep-brown text-cream pl-4 pr-2 py-2 shadow-lg font-body text-[13px]"
+      className="fixed left-3 bottom-3 max-md:bottom-[calc(10rem_+_env(safe-area-inset-bottom,0px))] z-40 flex items-center gap-2 rounded-full bg-deep-brown text-cream pl-4 pr-2 py-2 shadow-lg font-body text-[13px]"
     >
       <span>
         <strong className="font-semibold">{label(promo.percentOff, promo.amountOff)}</strong> applied · {promo.code}

@@ -6,7 +6,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -19,7 +21,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -32,7 +36,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -45,7 +51,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -58,7 +66,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -71,7 +81,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -84,7 +96,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -97,7 +111,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -110,7 +126,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -123,7 +141,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1600,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -136,7 +156,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2000,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       497
     ],
@@ -147,7 +169,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2000,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       506
     ],
@@ -158,7 +182,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 5721,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -171,7 +197,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 5692,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -184,7 +212,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 5748,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -197,7 +227,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1316,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -210,7 +242,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2400,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -223,7 +257,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2400,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -236,7 +272,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2400,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -249,7 +287,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1350,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1080
@@ -261,7 +301,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1350,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1080
@@ -273,7 +315,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1350,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1080
@@ -285,7 +329,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1350,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1080
@@ -297,7 +343,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1350,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1080
@@ -309,7 +357,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2400,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -322,7 +372,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1477,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1108
@@ -334,7 +386,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 1477,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1108
@@ -346,7 +400,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2400,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,
@@ -359,7 +415,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "h": 2400,
     "widths": [
       160,
+      240,
       320,
+      360,
       480,
       800,
       1200,

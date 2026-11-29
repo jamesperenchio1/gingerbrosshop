@@ -23,7 +23,14 @@ export function prefetchProductDetail() {
 export function prefetchProductDetailWhenIdle() {
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
   if (conn?.saveData || /(^|-)(2g|3g)$/.test(conn?.effectiveType ?? '')) return;
-  const ric = window.requestIdleCallback as typeof window.requestIdleCallback | undefined;
-  if (ric) ric(() => prefetchProductDetail(), { timeout: 4000 });
-  else window.setTimeout(prefetchProductDetail, 2500);
+  // Only after the page has finished loading, and with no timeout: the point is
+  // to use spare bandwidth, not to compete with the hero image, fonts and the
+  // analytics bundle for it during LCP.
+  const run = () => {
+    const ric = window.requestIdleCallback as typeof window.requestIdleCallback | undefined;
+    if (ric) ric(() => prefetchProductDetail());
+    else window.setTimeout(prefetchProductDetail, 4000);
+  };
+  if (document.readyState === 'complete') run();
+  else window.addEventListener('load', run, { once: true });
 }

@@ -412,7 +412,7 @@ export default function ProductDetail() {
 
   if (loading && !product) {
     return (
-      <div className="min-h-screen bg-warm-white">
+      <div className="min-h-screen min-h-svh bg-warm-white">
         <div className="max-w-[1100px] mx-auto px-6 pb-10 pt-24 md:pb-16 md:pt-28 grid grid-cols-1 md:grid-cols-2 gap-10">
           <div>
             <Skeleton className="w-full h-[480px] md:h-[600px] rounded-xxl mb-4" />
@@ -586,7 +586,7 @@ export default function ProductDetail() {
   const packIndex = packOpts.findIndex((o) => o.product.id === product.id);
 
   return (
-    <div className="min-h-screen bg-warm-white">
+    <div className="min-h-screen min-h-svh bg-warm-white">
       <SEO
         title={drinkSeo(product.id, product.name)?.title ?? product.name}
         description={(drinkSeo(product.id, product.name)?.description ?? content.seoDescription ?? content.headline ?? description).slice(0, 300)}
@@ -598,7 +598,7 @@ export default function ProductDetail() {
         jsonLd={[productJsonLd, breadcrumbJsonLd]}
       />
 
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-20 sm:pt-24 md:pt-28 pb-12 md:pb-16">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-20 sm:pt-24 md:pt-28 pb-[calc(3rem_+_env(safe-area-inset-bottom,0px))] md:pb-16">
 
         {/* ── Hero: Gallery + Info ── */}
         <div ref={galleryScopeRef} className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
@@ -1179,7 +1179,7 @@ export default function ProductDetail() {
 
         {/* Sticky mobile Add to Cart bar */}
         {showStickyAtc && (
-          <div className="fixed bottom-0 left-0 right-0 z-40 bg-warm-white/95 backdrop-blur-xl border-t border-soft-peach/50 px-4 py-3 md:hidden">
+          <div className="fixed bottom-0 left-0 right-0 z-40 bg-warm-white/95 backdrop-blur-xl border-t border-soft-peach/50 px-4 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))] md:hidden">
             <div className="flex items-center gap-3 max-w-[1280px] mx-auto">
               <img src={thumbUrl(heroName ?? product.id, product.images[0] ?? '')} alt="" className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5" />
               <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold text-deep-brown">{product.name}</span>

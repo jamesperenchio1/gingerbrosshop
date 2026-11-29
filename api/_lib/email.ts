@@ -57,7 +57,7 @@ const BRAND = {
 };
 
 const LOGO_URL = 'https://gingerbrosshop.com/images/logo-email.png';
-const SITE_URL = 'https://gingerbrosshop.com';
+export const SITE_URL = 'https://gingerbrosshop.com';
 const FONT = `'Helvetica Neue',Helvetica,Arial,sans-serif`;
 
 // ---------------------------------------------------------------------------

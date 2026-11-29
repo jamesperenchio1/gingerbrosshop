@@ -22,7 +22,23 @@ captureSourceFromUrl()
 
 // Analytics: load once, after the promo/source params are on record. The
 // wrapper no-ops during SSR and when no project key is configured.
-initPostHog()
+//
+// Deferred until the page has loaded and the main thread is idle: posthog-js is
+// ~130 KB gzipped and its session-recording work competes with the hero image
+// and fonts for bandwidth and CPU during LCP. Events captured before it loads
+// are queued by the wrapper, so nothing is lost.
+function scheduleAnalytics() {
+  const run = () => initPostHog()
+  const idle = window.requestIdleCallback as undefined | ((cb: () => void, opts?: { timeout: number }) => number)
+  const afterLoad = () => {
+    if (idle) idle(run, { timeout: 3000 })
+    else window.setTimeout(run, 1000)
+  }
+  if (document.readyState === 'complete') afterLoad()
+  else window.addEventListener('load', afterLoad, { once: true })
+}
+
+scheduleAnalytics()
 
 const app = <Root />
 

@@ -2,7 +2,7 @@ import { randomInt } from 'crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { Redis } from '@upstash/redis';
 import { rateLimit, getClientIp } from '../rateLimit.js';
-import { getResend, MAIL_FROM_NEWSLETTER, welcomeWithCodeHtml, welcomeHtml } from '../email.js';
+import { getResend, MAIL_FROM_NEWSLETTER, MAIL_FROM_WEBSITE, SELLER_EMAIL, welcomeWithCodeHtml, welcomeHtml } from '../email.js';
 import { sendEmail, withUnsubscribe } from '../mailer.js';
 import { addSubscriber } from '../subscribers.js';
 import { captureServerEvent } from '../posthog.js';
@@ -11,6 +11,32 @@ import { str } from '../input.js';
 function getRedis(): Redis | null {
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) return null;
   try { return Redis.fromEnv(); } catch { return null; }
+}
+
+/**
+ * Tell the shop owner that someone joined the list. Nobody is notified
+ * anywhere else, so without this a signup is invisible until the weekly
+ * export is read. Never throws: a failed notification must not fail the
+ * visitor's subscribe.
+ */
+async function notifySeller(email: string, verificationRequired: boolean) {
+  if (!SELLER_EMAIL) return;
+  try {
+    await sendEmail({
+      from: MAIL_FROM_WEBSITE,
+      to: SELLER_EMAIL,
+      subject: `New newsletter signup: ${email}`,
+      html: [
+        '<h2>New newsletter signup</h2>',
+        `<p><strong>${email}</strong> just asked to join the list.</p>`,
+        verificationRequired
+          ? '<p>They still have to enter the 6-digit code they were emailed, so they are not confirmed yet.</p>'
+          : '<p>Email verification is switched off, so they are on the list already.</p>',
+      ].join(''),
+    });
+  } catch (err) {
+    console.error('Newsletter seller notification failed:', err);
+  }
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -61,6 +87,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
 
       await captureServerEvent('newsletter_subscribed', email, { verification_required: true });
+      await notifySeller(email, true);
       res.status(200).json({ success: true, verification: true });
     } else {
       // Redis not configured — fall back to plain welcome email
@@ -75,6 +102,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       );
 
       await captureServerEvent('newsletter_subscribed', email, { verification_required: false });
+      await notifySeller(email, false);
       res.status(200).json({ success: true, verification: false });
     }
   } catch (err) {

@@ -6,6 +6,7 @@ import StarRating from '@/components/StarRating';
 import TasteMeter from '@/components/shop/TasteMeter';
 import PackPicker from '@/components/shop/PackPicker';
 import { useAddProduct } from '@/components/shop/useAddProduct';
+import { captureEvent } from '@/lib/posthog';
 import { prefetchProductDetail } from '@/lib/prefetch';
 import { stockStatus } from '@/lib/catalog';
 import type { DrinkKind, PackOption } from '@/lib/drinks';
@@ -66,7 +67,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
     <article
       onMouseEnter={prefetchProductDetail}
       onFocus={prefetchProductDetail}
-      className={`grid md:grid-cols-[1.05fr_1fr] rounded-[28px] overflow-hidden shadow-card ${theme.card}`}
+      className={`group relative grid md:grid-cols-[1.05fr_1fr] rounded-[28px] overflow-hidden shadow-card ${theme.card}`}
     >
       <Link
         to={`/product/${product.id}`}
@@ -94,7 +95,25 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
         <span className={`font-body text-[12px] font-semibold uppercase tracking-[0.14em] ${kind === 'tea' ? 'text-ginger' : 'text-rust'}`}>
           {t(kind === 'fizz' ? 'fizzThai' : 'teaThai')}
         </span>
-        <Heading className={`font-poster mt-2 text-[clamp(2.4rem,5vw,3.6rem)] ${theme.ink}`}>{name}</Heading>
+        <Heading className={`font-poster mt-2 text-[clamp(2.4rem,5vw,3.6rem)] ${theme.ink}`}>
+          <Link
+            to={`/product/${product.id}`}
+            data-ph-capture-attribute-product-id={product.id}
+            data-ph-capture-attribute-pack-bottles={selected.bottles}
+            onClick={() =>
+              captureEvent('product_card_clicked', {
+                product_id: product.id,
+                product_name: product.name,
+                pack_bottles: selected.bottles,
+                value: selected.price,
+                surface: headingLevel === 'h2' ? 'shop_page' : 'home',
+              })
+            }
+            className="outline-none after:absolute after:inset-0 after:content-['']"
+          >
+            {name}
+          </Link>
+        </Heading>
         <p className={`mt-2 font-display text-[1.15rem] font-semibold ${theme.ink}`}>{t(kind === 'fizz' ? 'fizzTagline' : 'teaTagline')}</p>
         {review && review.count > 0 && (
           <div className="mt-2 flex items-center gap-1.5">
@@ -108,11 +127,11 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           <TasteMeter kind={kind} tone={kind === 'tea' ? 'dark' : 'light'} />
         </div>
 
-        <div className="mt-7">
+        <div className="relative z-10 mt-7">
           <PackPicker options={options} value={index} onChange={setIndex} tone={kind === 'tea' ? 'dark' : 'light'} label={`${name}: ${t('packSize')}`} />
         </div>
 
-        <div className="mt-6 flex items-end justify-between gap-4">
+        <div className="relative z-10 mt-6 flex items-end justify-between gap-4">
           <div>
             <div className={`font-display text-[2.2rem] font-extrabold leading-none ${theme.ink}`}>฿{selected.price}</div>
             <div className={`mt-1 font-body text-[13px] ${theme.sub}`}>
@@ -134,7 +153,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           onClick={onAdd}
           disabled={out}
           data-testid={kind === 'fizz' ? 'add-to-cart' : 'add-to-cart-tea'}
-          className={`mt-5 w-full rounded-full py-4 font-body text-[14px] font-bold uppercase tracking-[0.1em] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${added ? 'bg-green-ink text-white' : theme.button}`}
+          className={`relative z-10 mt-5 w-full rounded-full py-4 font-body text-[14px] font-bold uppercase tracking-[0.1em] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${added ? 'bg-green-ink text-white' : theme.button}`}
         >
           {out ? t('outOfStock') : added ? '✓ Added' : `${t('addToCart')} · ฿${selected.price}`}
         </button>

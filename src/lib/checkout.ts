@@ -8,6 +8,11 @@ import { captureEvent } from '@/lib/posthog';
 // The success page reads it once to know it should pick up the subscription leg.
 export const PENDING_SUBSCRIPTION_CHECKOUT_KEY = 'gbros-pending-subscription-checkout';
 
+// The same flag carried in the success URL (`?pending_subscription=1`). iOS
+// hands Instagram/Facebook checkouts off to the system browser, where
+// sessionStorage is a different, empty store — the URL survives that jump.
+export const PENDING_SUBSCRIPTION_CHECKOUT_PARAM = 'pending_subscription';
+
 export function getGiftInfo(items: CartItem[]) {
   const giftItem = items.find((i) => i.isGift);
   if (!giftItem) return undefined;
@@ -56,6 +61,13 @@ export async function startCheckout(
     referralCode?: string;
     orderNote?: string;
     deliveryMethod?: DeliveryMethod;
+    /**
+     * First (one-time) leg of a mixed cart: the API appends
+     * `pending_subscription=1` to the success URL so the success page knows a
+     * subscription checkout still has to run, even if the shopper is handed off
+     * to a different browser.
+     */
+    splitCheckout?: boolean;
     /** Background session pre-creation: the shopper hasn't clicked checkout yet, so don't report InitiateCheckout. */
     prefetch?: boolean;
   },
@@ -72,6 +84,7 @@ export async function startCheckout(
       referralCode: options?.referralCode?.trim() || undefined,
       orderNote: options?.orderNote?.trim() || undefined,
       deliveryMethod: options?.deliveryMethod,
+      splitCheckout: options?.splitCheckout || undefined,
       promoCode: getStoredPromo() ?? undefined,
       source: getStoredSource(),
     }),

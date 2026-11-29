@@ -10,6 +10,7 @@ import { optimizedImageUrl } from '@/lib/image';
 import { thumbUrl } from '@/lib/productImages';
 import { useCatalog, stockStatus } from '@/lib/catalog';
 import { useAddProduct } from '@/components/shop/useAddProduct';
+import InAppBrowserHint from '@/components/InAppBrowserHint';
 import type { CartItem } from '@/types/cart';
 import { usePromo, promoDiscount } from '@/lib/promo';
 import { nextDealHint } from '@/lib/multiBuy';
@@ -18,6 +19,23 @@ import { captureEvent } from '@/lib/posthog';
 /** localStorage read that is safe during server rendering. */
 function readLocal(key: string): string | null {
   return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+}
+
+/** localStorage write that never throws (private mode, in-app WebViews). */
+function writeLocal(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage blocked: the choice still applies for this visit.
+  }
+}
+
+function removeLocal(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage blocked: nothing was saved anyway.
+  }
 }
 
 export default function CartDrawer() {
@@ -73,7 +91,7 @@ export default function CartDrawer() {
 
   const handleDeliveryMethodChange = (value: DeliveryMethod) => {
     setDeliveryMethod(value);
-    localStorage.setItem(DELIVERY_METHOD_STORAGE_KEY, value);
+    writeLocal(DELIVERY_METHOD_STORAGE_KEY, value);
     captureEvent('delivery_method_selected', { delivery_method: value });
   };
 
@@ -83,9 +101,9 @@ export default function CartDrawer() {
     // Only report the first time a note gains content, not every keystroke.
     if (next && !orderNote) captureEvent('cart_note_added', { length: next.length });
     if (next) {
-      localStorage.setItem('gingerbros-cart-note', next);
+      writeLocal('gingerbros-cart-note', next);
     } else {
-      localStorage.removeItem('gingerbros-cart-note');
+      removeLocal('gingerbros-cart-note');
     }
   };
 
@@ -114,9 +132,9 @@ export default function CartDrawer() {
     const next = value.toUpperCase();
     setReferralCode(next);
     if (next.trim()) {
-      localStorage.setItem(REFERRAL_CODE_STORAGE_KEY, next);
+      writeLocal(REFERRAL_CODE_STORAGE_KEY, next);
     } else {
-      localStorage.removeItem(REFERRAL_CODE_STORAGE_KEY);
+      removeLocal(REFERRAL_CODE_STORAGE_KEY);
     }
   };
 
@@ -194,7 +212,7 @@ export default function CartDrawer() {
       ? state.items.filter(i => !i.isSubscription)
       : state.items;
     const timer = window.setTimeout(() => {
-      startCheckout(itemsToPrefetch, { referralCode, orderNote, deliveryMethod, prefetch: true })
+      startCheckout(itemsToPrefetch, { referralCode, orderNote, deliveryMethod, splitCheckout: hasMixedCart, prefetch: true })
         .then(url => { if (!cancelled) setPrefetched({ url, key: checkoutKey }); })
         .catch(() => { /* retry on click */ });
     }, 700);
@@ -221,9 +239,14 @@ export default function CartDrawer() {
         // so a mixed cart pays for its one-time items first; the success page picks up
         // the subscription leg automatically once that session completes.
         const oneTimeItems = state.items.filter((i) => !i.isSubscription);
-        sessionStorage.setItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY, '1');
+        try {
+          sessionStorage.setItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY, '1');
+        } catch {
+          // Storage blocked (in-app private mode). The success page also reads
+          // the flag from its URL, so the subscription leg isn't lost.
+        }
         if (prefetchedUrl) trackInitiateCheckout(oneTimeItems);
-        window.location.href = prefetchedUrl ?? await startCheckout(oneTimeItems, { referralCode, orderNote, deliveryMethod });
+        window.location.href = prefetchedUrl ?? await startCheckout(oneTimeItems, { referralCode, orderNote, deliveryMethod, splitCheckout: true });
         return;
       }
       window.location.href = await startCheckout(state.items, { referralCode, orderNote, deliveryMethod });
@@ -273,7 +296,7 @@ export default function CartDrawer() {
         aria-labelledby="cart-title"
         aria-hidden={!state.isOpen}
         inert={!state.isOpen || undefined}
-        className={`fixed top-0 right-0 h-full w-full sm:w-[min(92vw,400px)] bg-warm-white z-[70] shadow-[-8px_0_40px_rgba(61,36,16,0.1)] flex flex-col overflow-y-auto transition-transform duration-300 ${
+        className={`fixed top-0 right-0 h-full max-h-[100dvh] w-full sm:w-[min(92vw,400px)] bg-warm-white z-[70] shadow-[-8px_0_40px_rgba(61,36,16,0.1)] flex flex-col overflow-y-auto transition-transform duration-300 ${
           state.isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -362,7 +385,7 @@ export default function CartDrawer() {
         </div>
 
         {state.items.length > 0 && (
-          <div className="shrink-0 border-t border-soft-peach/50 px-5 py-4 space-y-3">
+          <div className="shrink-0 sticky bottom-0 border-t border-soft-peach/50 bg-warm-white px-5 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] space-y-3">
             {/* Totals */}
             <div className="flex items-center justify-between">
               <span className="font-body text-earth text-[15px]">{t('subtotal')}</span>
@@ -622,6 +645,8 @@ export default function CartDrawer() {
             {checkoutError && (
               <p className="font-body text-[13px] text-center text-rust">{checkoutError}</p>
             )}
+
+            <InAppBrowserHint className="text-center" />
 
             <div className="flex items-center justify-between">
               <button

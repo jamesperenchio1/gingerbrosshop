@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import SEO from '@/components/SEO';
 import { SITE_URL } from '@/constants/site';
+import { openExternalLink } from '@/lib/inAppBrowser';
 
 const CHANNELS = [
   { name: 'gingerbrosshop.com', desc: 'The full range, every pack size and the best deals. Delivered across Thailand, with a cold-chain option.', href: '/shop', cta: 'Shop online', internal: true },
@@ -28,7 +29,7 @@ export default function FindUsPage() {
                 {c.internal ? (
                   <Link to={c.href} className="mt-5 self-start rounded-full bg-charcoal px-6 py-3 font-body text-[13px] font-bold uppercase tracking-[0.08em] text-cream hover:bg-deep-brown">{c.cta} →</Link>
                 ) : (
-                  <a href={c.href} target="_blank" rel="noopener noreferrer" className="mt-5 self-start rounded-full bg-charcoal px-6 py-3 font-body text-[13px] font-bold uppercase tracking-[0.08em] text-cream hover:bg-deep-brown">{c.cta} ↗</a>
+                  <a href={c.href} target="_blank" rel="noopener noreferrer" onClick={(e) => openExternalLink(e, c.href)} className="mt-5 self-start rounded-full bg-charcoal px-6 py-3 font-body text-[13px] font-bold uppercase tracking-[0.08em] text-cream hover:bg-deep-brown">{c.cta} ↗</a>
                 )}
               </li>
             ))}

@@ -13,6 +13,7 @@ import {
 import SocialIcon from './SocialIcon';
 import StickerMedia from './StickerMedia';
 import { captureEvent, identifyUser } from '@/lib/posthog';
+import { openExternalLink } from '@/lib/inAppBrowser';
 
 const CORNER_PX = { square: 0, sm: 8, md: 16, pill: 9999 } as const;
 const THUMB_CORNER_PX = { square: 0, sm: 4, md: 10, pill: 9999 } as const;
@@ -173,6 +174,7 @@ export default function LinkPageView(props: LinkPageViewProps) {
                 onClick={(e) => {
                   if (preview) e.preventDefault();
                   else {
+                    openExternalLink(e, s.url);
                     captureEvent('linkpage_social_clicked', { platform: s.type, page: props.pageUrl });
                     props.onLinkClick?.(`social-${s.type}`);
                   }
@@ -545,7 +547,11 @@ function BlockView({ block, theme, products, preview, srcTag, onClick, onShare, 
         href={href ?? '#'}
         target={preview ? undefined : '_blank'}
         rel="noopener"
-        onClick={(e) => (preview ? e.preventDefault() : onClick())}
+        onClick={(e) => {
+          if (preview) { e.preventDefault(); return; }
+          openExternalLink(e, href ?? '#');
+          onClick();
+        }}
         className={`relative flex items-center gap-3 p-2 pr-4 min-h-[88px] transition-transform hover:scale-[1.02] ${highlightClass(block.highlight)}`}
         style={style}
       >
@@ -576,7 +582,11 @@ function BlockView({ block, theme, products, preview, srcTag, onClick, onShare, 
         href={href ?? '#'}
         target={preview ? undefined : '_blank'}
         rel="noopener noreferrer"
-        onClick={(e) => (preview ? e.preventDefault() : onClick())}
+        onClick={(e) => {
+          if (preview) { e.preventDefault(); return; }
+          openExternalLink(e, href ?? '#');
+          onClick();
+        }}
         className="relative flex items-center justify-center min-h-16 px-16 py-2 transition-transform hover:scale-[1.02] overflow-hidden"
         style={style}
       >
