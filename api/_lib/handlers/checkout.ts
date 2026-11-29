@@ -147,10 +147,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // shopper picks the method in the cart drawer: the flat per-delivery fee by
   // default, or the premium hand-delivered upgrade.
   const HAND_DELIVERED_AMOUNT = 500000; // ฿5,000 in satang
+  // ฿50 recurring delivery prices on the hidden `Delivery` product
+  // (`prod_Ukz7DypaSsM0mD`). Stripe prices are immutable, so moving the fee
+  // creates new prices and archives the old ones rather than editing them —
+  // the ฿100 set these replaced is archived, not deleted.
   const DELIVERY_PRICE: Record<string, string> = {
-    'week_1':  'price_1TlT9f4xTvnGlHCDrZQrZ4kI',
-    'week_2':  'price_1TlT9h4xTvnGlHCDBXJjknzd',
-    'month_1': 'price_1TlT9j4xTvnGlHCDwrgy2MEu',
+    'week_1':  'price_1Uh6TO4xTvnGlHCDJHzQwlmE',
+    'week_2':  'price_1Uh6TO4xTvnGlHCDI85euLdl',
+    'month_1': 'price_1Uh6TP4xTvnGlHCDJBIeE8Em',
   };
   const hasDrinkSub = recurringCount > 0 && hasDrinks;
   if (hasDrinkSub && subInterval) {

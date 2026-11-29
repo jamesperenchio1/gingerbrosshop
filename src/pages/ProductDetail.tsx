@@ -814,7 +814,8 @@ export default function ProductDetail() {
                         <span className="flex-1 flex flex-col">
                           <span className="font-body font-medium text-[14px] text-deep-brown capitalize">{label}</span>
                           {save > 0 && <span className="font-body font-semibold text-[11px] text-green-ink">Save {save}%</span>}
-                          {/* The ฿100 chilled delivery fee is charged on every
+                          {/* The chilled delivery fee (SUBSCRIPTION_DELIVERY_FEE,
+                              ฿50) is charged on every
                               subscription delivery; showing it here keeps the
                               discount honest instead of it appearing at checkout. */}
                           {p.recurring && <span className="font-body text-[11px] text-earth/70 mt-0.5">+ ฿{SUBSCRIPTION_DELIVERY_FEE} chilled delivery</span>}

@@ -27,15 +27,17 @@ All products live in Stripe. The `/api/products` endpoint fetches active prices 
 | Ginger Fizz 6-Pack | `prod_V2i9wXUip8ceFL` | `price_1U2clC4xTvnGlHCDTrZDeuLU` | **฿750** | `ginger-fizz-6pack` | drinks |
 | — Weekly Sub | same product | `price_1TjER74xTvnGlHCDel4GYtWi` | ฿119/wk | `unpasteurized-sub-week` | drinks |
 | — 2-Week Sub | same product | `price_1TjERe4xTvnGlHCDjakpfS8d` | ฿126/2wk | `unpasteurized-sub-2week` | drinks |
-| — Monthly Sub | same product | `price_1TlT9j4xTvnGlHCDwrgy2MEu` | ฿133/mo | `unpasteurized-sub-month` | drinks |
+| — Monthly Sub | same product | `price_1TjES84xTvnGlHCDwm6JEuer` | ฿133/mo | `unpasteurized-sub-month` | drinks |
 
 ### Delivery Fee Prices (Subscriptions only)
 
+Recurring line items on the hidden `Delivery` product (`prod_Ukz7DypaSsM0mD`, `metadata.hidden: true`), so they never appear in the catalog. Stripe prices are immutable: to change the fee, create new prices and re-point `DELIVERY_PRICE` in `api/_lib/handlers/checkout.ts`, then archive the old ones.
+
 | Key | Price ID | Amount |
 |-----|----------|--------|
-| `week_1` | `price_1TlT9f4xTvnGlHCDrZQrZ4kI` | ฿60 |
-| `week_2` | `price_1TlT9h4xTvnGlHCDBXJjknzd` | ฿60 |
-| `month_1` | `price_1TlT9j4xTvnGlHCDwrgy2MEu` | ฿60 |
+| `week_1` | `price_1Uh6TO4xTvnGlHCDJHzQwlmE` | ฿50 |
+| `week_2` | `price_1Uh6TO4xTvnGlHCDI85euLdl` | ฿50 |
+| `month_1` | `price_1Uh6TP4xTvnGlHCDJBIeE8Em` | ฿50 |
 
 ### Equipment Products
 

@@ -19,10 +19,11 @@ export const CURRENCY_SYMBOL = '฿';
 /**
  * Chilled delivery fee charged on every subscription delivery, in Baht.
  * Stripe Checkout's subscription mode can't use `shipping_options`, so the fee
- * is injected as a recurring line item (`price_1TlT9f…` weekly, etc.) — those
- * prices are ฿100, and this constant must stay in step with them.
+ * is injected as a recurring line item (`price_1Uh6TO…` weekly, etc.) — those
+ * prices are ฿50, on the hidden `Delivery` product (`prod_Ukz7DypaSsM0mD`), and
+ * this constant must stay in step with them.
  */
-export const SUBSCRIPTION_DELIVERY_FEE = 100;
+export const SUBSCRIPTION_DELIVERY_FEE = 50;
 
 /**
  * Hand-delivered option, charged in full on every order. Mirrors
