@@ -142,46 +142,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  // Stripe Checkout subscription mode doesn't support shipping_options, so we
-  // inject the delivery fee as a matching recurring line item instead. The
-  // shopper picks the method in the cart drawer: the flat per-delivery fee by
-  // default, or the premium hand-delivered upgrade.
+  // Stripe Checkout subscription mode doesn't support shipping_options, so a
+  // recurring delivery charge has to be injected as a matching recurring line
+  // item. Standard delivery is free on every subscription plan, so there is
+  // nothing to add for it — only the premium hand-delivered upgrade bills.
   const HAND_DELIVERED_AMOUNT = 500000; // ฿5,000 in satang
-  // ฿50 recurring delivery prices on the hidden `Delivery` product
-  // (`prod_Ukz7DypaSsM0mD`). Stripe prices are immutable, so moving the fee
-  // creates new prices and archives the old ones rather than editing them —
-  // the ฿100 set these replaced is archived, not deleted.
-  const DELIVERY_PRICE: Record<string, string> = {
-    'week_1':  'price_1Uh6TO4xTvnGlHCDJHzQwlmE',
-    'week_2':  'price_1Uh6TO4xTvnGlHCDI85euLdl',
-    'month_1': 'price_1Uh6TP4xTvnGlHCDJBIeE8Em',
-  };
   const hasDrinkSub = recurringCount > 0 && hasDrinks;
-  if (hasDrinkSub && subInterval) {
-    if (deliveryMethod === 'hand-delivered') {
-      // Inline recurring price so no pre-created Stripe price is needed, and
-      // the cadence matches the subscription itself.
-      lineItems.push({
-        price_data: {
-          currency: 'thb',
-          unit_amount: HAND_DELIVERED_AMOUNT,
-          recurring: {
-            interval: subInterval.interval as 'day' | 'week' | 'month' | 'year',
-            interval_count: subInterval.intervalCount,
-          },
-          product_data: { name: 'Personally hand delivered' },
+  if (hasDrinkSub && subInterval && deliveryMethod === 'hand-delivered') {
+    // Inline recurring price so no pre-created Stripe price is needed, and the
+    // cadence matches the subscription itself.
+    lineItems.push({
+      price_data: {
+        currency: 'thb',
+        unit_amount: HAND_DELIVERED_AMOUNT,
+        recurring: {
+          interval: subInterval.interval as 'day' | 'week' | 'month' | 'year',
+          interval_count: subInterval.intervalCount,
         },
-        quantity: 1,
-      });
-      recurringCount++; // delivery is recurring, keep hasOneTime accurate
-    } else {
-      const key = `${subInterval.interval}_${subInterval.intervalCount}`;
-      const deliveryPriceId = DELIVERY_PRICE[key];
-      if (deliveryPriceId) {
-        lineItems.push({ price: deliveryPriceId, quantity: 1 });
-        recurringCount++; // delivery is recurring, keep hasOneTime accurate
-      }
-    }
+        product_data: { name: 'Personally hand delivered' },
+      },
+      quantity: 1,
+    });
+    recurringCount++; // delivery is recurring, keep hasOneTime accurate
   }
 
   const hasSubscription = recurringCount > 0;
@@ -317,7 +299,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // a promo code. The two are mutually exclusive in Stripe Checkout.
       ...(discounts ? { discounts } : { allow_promotion_codes: true }),
       // One-time orders: collect shipping via Stripe's shipping_options (not
-      // supported in subscription mode — see chilled delivery line item above),
+      // supported in subscription mode — see the hand-delivered line item above),
       // always create a Customer for the self-service portal, and generate a
       // hosted invoice + PDF receipt. Stripe handles all three automatically for
       // recurring payments.

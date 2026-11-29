@@ -216,4 +216,35 @@ describe('checkout API handler', () => {
     expect(options.find((o) => o.name === 'Standard shipping')?.amount).toBe(5000);
     expect(options.find((o) => o.name === 'Cold-chain delivery')?.amount).toBe(15000);
   });
+
+  it('adds no delivery line item to a standard subscription, and bills the hand-delivered upgrade', async () => {
+    const body = { items: [{ priceId: 'price_sub_fizz', quantity: 1, productId: 'ginger-fizz' }] };
+
+    const standardRes = mockRes();
+    await handler(mockReq({ body }), standardRes);
+
+    expect(standardRes.statusCode).toBe(200);
+    expect(lastSessionCreateParams?.mode).toBe('subscription');
+    // Delivery is free on every subscription plan, so the only line is the
+    // drink itself — the total the shopper sees on the product page is what
+    // Stripe charges, with nothing appended at checkout.
+    const standardItems = lastSessionCreateParams?.line_items as {
+      price?: string;
+      price_data?: { unit_amount: number };
+    }[];
+    expect(standardItems).toHaveLength(1);
+    expect(standardItems[0].price).toBe('price_sub_fizz');
+
+    const handRes = mockRes();
+    await handler(mockReq({ body: { ...body, deliveryMethod: 'hand-delivered' } }), handRes);
+
+    expect(handRes.statusCode).toBe(200);
+    const handItems = lastSessionCreateParams?.line_items as {
+      price?: string;
+      price_data?: { unit_amount: number };
+    }[];
+    // The premium upgrade is still a paid recurring line, at ฿5,000.
+    expect(handItems).toHaveLength(2);
+    expect(handItems[1].price_data?.unit_amount).toBe(500000);
+  });
 });

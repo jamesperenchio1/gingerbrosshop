@@ -15,15 +15,14 @@ export const STANDARD_SHIPPING_FEE = 50;
 
 /** Currency symbol used in customer-facing copy. */
 export const CURRENCY_SYMBOL = '฿';
-
 /**
- * Chilled delivery fee charged on every subscription delivery, in Baht.
- * Stripe Checkout's subscription mode can't use `shipping_options`, so the fee
- * is injected as a recurring line item (`price_1Uh6TO…` weekly, etc.) — those
- * prices are ฿50, on the hidden `Delivery` product (`prod_Ukz7DypaSsM0mD`), and
- * this constant must stay in step with them.
+ * Standard delivery on subscription plans is free — the per-delivery fee was
+ * dropped so the subscription price is the price the shopper sees. Keep this at
+ * 0 (rather than deleting the idea) so the cart and the product page agree with
+ * `api/_lib/handlers/checkout.ts`, which now adds no delivery line item unless
+ * the shopper picks the hand-delivered upgrade.
  */
-export const SUBSCRIPTION_DELIVERY_FEE = 50;
+export const SUBSCRIPTION_DELIVERY_FEE = 0;
 
 /**
  * Hand-delivered option, charged in full on every order. Mirrors

@@ -814,11 +814,16 @@ export default function ProductDetail() {
                         <span className="flex-1 flex flex-col">
                           <span className="font-body font-medium text-[14px] text-deep-brown capitalize">{label}</span>
                           {save > 0 && <span className="font-body font-semibold text-[11px] text-green-ink">Save {save}%</span>}
-                          {/* The chilled delivery fee (SUBSCRIPTION_DELIVERY_FEE,
-                              ฿50) is charged on every
-                              subscription delivery; showing it here keeps the
-                              discount honest instead of it appearing at checkout. */}
-                          {p.recurring && <span className="font-body text-[11px] text-earth/70 mt-0.5">+ ฿{SUBSCRIPTION_DELIVERY_FEE} chilled delivery</span>}
+                          {/* Delivery is free on every subscription plan, so the
+                              price shown on this card is exactly what the shopper
+                              is charged — nothing reappears at checkout. */}
+                          {p.recurring && (
+                            <span className="font-body text-[11px] text-earth/70 mt-0.5">
+                              {SUBSCRIPTION_DELIVERY_FEE > 0
+                                ? `+ ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('chilledDelivery')}`
+                                : t('freeChilledDelivery')}
+                            </span>
+                          )}
                         </span>
                         <span className="flex items-baseline gap-1.5">
                           {save > 0 && oneTimeForProduct?.unitAmount != null && <span className="font-body text-[12px] text-earth/80 line-through">฿{oneTimeForProduct.unitAmount}</span>}
@@ -835,7 +840,9 @@ export default function ProductDetail() {
                     </p>
                     <ul className="font-body text-[12px] text-earth/80 space-y-1.5">
                       <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> Delivered {intervalLabel(selectedPrice.recurring)}, never run out</li>
-                      <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> ฿{selectedPrice.unitAmount} + ฿{SUBSCRIPTION_DELIVERY_FEE} chilled delivery = ฿{(selectedPrice.unitAmount ?? 0) + SUBSCRIPTION_DELIVERY_FEE} per delivery</li>
+                      <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> {SUBSCRIPTION_DELIVERY_FEE > 0
+                        ? `฿${selectedPrice.unitAmount} + ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('chilledDelivery')} = ฿${(selectedPrice.unitAmount ?? 0) + SUBSCRIPTION_DELIVERY_FEE} per delivery`
+                        : t('perDeliveryIncluded', { amount: `฿${selectedPrice.unitAmount}` })}</li>
                       <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> Pause or cancel anytime</li>
                     </ul>
                   </div>

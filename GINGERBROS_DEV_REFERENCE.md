@@ -31,13 +31,17 @@ All products live in Stripe. The `/api/products` endpoint fetches active prices 
 
 ### Delivery Fee Prices (Subscriptions only)
 
-Recurring line items on the hidden `Delivery` product (`prod_Ukz7DypaSsM0mD`, `metadata.hidden: true`), so they never appear in the catalog. Stripe prices are immutable: to change the fee, create new prices and re-point `DELIVERY_PRICE` in `api/_lib/handlers/checkout.ts`, then archive the old ones.
+**Standard delivery is free on every subscription plan**, so checkout adds no delivery line item — the line items are just the drink. `DELIVERY_PRICE` was removed from `api/_lib/handlers/checkout.ts`; only the premium hand-delivered upgrade still bills, as an inline recurring `price_data` line of ฿5,000.
+
+Unused ฿50 prices left active on the hidden `Delivery` product (`prod_Ukz7DypaSsM0mD`, `metadata.hidden: true`) so re-introducing a fee is one line of code rather than a Stripe console trip:
 
 | Key | Price ID | Amount |
 |-----|----------|--------|
-| `week_1` | `price_1Uh6TO4xTvnGlHCDJHzQwlmE` | ฿50 |
-| `week_2` | `price_1Uh6TO4xTvnGlHCDI85euLdl` | ฿50 |
-| `month_1` | `price_1Uh6TP4xTvnGlHCDJBIeE8Em` | ฿50 |
+| `week_1` | `price_1Uh6TO4xTvnGlHCDJHzQwlmE` | ฿50 (unused) |
+| `week_2` | `price_1Uh6TO4xTvnGlHCDI85euLdl` | ฿50 (unused) |
+| `month_1` | `price_1Uh6TP4xTvnGlHCDJBIeE8Em` | ฿50 (unused) |
+
+To charge again: re-add a `DELIVERY_PRICE` map keyed `"${interval}_${intervalCount}"` and push it in the `hasDrinkSub` block.
 
 ### Equipment Products
 
