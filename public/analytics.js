@@ -13,6 +13,18 @@
   var GA_ID = 'G-WYM1PC2CL0';
   var FB_PIXEL_ID = '927558480333349';
 
+  // Production only. Local dev, preview deployments and the prerender crawler
+  // were all reporting into GA4 and the Meta pixel — Events Manager listed
+  // "localhost" as a traffic source, which made the funnel unreliable (and the
+  // pixel's AddToCart count unusable for campaign optimisation).
+  // If the site ever moves to another hostname, add it here or analytics
+  // silently stops — which is the failure mode we want, failing loud is worse.
+  var PROD_HOSTS = ['gingerbrosshop.com', 'www.gingerbrosshop.com'];
+  var host = typeof location !== 'undefined' ? location.hostname : '';
+  if (PROD_HOSTS.indexOf(host) === -1 || location.protocol !== 'https:') {
+    return;
+  }
+
   // GA4 — dataLayer buffers calls made before gtag.js arrives.
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
