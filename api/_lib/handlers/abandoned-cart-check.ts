@@ -4,6 +4,7 @@ import { getStripe } from '../stripe.js';
 import { getResend, MAIL_FROM, abandonedCartHtml } from '../email.js';
 import { sendEmail, flushOutbox, withUnsubscribe, EmailError } from '../mailer.js';
 import { isSuppressed } from '../subscribers.js';
+import { reportCronProblem, requireCronAuth, requireEmail } from '../cron.js';
 
 /** Older than this, a reminder is just noise: stop retrying. */
 const GIVE_UP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -31,19 +32,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Only Vercel Cron (Bearer CRON_SECRET) may trigger this.
-  const auth = req.headers.authorization;
-  const cronToken = process.env.CRON_SECRET;
-  if (!cronToken || auth !== `Bearer ${cronToken}`) {
-    res.status(401).json({ error: 'Unauthorized' });
-    return;
-  }
+  if (!requireCronAuth('abandoned-cart-check', req, res)) return;
+  if (!requireEmail('abandoned-cart-check', res)) return;
 
   const outbox = await flushOutbox().catch((err) => {
     console.error('abandoned-cart: outbox flush failed:', err);
     return null;
   });
 
-  const carts = await getAllAbandonedCarts();
+  let carts: Awaited<ReturnType<typeof getAllAbandonedCarts>>;
+  try {
+    carts = await getAllAbandonedCarts();
+  } catch (err) {
+    reportCronProblem('abandoned-cart-check', 'Could not list abandoned carts', { error: String(err) });
+    res.status(500).json({ error: 'Could not list abandoned carts' });
+    return;
+  }
   const now = Date.now();
   const oneHour = 60 * 60 * 1000;
   const abandoned = carts.filter((c) => {
@@ -51,9 +55,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return now - created > oneHour && !c.snapshot.recovered;
   });
 
+  // If Stripe is unreachable this fails; report it rather than silently trying
+  // again tomorrow (the run is retried by the next schedule anyway).
+  let catalog: PriceCatalog = new Map();
+  if (abandoned.length > 0) {
+    try {
+      catalog = await priceCatalog();
+    } catch (err) {
+      reportCronProblem('abandoned-cart-check', 'Could not load the Stripe catalog', { error: String(err) });
+      res.status(500).json({ error: 'Could not load the product catalog' });
+      return;
+    }
+  }
   const resend = getResend();
-  // If Stripe is unreachable this throws, and every cart is tried again tomorrow.
-  const catalog = abandoned.length > 0 ? await priceCatalog() : new Map();
   let sent = 0;
   let failed = 0;
   for (const cart of abandoned) {
@@ -87,6 +101,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // A malformed address will never work; anything else is retried tomorrow.
       if (err instanceof EmailError && err.code === 'validation_error') await markCartRecovered(cart.email);
     }
+  }
+
+  if (failed > 0) {
+    reportCronProblem('abandoned-cart-check', `${failed} abandoned-cart email(s) failed`, { checked: carts.length, sent, failed });
   }
 
   res.status(200).json({ checked: carts.length, sent, failed, outbox });

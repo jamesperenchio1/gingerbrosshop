@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { Search, Package, Truck, CheckCircle, Mail } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router';
+import { Search, Package, Truck, CheckCircle, Clock, Mail } from 'lucide-react';
 import { identifyUser } from '@/lib/posthog';
 import SEO from '@/components/SEO';
 import CopyButton from '@/components/CopyButton';
 import ReorderButton from '@/components/ReorderButton';
+import { getJson, postJson } from '@/lib/http';
 
 interface OrderResult {
   sessionId: string;
@@ -33,6 +34,7 @@ export default function TrackOrderPage() {
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!email.trim() || !orderNum.trim()) return;
     setLoading(true);
     setError('');
@@ -40,9 +42,10 @@ export default function TrackOrderPage() {
     setEmailSent(false);
     setEmailError('');
     try {
-      const res = await fetch(`/api/track-order?email=${encodeURIComponent(email)}&order=${encodeURIComponent(orderNum)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Order not found');
+      const data = await getJson<{ order?: OrderResult }>(
+        `/api/track-order?email=${encodeURIComponent(email)}&order=${encodeURIComponent(orderNum)}`,
+      );
+      if (!data.order) throw new Error('Order not found');
       setResult(data.order);
       identifyUser(email.trim().toLowerCase(), { email: email.trim().toLowerCase() });
     } catch (err) {
@@ -53,18 +56,13 @@ export default function TrackOrderPage() {
   };
 
   const handleEmailTracking = async () => {
+    if (emailLoading) return;
     if (!email.trim() || !orderNum.trim()) return;
     setEmailLoading(true);
     setEmailError('');
     setEmailSent(false);
     try {
-      const res = await fetch('/api/email-tracking', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), order: orderNum.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Failed to send email');
+      await postJson('/api/email-tracking', { email: email.trim(), order: orderNum.trim() });
       setEmailSent(true);
     } catch (err) {
       setEmailError(err instanceof Error ? err.message : 'Something went wrong');
@@ -122,8 +120,15 @@ export default function TrackOrderPage() {
           </button>
         </form>
 
+        <p className="text-center font-body text-[13px] text-earth -mt-4 mb-8">
+          <Link to="/orders" className="text-rust underline hover:text-deep-brown">
+            See all your orders
+          </Link>{' '}
+          with your email and any order number.
+        </p>
+
         {error && (
-          <div className="bg-rust/5 border border-rust/20 rounded-xl p-4 text-center">
+          <div role="alert" className="bg-rust/5 border border-rust/20 rounded-xl p-4 text-center">
             <p className="font-body text-rust text-sm">{error}</p>
           </div>
         )}
@@ -164,6 +169,16 @@ export default function TrackOrderPage() {
                       {result.trackingCarrier ?? 'Carrier'}: {result.trackingNumber}
                     </p>
                     <p className="font-body text-earth text-[13px]">Your order is on the way!</p>
+                  </div>
+                </div>
+              ) : result.status === 'unpaid' ? (
+                <div className="flex items-center gap-3">
+                  <Clock className="w-5 h-5 text-amber" />
+                  <div>
+                    <p className="font-body text-deep-brown font-medium">Awaiting payment</p>
+                    <p className="font-body text-earth text-[13px]">
+                      We haven't received confirmation from your bank yet. PromptPay payments can take a few minutes.
+                    </p>
                   </div>
                 </div>
               ) : (

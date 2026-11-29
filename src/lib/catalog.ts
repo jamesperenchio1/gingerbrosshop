@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { bottlesFromMetadata } from '@/lib/multiBuy';
 
 export interface CatalogPrice {
@@ -155,12 +155,15 @@ export interface UseCatalogResult {
   products: CatalogProduct[];
   loading: boolean;
   error: string | null;
+  /** Re-run the fetch after a failure (the shop's "Try again" button). */
+  retry: () => void;
 }
 
 export function useCatalog(): UseCatalogResult {
   const [products, setProducts] = useState<CatalogProduct[]>(cache ?? []);
   const [loading, setLoading] = useState(!cache);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -168,6 +171,7 @@ export function useCatalog(): UseCatalogResult {
       .then((p) => {
         if (active) {
           setProducts(p);
+          setError(null);
           setLoading(false);
         }
       })
@@ -180,9 +184,15 @@ export function useCatalog(): UseCatalogResult {
     return () => {
       active = false;
     };
+  }, [attempt]);
+
+  const retry = useCallback(() => {
+    setError(null);
+    setLoading(!cache);
+    setAttempt((n) => n + 1);
   }, []);
 
-  return { products, loading, error };
+  return { products, loading, error, retry };
 }
 
 /**

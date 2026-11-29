@@ -114,7 +114,7 @@ describe('checkout API handler', () => {
     const res = mockRes();
     await handler(req, res);
     expect(res.statusCode).toBe(400);
-    expect(res._json.error).toMatch(/Unknown product/i);
+    expect(res._json.error).toMatch(/no longer available/i);
   });
 
   it('rejects mixed one-time and subscription items', async () => {
@@ -246,5 +246,42 @@ describe('checkout API handler', () => {
     // The premium upgrade is still a paid recurring line, at ฿5,000.
     expect(handItems).toHaveLength(2);
     expect(handItems[1].price_data?.unit_amount).toBe(500000);
+  });
+
+  it('rejects a gift with an unusable recipient address before creating a session', async () => {
+    const req = mockReq({
+      body: {
+        items: [{ id: 'ginger-fizz', quantity: 1, productId: 'ginger-fizz' }],
+        giftInfo: { isGift: true, recipientEmail: 'not-an-email', recipientName: 'Gift' },
+      },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res._json.error).toMatch(/recipient email/i);
+    expect(createSessionMock).not.toHaveBeenCalled();
+  });
+
+  it('bounds gift text and ignores non-string gift fields instead of crashing', async () => {
+    const req = mockReq({
+      body: {
+        items: [{ id: 'ginger-fizz', quantity: 1, productId: 'ginger-fizz' }],
+        giftInfo: {
+          isGift: true,
+          recipientEmail: '  GIFT@Example.com ',
+          recipientName: { $ne: null },
+          message: 'x'.repeat(1000),
+        },
+      },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
+    expect(metadata.recipientEmail).toBe('gift@example.com');
+    expect(metadata.recipientName).toBe('');
+    expect(metadata.giftMessage).toHaveLength(400);
   });
 });

@@ -1,5 +1,93 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+// --- Mocks ---------------------------------------------------------------
+// Defined with vi.hoisted because vi.mock factories are lifted above imports.
+const m = vi.hoisted(() => {
+  // A real-ish claim store: the first call for a key wins, later calls lose.
+  // That is what makes a duplicate Stripe delivery observable in these tests.
+  const claimed = new Set<string>();
+  return {
+    claimed,
+    claimOnce: vi.fn(async (key: string) => {
+      if (claimed.has(key)) return false;
+      claimed.add(key);
+      return true;
+    }),
+    releaseClaim: vi.fn(async (key: string) => {
+      claimed.delete(key);
+    }),
+    saveOrder: vi.fn(async (order: unknown) => order),
+    markCartRecovered: vi.fn(async () => {}),
+    sendOrQueue: vi.fn(async () => 'sent'),
+    getResend: vi.fn(() => ({ emails: { send: vi.fn() } })),
+    sendMetaPurchaseEvents: vi.fn(async () => {}),
+    captureServerEventSoon: vi.fn(),
+    captureServerException: vi.fn(),
+    addCredit: vi.fn(async () => {}),
+    consumeCredit: vi.fn(async () => {}),
+    getReferralOwner: vi.fn(async () => 'owner@example.com'),
+    recordReferralUsage: vi.fn(async () => true),
+    constructEvent: vi.fn(),
+  };
+});
+
+vi.mock('../../api/_lib/idempotency.js', () => ({
+  claimOnce: m.claimOnce,
+  releaseClaim: m.releaseClaim,
+}));
+
+vi.mock('../../api/_lib/orders.js', () => ({
+  saveOrder: m.saveOrder,
+}));
+
+vi.mock('../../api/_lib/carts.js', () => ({
+  markCartRecovered: m.markCartRecovered,
+}));
+
+vi.mock('../../api/_lib/email.js', () => ({
+  getResend: m.getResend,
+  MAIL_FROM: 'orders@gingerbrosshop.com',
+  MAIL_FROM_WEBSITE: 'website@gingerbrosshop.com',
+  SELLER_EMAIL: 'seller@gingerbrosshop.com',
+  SUPPORT_REPLY_TO: 'order@gingerbrosshop.com',
+  money: (minor: number) => String(Math.round(minor / 100)),
+  sellerNotificationHtml: () => '<p>seller notification</p>',
+  giftEmailHtml: () => '<p>gift email</p>',
+  backInStockHtml: () => '<p>back in stock</p>',
+}));
+
+vi.mock('../../api/_lib/mailer.js', () => ({
+  sendOrQueue: m.sendOrQueue,
+  withUnsubscribe: vi.fn(async (message: unknown) => message),
+}));
+
+vi.mock('../../api/_lib/stockAlerts.js', () => ({
+  getStockAlertSubscribers: vi.fn(async () => []),
+  removeStockAlertSubscriber: vi.fn(async () => {}),
+}));
+
+vi.mock('../../api/_lib/handlers/metaCapi.js', () => ({
+  sendMetaPurchaseEvents: m.sendMetaPurchaseEvents,
+}));
+
+vi.mock('../../api/_lib/posthog.js', () => ({
+  captureServerEventSoon: m.captureServerEventSoon,
+  captureServerException: m.captureServerException,
+}));
+
+vi.mock('../../api/_lib/credits.js', () => ({
+  getCredit: vi.fn(async () => 0),
+  addCredit: m.addCredit,
+  consumeCredit: m.consumeCredit,
+}));
+
+vi.mock('../../api/_lib/referrals.js', () => ({
+  getReferralOwner: m.getReferralOwner,
+  recordReferralUsage: m.recordReferralUsage,
+  getReferralCount: vi.fn(async () => 0),
+  getOrCreateReferralCode: vi.fn(async () => 'BRO00000'),
+}));
+
 vi.mock('@upstash/redis', () => ({
   Redis: {
     fromEnv: vi.fn(() => ({
@@ -9,24 +97,25 @@ vi.mock('@upstash/redis', () => ({
   },
 }));
 
-vi.mock('../../api/_lib/orders.js', () => ({
-  saveOrder: vi.fn(),
-}));
-
-vi.mock('../../api/_lib/carts.js', () => ({
-  markCartRecovered: vi.fn(),
-}));
-
-const constructEventMock = vi.fn();
 vi.mock('stripe', () => ({
   default: vi.fn().mockImplementation(function () {
     return {
       webhooks: {
-        constructEvent: constructEventMock,
+        constructEvent: m.constructEvent,
       },
       checkout: {
         sessions: {
-          listLineItems: vi.fn(async () => ({ data: [] })),
+          listLineItems: vi.fn(async () => ({
+            data: [
+              {
+                id: 'li_test',
+                description: 'Ginger Fizz',
+                quantity: 1,
+                amount_total: 14000,
+                price: { product: 'prod_test', unit_amount: 14000 },
+              },
+            ],
+          })),
         },
       },
     };
@@ -34,9 +123,8 @@ vi.mock('stripe', () => ({
 }));
 
 import handler from '../../api/webhook';
-import { saveOrder } from '../../api/_lib/orders.js';
 
-const saveOrderMock = saveOrder as ReturnType<typeof vi.fn>;
+// --- Helpers -------------------------------------------------------------
 
 function mockReq(bodyBuffer: Buffer): Parameters<typeof handler>[0] {
   return {
@@ -71,12 +159,64 @@ function mockRes() {
   return res as Parameters<typeof handler>[1];
 }
 
-describe('webhook handler', () => {
-  beforeEach(() => {
-    saveOrderMock.mockClear();
-    constructEventMock.mockReset();
-  });
+function session(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 'cs_test_123',
+    status: 'complete',
+    mode: 'payment',
+    payment_status: 'paid',
+    amount_total: 14000,
+    currency: 'thb',
+    created: Math.floor(Date.now() / 1000),
+    payment_intent: 'pi_test_123',
+    subscription: null,
+    payment_method_types: ['card'],
+    metadata: {},
+    customer_details: {
+      email: 'buyer@example.com',
+      name: 'Buyer Name',
+      phone: '+66912345678',
+    },
+    shipping_details: {
+      name: 'Buyer Name',
+      address: {
+        line1: '123 Main St',
+        city: 'Bangkok',
+        postal_code: '10110',
+        country: 'TH',
+      },
+    },
+    ...overrides,
+  };
+}
 
+async function deliver(type: string, object: Record<string, unknown>) {
+  m.constructEvent.mockReturnValue({ type, data: { object } });
+  const res = mockRes();
+  await handler(mockReq(Buffer.from(JSON.stringify({ id: 'evt_test' }))), res);
+  return res;
+}
+
+beforeEach(() => {
+  m.claimed.clear();
+  m.constructEvent.mockReset();
+  m.saveOrder.mockClear();
+  m.sendOrQueue.mockClear();
+  m.getResend.mockReset();
+  m.getResend.mockReturnValue({ emails: { send: vi.fn() } });
+  m.addCredit.mockClear();
+  m.getReferralOwner.mockReset();
+  m.getReferralOwner.mockResolvedValue('owner@example.com');
+  m.recordReferralUsage.mockReset();
+  m.recordReferralUsage.mockResolvedValue(true);
+  m.captureServerEventSoon.mockClear();
+  m.captureServerException.mockClear();
+  m.sendMetaPurchaseEvents.mockClear();
+});
+
+// --- Tests ---------------------------------------------------------------
+
+describe('webhook handler', () => {
   it('rejects non-POST requests', async () => {
     const req = { method: 'GET', headers: {} } as Parameters<typeof handler>[0];
     const res = mockRes();
@@ -85,66 +225,133 @@ describe('webhook handler', () => {
   });
 
   it('saves gift metadata to the order on checkout.session.completed', async () => {
-    const session = {
-      id: 'cs_test_123',
-      status: 'complete',
-      mode: 'payment',
-      payment_status: 'paid',
-      amount_total: 14000,
-      currency: 'thb',
-      created: Math.floor(Date.now() / 1000),
-      payment_intent: 'pi_test_123',
-      subscription: null,
-      metadata: {
-        isGift: 'true',
-        recipientEmail: 'gift@example.com',
-        recipientName: 'Gift Recipient',
-        giftMessage: 'Enjoy!',
-        referralCode: 'BRO1234',
-      },
-      customer_details: {
-        email: 'buyer@example.com',
-        name: 'Buyer Name',
-        phone: '+66912345678',
-      },
-      shipping_details: {
-        name: 'Gift Recipient',
-        address: {
-          line1: '123 Main St',
-          city: 'Bangkok',
-          postal_code: '10110',
-          country: 'TH',
+    const res = await deliver(
+      'checkout.session.completed',
+      session({
+        metadata: {
+          isGift: 'true',
+          recipientEmail: 'gift@example.com',
+          recipientName: 'Gift Recipient',
+          giftMessage: 'Enjoy!',
+          referralCode: 'BRO1234',
         },
-      },
-      line_items: {
-        data: [
-          {
-            id: 'li_test',
-            description: 'Ginger Fizz',
-            quantity: 1,
-            amount_total: 14000,
-            price: { product: 'prod_test', unit_amount: 14000 },
-          },
-        ],
-      },
-    };
-
-    constructEventMock.mockReturnValue({
-      type: 'checkout.session.completed',
-      data: { object: session },
-    });
-
-    const req = mockReq(Buffer.from(JSON.stringify({ id: 'evt_test' })));
-    const res = mockRes();
-    await handler(req, res);
+      }),
+    );
 
     expect(res.statusCode).toBe(200);
-    expect(saveOrderMock).toHaveBeenCalledOnce();
-    const savedOrder = saveOrderMock.mock.calls[0][0];
+    expect(m.saveOrder).toHaveBeenCalledOnce();
+    const savedOrder = m.saveOrder.mock.calls[0][0] as Record<string, unknown>;
     expect(savedOrder.isGift).toBe(true);
     expect(savedOrder.recipientEmail).toBe('gift@example.com');
     expect(savedOrder.recipientName).toBe('Gift Recipient');
     expect(savedOrder.giftMessage).toBe('Enjoy!');
     expect(savedOrder.referralCode).toBe('BRO1234');
+  });
+
+  it('records but does not fulfil an unpaid PromptPay order', async () => {
+    const res = await deliver(
+      'checkout.session.completed',
+      session({ payment_status: 'unpaid', payment_method_types: ['promptpay'] }),
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ received: true, fulfilled: false, paymentStatus: 'unpaid' });
+    expect((m.saveOrder.mock.calls[0][0] as Record<string, unknown>).status).toBe('unpaid');
+    // Nothing may be sent or credited before the money settles.
+    expect(m.sendOrQueue).not.toHaveBeenCalled();
+    expect(m.addCredit).not.toHaveBeenCalled();
+    expect(m.sendMetaPurchaseEvents).not.toHaveBeenCalled();
+    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+      'order_pending_payment',
+      expect.any(String),
+      expect.objectContaining({ order_id: 'cs_test_123' }),
+    );
+  });
+
+  it('fulfils the order when async payment_succeeded arrives', async () => {
+    const res = await deliver(
+      'checkout.session.async_payment_succeeded',
+      session({ payment_status: 'paid', payment_method_types: ['promptpay'] }),
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(m.sendOrQueue.mock.calls[0][0]).toMatchObject({
+      to: 'seller@gingerbrosshop.com',
+    });
+    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+      'purchase',
+      'buyer@example.com',
+      expect.objectContaining({ $insert_id: 'cs_test_123-purchase' }),
+    );
+  });
+
+  it('notifies the seller exactly once when Stripe delivers the same event twice', async () => {
+    await deliver('checkout.session.completed', session());
+    const second = await deliver('checkout.session.async_payment_succeeded', session());
+
+    expect(second.statusCode).toBe(200);
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(m.claimOnce).toHaveBeenCalledWith('seller-notified:cs_test_123');
+  });
+
+  it('grants referral credit to each side once, never on redelivery', async () => {
+    const event = session({
+      metadata: { referralCode: 'BROTEST1' },
+    });
+
+    await deliver('checkout.session.completed', event);
+    await deliver('checkout.session.completed', event);
+
+    expect(m.addCredit).toHaveBeenCalledTimes(2);
+    expect(m.addCredit).toHaveBeenCalledWith('owner@example.com', 500);
+    expect(m.addCredit).toHaveBeenCalledWith('buyer@example.com', 500);
+  });
+
+  it('does not reward a referral that has already been used by this buyer', async () => {
+    m.recordReferralUsage.mockResolvedValueOnce(false);
+    await deliver('checkout.session.completed', session({ metadata: { referralCode: 'BROTEST1' } }));
+
+    expect(m.addCredit).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 so Stripe retries when the seller notification is lost', async () => {
+    m.sendOrQueue.mockResolvedValueOnce('lost');
+    const res = await deliver('checkout.session.completed', session());
+
+    expect(res.statusCode).toBe(500);
+    expect(res._json).toMatchObject({ received: false, failures: ['sellerNotification'] });
+    // The claim is released, so the retry can succeed.
+    expect(m.releaseClaim).toHaveBeenCalledWith('seller-notified:cs_test_123');
+  });
+
+  it('returns 500 when email is not configured, instead of silently dropping the order', async () => {
+    m.getResend.mockReturnValue(null);
+    const res = await deliver('checkout.session.completed', session());
+
+    expect(res.statusCode).toBe(500);
+    expect(res._json).toMatchObject({ failures: ['sellerNotification'] });
+    expect(m.captureServerException).toHaveBeenCalledWith(
+      expect.any(Error),
+      'system:fulfil',
+      expect.objectContaining({ context: 'sellerNotification' }),
+    );
+  });
+
+  it('records a failed async payment and tells the shop', async () => {
+    const res = await deliver(
+      'checkout.session.async_payment_failed',
+      session({ payment_status: 'unpaid', payment_method_types: ['promptpay'] }),
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect((m.saveOrder.mock.calls[0][0] as Record<string, unknown>).status).toBe('failed');
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(m.sendOrQueue.mock.calls[0][0].subject).toMatch(/Payment failed/i);
+    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+      'order_payment_failed',
+      expect.any(String),
+      expect.objectContaining({ order_id: 'cs_test_123' }),
+    );
   });
 });

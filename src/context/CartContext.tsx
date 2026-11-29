@@ -33,6 +33,30 @@ export function loadState(): CartState {
   return initialState;
 }
 
+/**
+ * Rewrite the saved cart directly, before React hydrates.
+ *
+ * The success page needs this: its effect runs before CartProvider's restore
+ * effect, but dispatching CLEAR_CART at that moment hits the still-empty
+ * pre-hydration state and is then undone when the provider restores the saved
+ * cart. Writing storage first means the provider restores the already-correct
+ * cart. Never throws (storage can be blocked in private/in-app browsers).
+ */
+export function writePersistedCart(items: CartItem[]): void {
+  try {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ items, isOpen: false }));
+  } catch {
+    // ignore
+  }
+}
+
+/** Drop every saved item, or keep those matching `keep`. Returns what remains. */
+export function clearPersistedCart(keep?: (item: CartItem) => boolean): CartItem[] {
+  const remaining = keep ? loadState().items.filter(keep) : [];
+  writePersistedCart(remaining);
+  return remaining;
+}
+
 export function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     case 'ADD_ITEM': {
@@ -99,6 +123,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       return { ...state, isOpen: false };
     case 'CLEAR_CART':
       return { ...state, items: [] };
+    case 'REPLACE_ITEMS':
+      return { ...state, items: action.payload };
     case 'HYDRATE':
       // Restored from localStorage after mount. Keep anything already added.
       return state.items.length > 0 ? state : { ...action.payload, isOpen: state.isOpen };
@@ -117,6 +143,8 @@ interface CartContextType {
   openCart: () => void;
   closeCart: () => void;
   clearCart: () => void;
+  /** Replace every line at once (used by the post-purchase confirmation page). */
+  replaceItems: (items: CartItem[]) => void;
   totalItems: number;
   subtotal: number;
   // Baht off the subtotal from multi-buy deals (one-time bottles only).
@@ -283,6 +311,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'CLEAR_CART' });
   }, [state.items]);
 
+  const replaceItems = useCallback((items: CartItem[]) => {
+    dispatch({ type: 'REPLACE_ITEMS', payload: items });
+  }, []);
+
   const totalItems = useMemo(
     () => state.items.reduce((sum, item) => sum + item.quantity, 0),
     [state.items],
@@ -319,6 +351,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         openCart,
         closeCart,
         clearCart,
+        replaceItems,
         totalItems,
         subtotal,
         multiBuyDiscount,

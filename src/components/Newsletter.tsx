@@ -3,6 +3,7 @@ import { setStoredPromo } from '@/lib/promo';
 import { setCartEmail } from '@/lib/cartEmail';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent, identifyUser } from '@/lib/posthog';
+import { postJson } from '@/lib/http';
 import { Mail, CheckCircle, AlertCircle, ArrowRight, RefreshCw } from 'lucide-react';
 import { useI18n } from '@/context/I18nContext';
 
@@ -30,6 +31,7 @@ export default function Newsletter() {
   const [error, setError] = useState('');
   const [unsentCode, setUnsentCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [notice, setNotice] = useState('');
 
   const digitRefs = useRef<(HTMLInputElement | null)[]>([]);
   // The code step without a known address (the email was opened on another device).
@@ -66,13 +68,7 @@ export default function Newsletter() {
     setError('');
 
     try {
-      const res = await fetch('/api/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? 'Something went wrong.');
+      const data = await postJson<{ verification?: boolean }>('/api/subscribe', { email: email.trim() });
 
       if (data.verification) {
         pendingEmail(email.trim());
@@ -130,13 +126,7 @@ export default function Newsletter() {
     setError('');
 
     try {
-      const res = await fetch('/api/verify-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, code }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error ?? 'Something went wrong.');
+      const data = await postJson<{ promoCode?: string; sent?: boolean }>('/api/verify-email', { email, code });
       if (data.promoCode) setStoredPromo(data.promoCode);
       // The email didn't go out: show the code here instead of promising it.
       setUnsentCode(data.sent === false && data.promoCode ? data.promoCode : '');
@@ -158,19 +148,18 @@ export default function Newsletter() {
     if (resendCooldown > 0 || loading) return;
     setLoading(true);
     setError('');
+    setNotice('');
     try {
-      const res = await fetch('/api/subscribe', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      if (res.ok) {
-        setDigits(['', '', '', '', '', '']);
-        setResendCooldown(60);
-        setTimeout(() => digitRefs.current[0]?.focus(), 100);
-      }
-    } catch { /* silent */ }
-    finally { setLoading(false); }
+      await postJson('/api/subscribe', { email });
+      setDigits(['', '', '', '', '', '']);
+      setResendCooldown(60);
+      setNotice(t('newsletterResendSent'));
+      setTimeout(() => digitRefs.current[0]?.focus(), 100);
+    } catch (err) {
+      // Previously this failed silently, so a blocked or throttled resend looked
+      // like a dead button and people abandoned the signup.
+      setError(err instanceof Error ? err.message : 'We could not resend the code. Please try again.');
+    } finally { setLoading(false); }
   };
 
   return (
@@ -207,7 +196,7 @@ export default function Newsletter() {
               </button>
             </form>
             {error && (
-              <div className="flex items-center justify-center gap-2 text-rust mt-4">
+              <div role="alert" className="flex items-center justify-center gap-2 text-rust mt-4">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span className="font-body text-sm">{error}</span>
               </div>
@@ -281,8 +270,15 @@ export default function Newsletter() {
               </button>
             </form>
 
+            {notice && (
+              <div role="status" className="flex items-center justify-center gap-2 text-green-ink mb-4">
+                <CheckCircle className="w-4 h-4 flex-shrink-0" />
+                <span className="font-body text-sm">{notice}</span>
+              </div>
+            )}
+
             {error && (
-              <div className="flex items-center justify-center gap-2 text-rust mb-4">
+              <div role="alert" className="flex items-center justify-center gap-2 text-rust mb-4">
                 <AlertCircle className="w-4 h-4 flex-shrink-0" />
                 <span className="font-body text-sm">{error}</span>
               </div>

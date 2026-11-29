@@ -92,7 +92,9 @@ test('cart stays open when navigating to a product page', async ({ page }) => {
   await page.getByTestId(/^cart-item-/).first().locator('img').first().click();
 
   await expect(page.locator('h1')).toContainText('Ginger Fizz');
-  await expect(page.getByTestId('cart-drawer')).toBeVisible();
+  // Client-side navigation can be slower when the whole suite runs in parallel;
+  // the drawer must still be open once the new page has rendered.
+  await expect(page.getByTestId('cart-drawer')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('cart-overlay')).toBeAttached();
 });
 

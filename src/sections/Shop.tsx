@@ -26,7 +26,7 @@ function Loading() {
 /** Ginger Fizz + Ginger Tea (with pack sizes), the mixed bundles, subscription strip. */
 export function DrinksLineup({ headingLevel = 'h3', priorityFirst = false }: { headingLevel?: 'h2' | 'h3'; priorityFirst?: boolean }) {
   const { t } = useI18n();
-  const { products, loading, error } = useCatalog();
+  const { products, loading, error, retry } = useCatalog();
   const ids = useMemo(() => products.map((p) => p.id), [products]);
   const reviews = useReviewSummaries(ids);
   const fizz = packOptions(products, 'fizz');
@@ -35,12 +35,16 @@ export function DrinksLineup({ headingLevel = 'h3', priorityFirst = false }: { h
   const subscribable = fizz.find((o) => o.product.prices.some((p) => p.recurring));
 
   if (loading) return <Loading />;
-  if (error) {
+  // Only treat this as a failure when there is nothing to show. A failed
+  // background revalidation must never replace a perfectly good (if slightly
+  // stale) catalogue with an error panel — that is what made the whole shop
+  // disappear whenever /api/products hiccuped.
+  if (error && products.length === 0) {
     return (
       <div className="py-12 text-center">
-        <p className="mb-4 font-body text-earth">We couldn&apos;t load the shop just now. This is on us, not on your connection.</p>
-        <button onClick={() => window.location.reload()} className="rounded-full bg-charcoal px-6 py-3 font-body text-sm font-semibold uppercase tracking-[0.08em] text-cream">
-          Try again
+        <p className="mb-4 font-body text-earth">{t('catalogErrorBody')}</p>
+        <button onClick={retry} className="rounded-full bg-charcoal px-6 py-3 font-body text-sm font-semibold uppercase tracking-[0.08em] text-cream">
+          {t('catalogRetry')}
         </button>
       </div>
     );

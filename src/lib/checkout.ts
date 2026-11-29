@@ -3,6 +3,7 @@ import type { CartItem } from '@/types/cart';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { getStoredSource } from '@/lib/source';
 import { captureEvent } from '@/lib/posthog';
+import { postJson } from '@/lib/http';
 
 // Set right before redirecting to the first (one-time) leg of a split checkout.
 // The success page reads it once to know it should pick up the subscription leg.
@@ -31,6 +32,41 @@ export const REFERRAL_CODE_STORAGE_KEY = 'gbros-referral-code';
 export type DeliveryMethod = 'standard' | 'hand-delivered';
 
 export const DELIVERY_METHOD_STORAGE_KEY = 'gbros-delivery-method';
+
+/**
+ * Orders whose confirmation page has already been processed on this device.
+ * The success page uses this so revisiting an old confirmation link (browser
+ * history, a receipt email) never empties a cart the shopper has since refilled.
+ */
+const HANDLED_ORDERS_KEY = 'gbros-handled-orders';
+const HANDLED_ORDERS_MAX = 25;
+
+export function hasHandledOrder(sessionId: string): boolean {
+  try {
+    const raw = localStorage.getItem(HANDLED_ORDERS_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw);
+    return Array.isArray(list) && list.includes(sessionId);
+  } catch {
+    return false;
+  }
+}
+
+export function markOrderHandled(sessionId: string): void {
+  try {
+    let list: string[] = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem(HANDLED_ORDERS_KEY) ?? '[]');
+      if (Array.isArray(parsed)) list = parsed.filter((id): id is string => typeof id === 'string');
+    } catch {
+      list = [];
+    }
+    const next = [sessionId, ...list.filter((id) => id !== sessionId)].slice(0, HANDLED_ORDERS_MAX);
+    localStorage.setItem(HANDLED_ORDERS_KEY, JSON.stringify(next));
+  } catch {
+    // Storage blocked: the in-memory cart is still cleared for this visit.
+  }
+}
 
 export function trackInitiateCheckout(items: CartItem[]): void {
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -74,24 +110,18 @@ export async function startCheckout(
 ): Promise<string> {
   if (!options?.prefetch) trackInitiateCheckout(items);
 
-  const res = await fetch('/api/checkout', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      items: items.map((i) => ({ priceId: i.priceId ?? i.id, quantity: i.quantity, productId: i.productId })),
-      giftInfo: getGiftInfo(items),
-      email: options?.email?.trim() || undefined,
-      referralCode: options?.referralCode?.trim() || undefined,
-      orderNote: options?.orderNote?.trim() || undefined,
-      deliveryMethod: options?.deliveryMethod,
-      splitCheckout: options?.splitCheckout || undefined,
-      promoCode: getStoredPromo() ?? undefined,
-      source: getStoredSource(),
-    }),
+  const data = await postJson<{ url?: string }>('/api/checkout', {
+    items: items.map((i) => ({ priceId: i.priceId ?? i.id, quantity: i.quantity, productId: i.productId })),
+    giftInfo: getGiftInfo(items),
+    email: options?.email?.trim() || undefined,
+    referralCode: options?.referralCode?.trim() || undefined,
+    orderNote: options?.orderNote?.trim() || undefined,
+    deliveryMethod: options?.deliveryMethod,
+    splitCheckout: options?.splitCheckout || undefined,
+    promoCode: getStoredPromo() ?? undefined,
+    source: getStoredSource(),
   });
-  const data = await res.json();
-  if (!res.ok || !data?.url) {
-    throw new Error(data?.error ?? 'Checkout failed');
-  }
-  return data.url as string;
+
+  if (!data?.url) throw new Error('Checkout is unavailable right now. Please try again.');
+  return data.url;
 }

@@ -32,6 +32,12 @@ const h = vi.hoisted(() => {
     expire: async () => 1,
     keys: async (pattern: string) =>
       [...store.keys(), ...sets.keys()].filter((k) => k.startsWith(pattern.replace('*', ''))),
+    scan: async (_cursor: string, opts: { match: string; count?: number }) => {
+      const prefix = opts.match.replace('*', '');
+      const found = [...store.keys(), ...sets.keys()].filter((k) => k.startsWith(prefix));
+      return ['0', found] as [string, string[]];
+    },
+    mget: async (...keys: string[]) => keys.map((k) => store.get(k) ?? null),
     sadd: async (k: string, v: string) => void set(k).add(v),
     srem: async (k: string, v: string) => (set(k).delete(v) ? 1 : 0), // real Redis returns the count removed
     sismember: async (k: string, v: string) => (set(k).has(v) ? 1 : 0),

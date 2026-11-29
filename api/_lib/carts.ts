@@ -109,14 +109,24 @@ export async function getSharedCart(id: string): Promise<SharedCartItem[] | null
 }
 
 export async function getAllAbandonedCarts(): Promise<Array<{ email: string; snapshot: CartSnapshot }>> {
-  const keys = await redis.keys(`${ABANDONED_KEY}:*`);
+  // SCAN instead of KEYS: KEYS blocks Redis for the whole keyspace, and this
+  // runs from a cron on a shared database. Cursor walk, batched reads.
+  const keys: string[] = [];
+  let cursor = '0';
+  do {
+    const [next, batch] = await redis.scan(cursor, { match: `${ABANDONED_KEY}:*`, count: 200 });
+    cursor = next;
+    keys.push(...batch);
+  } while (cursor !== '0');
+
   const result: Array<{ email: string; snapshot: CartSnapshot }> = [];
-  for (const key of keys) {
-    const snap = await redis.get<CartSnapshot>(key);
-    if (snap && !snap.recovered) {
-      const email = key.replace(`${ABANDONED_KEY}:`, '');
-      result.push({ email, snapshot: snap });
-    }
+  for (let i = 0; i < keys.length; i += 50) {
+    const batch = keys.slice(i, i + 50);
+    const snapshots = await redis.mget<(CartSnapshot | null)[]>(...batch);
+    snapshots.forEach((snap, index) => {
+      if (!snap || snap.recovered) return;
+      result.push({ email: batch[index].replace(`${ABANDONED_KEY}:`, ''), snapshot: snap });
+    });
   }
   return result;
 }

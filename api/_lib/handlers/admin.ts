@@ -3,7 +3,7 @@ import { getOrders, getOrderBySessionId, updateTracking, updateOrder, type Order
 import { rateLimit, getClientIp } from '../rateLimit.js';
 import { MAIL_FROM, SUPPORT_REPLY_TO, shippingNotificationHtml, boxReturnRewardHtml } from '../email.js';
 import { sendOrQueue } from '../mailer.js';
-import { addCredit, consumeCredit } from '../credits.js';
+import { addCredit, consumeCredit, getCredit } from '../credits.js';
 import { getStripe } from '../stripe.js';
 import { isAdminAuthorized, getAdminEmail } from '../adminAuth.js';
 import { logAdminAction, getAdminActions } from '../adminLog.js';
@@ -607,8 +607,11 @@ async function handleCustomers(req: VercelRequest, res: VercelResponse, adminEma
       return;
     }
     const rounded = Math.round(amount);
-    const balance =
-      rounded < 0 ? await consumeCredit(email, Math.abs(rounded)) : await addCredit(email, rounded);
+    if (rounded < 0) await consumeCredit(email, Math.abs(rounded));
+    else await addCredit(email, rounded);
+    // Report the resulting balance (consumeCredit returns what was spent, not
+    // the new balance).
+    const balance = await getCredit(email);
     await logAdminAction({
       email: adminEmail,
       resource: 'customers',

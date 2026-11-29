@@ -1,8 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getStripe, type SessionWithShipping } from '../stripe.js';
 import { getOrderBySessionId } from '../orders.js';
-import { captureServerEvent } from '../posthog.js';
+import { captureServerEvent, captureServerException } from '../posthog.js';
 import { str } from '../input.js';
+
+const SESSION_ID_RE = /^cs_[A-Za-z0-9_]+$/;
+const SETTLED = new Set(['paid', 'no_payment_required']);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'GET') {
@@ -12,13 +15,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {
-    res.status(500).json({ error: 'STRIPE_SECRET_KEY not configured' });
+    res.status(500).json({ error: 'Order lookup is temporarily unavailable. Please contact us.' });
     return;
   }
 
   const sessionId = str(req.query.session_id);
-  if (!sessionId) {
-    res.status(400).json({ error: 'Missing session_id' });
+  if (!SESSION_ID_RE.test(sessionId)) {
+    res.status(400).json({ error: 'Invalid order reference' });
     return;
   }
 
@@ -30,11 +33,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     if (session.status !== 'complete') {
-      res.status(400).json({ error: 'Order not complete' });
+      res.status(400).json({ error: 'This order was not completed.' });
       return;
     }
 
-    const localOrder = await getOrderBySessionId(sessionId);
+    // Local metadata (tracking, gift recipient) is a nice-to-have. A Redis
+    // outage must not take down the confirmation page for a paid order.
+    let localOrder: Awaited<ReturnType<typeof getOrderBySessionId>>;
+    try {
+      localOrder = await getOrderBySessionId(sessionId);
+    } catch (err) {
+      captureServerException(err instanceof Error ? err : new Error(String(err)), 'system:order-details', {
+        context: 'localOrderLookup',
+        session_id: sessionId,
+      });
+      localOrder = undefined;
+    }
 
     const lineItems = session.line_items?.data.map((li) => ({
       // Same id the storefront uses for views/cart events (Stripe metadata.app_id).
@@ -49,8 +63,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Hosted invoice + downloadable PDF (from Stripe Invoicing), when available.
     const invoice = typeof session.invoice === 'object' ? session.invoice : null;
-
     const sd = (session as SessionWithShipping).shipping_details;
+    const paymentStatus = String(session.payment_status ?? 'unknown');
+    const paid = SETTLED.has(paymentStatus);
+
     await captureServerEvent(
       'order_details_viewed',
       session.customer_details?.email ?? `session:${session.id}`,
@@ -60,8 +76,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         amount_total: (session.amount_total ?? 0) / 100,
         currency: session.currency?.toUpperCase() ?? 'THB',
         item_count: lineItems?.length ?? 0,
+        paid,
       },
     );
+
     res.status(200).json({
       sessionId: session.id,
       customerEmail: session.customer_details?.email ?? null,
@@ -74,7 +92,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       amountDiscount: session.total_details?.amount_discount ?? 0,
       amountTotal: session.amount_total,
       currency: session.currency?.toUpperCase() ?? 'THB',
-      status: session.payment_status,
+      // `paid` is the field the UI must branch on. `status` is kept for
+      // backwards compatibility with older clients.
+      paid,
+      paymentStatus,
+      status: paymentStatus,
       isSubscription: session.mode === 'subscription',
       invoiceUrl: invoice?.hosted_invoice_url ?? null,
       invoicePdf: invoice?.invoice_pdf ?? null,
@@ -88,7 +110,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       giftMessage: localOrder?.giftMessage ?? null,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Stripe error';
-    res.status(500).json({ error: message });
+    const stripeError = err as { type?: string; statusCode?: number };
+    const notFound = stripeError?.statusCode === 404 || stripeError?.type === 'StripeInvalidRequestError';
+    // Never forward Stripe's internal message: it can name keys, price IDs and
+    // account configuration.
+    if (notFound) {
+      res.status(404).json({ error: 'We could not find that order. Check the link in your receipt.' });
+      return;
+    }
+    console.error('[order-details]', err);
+    captureServerException(err instanceof Error ? err : new Error(String(err)), 'system:order-details', {
+      context: 'retrieveSession',
+      session_id: sessionId,
+    });
+    res.status(500).json({ error: 'We could not load your order right now. Please try again in a moment.' });
   }
 }

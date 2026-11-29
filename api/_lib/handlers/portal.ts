@@ -35,7 +35,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const sessionId = typeof raw === 'string' && /^cs_[A-Za-z0-9_]+$/.test(raw) ? raw : null;
 
   const stripe = getStripe(secret);
-  const origin = (req.headers.origin as string | undefined) ?? 'https://gingerbrosshop.com';
+  // Never build a redirect target from the Origin header: it is attacker
+  // settable and is the literal string "null" in some in-app WebViews, which
+  // produced a redirect to `null/` and a dead "Manage subscription" button.
+  const origin = process.env.SITE_URL || 'https://gingerbrosshop.com';
   const send = (url: string) => (isGet ? res.redirect(303, url) : res.status(200).json({ url }));
 
   try {
@@ -60,7 +63,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     res.status(404).json({ error: 'Customer portal is not available for this order.' });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Stripe error';
-    res.status(500).json({ error: message });
+    console.error('[portal]', err);
+    res.status(500).json({ error: 'We could not open the customer portal. Please try again in a moment.' });
   }
 }

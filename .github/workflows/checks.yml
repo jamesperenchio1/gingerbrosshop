@@ -4,9 +4,11 @@ name: Checks
 # again — the lint errors and duplicate head tags this guards against were only
 # found by hand, weeks after they landed.
 #
-# `npm run build` is deliberately not run here: prerendering fetches the live
-# catalog from https://gingerbrosshop.com/api/products, so it needs the public
-# internet and a deployed site. Vercel runs the full build on deploy.
+# The `e2e` job below does build and run Playwright. The build normally fetches
+# the live catalog from https://gingerbrosshop.com/api/products; in CI it is
+# pointed at a port where nothing is listening so it fails fast and prerenders
+# from the committed scripts/catalog.snapshot.json instead. That keeps CI
+# hermetic and still exercises the real prerendered HTML the browser gets.
 
 on:
   push:
@@ -42,3 +44,51 @@ jobs:
 
       - name: Unit tests
         run: npm run test:unit
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: check
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build (prerender from the committed catalog snapshot)
+        run: npm run build
+        env:
+          # Nothing listens here, so this fails immediately instead of waiting
+          # 20s on the network, and prerender falls back to the snapshot.
+          CATALOG_URL: http://127.0.0.1:4173/api/products
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Serve the build
+        run: |
+          npx vite preview --port 4173 --strictPort &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:4173/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "preview server did not start" >&2
+          exit 1
+
+      - name: E2E tests
+        run: npx playwright test
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:4173
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

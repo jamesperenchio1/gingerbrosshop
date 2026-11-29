@@ -17,6 +17,15 @@ interface CheckoutLine {
   productId?: string;
 }
 
+/** An error that should be shown to the shopper with this status code. */
+class CheckoutError extends Error {
+  status: number;
+  constructor(message: string, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
@@ -51,7 +60,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const promoCodeInput = str(req.body?.promoCode).trim().slice(0, 40);
   const source = str(req.body?.source).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
   const orderNote = str(req.body?.orderNote).trim().slice(0, 500);
-  const giftInfo = req.body?.giftInfo as { isGift: boolean; recipientEmail?: string; recipientName?: string; message?: string } | undefined;
+  const giftRaw = req.body?.giftInfo as { isGift?: boolean; recipientEmail?: string; recipientName?: string; message?: string } | undefined;
+  // Stripe metadata values are capped at 500 characters, and an unvalidated
+  // recipient address means the gift email silently never arrives. Normalise
+  // once here so every downstream write sees the same, bounded values.
+  const giftInfo = giftRaw?.isGift
+    ? {
+        isGift: true as const,
+        recipientEmail: str(giftRaw.recipientEmail).trim().toLowerCase().slice(0, 254),
+        recipientName: str(giftRaw.recipientName).trim().slice(0, 100),
+        message: str(giftRaw.message).trim().slice(0, 400),
+      }
+    : null;
+  if (giftInfo?.recipientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftInfo.recipientEmail)) {
+    res.status(400).json({ error: "That recipient email doesn't look right. Please check it." });
+    return;
+  }
   // Chosen in the cart drawer. Only meaningful for subscriptions, where Stripe
   // Checkout has no shipping_options — one-time orders pick it on Stripe's page.
   const deliveryMethod = str(req.body?.deliveryMethod) || 'standard';
@@ -100,10 +124,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         try {
           price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
         } catch {
-          throw new Error(`Unknown product: ${priceId}`);
+          throw new CheckoutError('That item is no longer available. Please refresh and try again.', 400);
         }
         if (!price.active) {
-          throw new Error(`Unknown product: ${priceId}`);
+          throw new CheckoutError('That item is no longer available. Please refresh and try again.', 400);
         }
         return { price, qty };
       }),
@@ -138,8 +162,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unable to verify products. Please try again.';
-    res.status(400).json({ error: message });
+    if (err instanceof CheckoutError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    console.error('[checkout] price resolution failed', err);
+    res.status(400).json({ error: 'Unable to verify your cart right now. Please try again in a moment.' });
     return;
   }
 
@@ -330,7 +358,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
     res.status(200).json({ url: session.url });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Stripe error';
-    res.status(500).json({ error: message });
+    if (err instanceof CheckoutError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    // Never surface Stripe's message: it leaks account/price internals and is
+    // meaningless to a shopper.
+    console.error('[checkout]', err);
+    res.status(500).json({ error: 'We could not start checkout. Please try again in a moment.' });
   }
 }

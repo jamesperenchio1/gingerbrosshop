@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { clearStoredPromo } from '@/lib/promo';
 import { useSearchParams, Link } from 'react-router';
-import { CheckCircle, Package, Truck, Mail, FileText, Settings, Home, Gift } from 'lucide-react';
-import { useCart, loadState } from '@/context/CartContext';
-import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, PENDING_SUBSCRIPTION_CHECKOUT_PARAM, startCheckout } from '@/lib/checkout';
+import { CheckCircle, Package, Truck, Mail, FileText, Settings, Home, Gift, Clock } from 'lucide-react';
+import { useCart, loadState, clearPersistedCart } from '@/context/CartContext';
+import {
+  PENDING_SUBSCRIPTION_CHECKOUT_KEY,
+  PENDING_SUBSCRIPTION_CHECKOUT_PARAM,
+  hasHandledOrder,
+  markOrderHandled,
+  startCheckout,
+} from '@/lib/checkout';
+import { getJson, ApiError } from '@/lib/http';
 import { openExternalLink } from '@/lib/inAppBrowser';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent, identifyUser } from '@/lib/posthog';
@@ -34,6 +41,9 @@ interface OrderDetails {
   amountDiscount: number;
   amountTotal: number;
   currency: string;
+  /** Authoritative payment state from Stripe, not from the redirect. */
+  paid?: boolean;
+  paymentStatus?: string;
   status: string;
   isSubscription: boolean;
   invoiceUrl: string | null;
@@ -109,8 +119,12 @@ export default function OrderSuccess() {
   const [pendingSubscriptionItems, setPendingSubscriptionItems] = useState<CartItem[]>([]);
   const [continuingCheckout, setContinuingCheckout] = useState(false);
   const [continueError, setContinueError] = useState('');
-  const { state, clearCart, removeItem } = useCart();
+  const [attempt, setAttempt] = useState(0);
+  const [errorStatus, setErrorStatus] = useState(0);
+  const { replaceItems } = useCart();
   const ran = useRef(false);
+  const splitRef = useRef(false);
+  const continuingRef = useRef(false);
 
   useEffect(() => {
     if (ran.current) return;
@@ -128,17 +142,8 @@ export default function OrderSuccess() {
     } catch {
       // Storage blocked (in-app private mode): the URL flag above still works.
     }
+    splitRef.current = isSplitCheckout;
 
-    if (isSplitCheckout) {
-      // The cart provider restores the saved cart in an effect that runs after
-      // this one, so read the persisted copy rather than the still-empty state.
-      const saved = state.items.length > 0 ? state.items : loadState().items;
-      const remaining = saved.filter((i) => i.isSubscription);
-      saved.filter((i) => !i.isSubscription).forEach((i) => removeItem(i.id));
-      setPendingSubscriptionItems(remaining);
-    } else {
-      clearCart();
-    }
     try {
       localStorage.removeItem('gingerbros-cart-note');
     } catch {
@@ -149,6 +154,8 @@ export default function OrderSuccess() {
   }, []);
 
   const handleContinueSubscriptionCheckout = async () => {
+    if (continuingRef.current) return;
+    continuingRef.current = true;
     setContinuingCheckout(true);
     setContinueError('');
     try {
@@ -156,6 +163,7 @@ export default function OrderSuccess() {
     } catch (err) {
       setContinueError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       setContinuingCheckout(false);
+      continuingRef.current = false;
     }
   };
 
@@ -166,17 +174,32 @@ export default function OrderSuccess() {
       return;
     }
 
-    fetch(`/api/order-details?session_id=${sessionId}`)
-      .then(async (res) => {
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error ?? 'Failed to load order');
-        }
-        return res.json();
-      })
-      .then((data: OrderDetails) => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    setErrorStatus(0);
+
+    getJson<OrderDetails>(`/api/order-details?session_id=${encodeURIComponent(sessionId)}`)
+      .then((data) => {
+        if (cancelled) return;
         setOrder(data);
         setLoading(false);
+
+        if (data.customerEmail) {
+          // Tie the browser session to the buyer so server-side and client-side
+          // events land on the same person.
+          identifyUser(data.customerEmail, {
+            email: data.customerEmail,
+            name: data.customerName ?? undefined,
+            phone: data.customerPhone ?? undefined,
+          });
+        }
+
+        // Every conversion event and the cart reset wait for Stripe to confirm
+        // the money is settled. A redirect to this page is not proof of payment:
+        // PromptPay returns here while the payment is still processing.
+        if (!data.paid) return;
+
         const value = (data.amountTotal ?? 0) / 100;
         const contentIds = data.items.map((item) => item.productId ?? item.description);
         const contents = data.items.map((item) => ({
@@ -198,15 +221,6 @@ export default function OrderSuccess() {
           );
         }
 
-        // Tie the browser session to the buyer so server-side and client-side
-        // events land on the same person.
-        if (data.customerEmail) {
-          identifyUser(data.customerEmail, {
-            email: data.customerEmail,
-            name: data.customerName ?? undefined,
-            phone: data.customerPhone ?? undefined,
-          });
-        }
         captureEvent('purchase', {
           // `$insert_id` matches the server-side capture in api/webhook.ts, so
           // the two never double-count a single order.
@@ -233,12 +247,41 @@ export default function OrderSuccess() {
             currency: data.currency,
           });
         }
+
+        // Empty (or trim) the cart now that the order is really paid. Writing
+        // storage first matters: this runs before CartProvider restores the
+        // saved cart, so a plain dispatch would be undone by the restore.
+        const alreadyHandled = hasHandledOrder(data.sessionId);
+        const ageMs = Date.now() - Date.parse(data.createdAt);
+        const recent = Number.isFinite(ageMs) && ageMs < 12 * 60 * 60 * 1000;
+
+        if (!alreadyHandled && recent) {
+          if (splitRef.current) {
+            const remaining = clearPersistedCart((item) => !!item.isSubscription);
+            replaceItems(remaining);
+            setPendingSubscriptionItems(remaining);
+          } else {
+            clearPersistedCart();
+            replaceItems([]);
+          }
+          markOrderHandled(data.sessionId);
+        } else if (splitRef.current) {
+          // Revisiting the confirmation of the first leg: keep offering the
+          // subscription checkout for whatever is still in the cart.
+          setPendingSubscriptionItems(loadState().items.filter((item) => item.isSubscription));
+        }
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setErrorStatus(err instanceof ApiError ? err.status : 0);
         setError(err instanceof Error ? err.message : 'Something went wrong');
         setLoading(false);
       });
-  }, [sessionId]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, attempt, replaceItems]);
 
   if (loading) {
     return (
@@ -249,21 +292,46 @@ export default function OrderSuccess() {
   }
 
   if (error || !order) {
+    const notFound = errorStatus === 404 || errorStatus === 400;
     return (
       <div className="min-h-screen min-h-svh bg-warm-white flex items-center justify-center px-6">
         <div className="text-center max-w-md">
-          <h1 className="font-display text-2xl text-deep-brown mb-3">Order Not Found</h1>
+          <h1 className="font-display text-2xl text-deep-brown mb-3">
+            {notFound ? 'Order Not Found' : "We couldn't load your order"}
+          </h1>
           <p className="font-body text-earth mb-6">{error || "We couldn't find your order details."}</p>
-          <Link to="/" className="inline-block bg-deep-brown text-cream font-body font-medium px-8 py-3 rounded-full hover:bg-rust transition-colors">
-            Back to Shop
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            {!notFound && (
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="bg-deep-brown text-cream font-body font-medium px-8 py-3 rounded-full hover:bg-rust transition-colors"
+              >
+                Try Again
+              </button>
+            )}
+            <Link
+              to="/"
+              className={`inline-block font-body font-medium px-8 py-3 rounded-full transition-colors ${
+                notFound
+                  ? 'bg-deep-brown text-cream hover:bg-rust'
+                  : 'border border-deep-brown/30 text-deep-brown hover:border-deep-brown'
+              }`}
+            >
+              Back to Shop
+            </Link>
+          </div>
+          <p className="font-body text-[13px] text-earth/80 mt-6">
+            If you were charged, your receipt is in your inbox and our team can see the order.
+          </p>
         </div>
       </div>
     );
   }
 
   const orderNumber = order.sessionId.slice(-8).toUpperCase();
-  const receiptUrl = order.invoicePdf ?? order.invoiceUrl;
+  const isPaid = order.paid === true;
+  const receiptUrl = isPaid ? order.invoicePdf ?? order.invoiceUrl : null;
   const address = order.shippingAddress
     ? [
         order.shippingAddress.line1,
@@ -290,19 +358,47 @@ export default function OrderSuccess() {
       <div className="max-w-lg mx-auto px-6 pb-12 pt-28 sm:pb-16">
         {/* Hero */}
         <div className="text-center mb-10">
-          <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-5">
-            <CheckCircle className="w-8 h-8 text-green-700" />
+          <div
+            className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-5 ${
+              isPaid ? 'bg-green-100' : 'bg-amber/20'
+            }`}
+          >
+            {isPaid ? (
+              <CheckCircle className="w-8 h-8 text-green-700" />
+            ) : (
+              <Clock className="w-8 h-8 text-deep-brown" />
+            )}
           </div>
-          <h1 className="font-display text-3xl text-deep-brown mb-2">Thank You{order.customerName ? `, ${order.customerName.split(' ')[0]}` : ''}!</h1>
-          <p className="font-body text-earth">
-            Your order is confirmed{order.customerEmail ? <>. A receipt is on its way to <span className="text-deep-brown font-medium">{order.customerEmail}</span></> : ''}.
-          </p>
+          <h1 className="font-display text-3xl text-deep-brown mb-2">
+            {isPaid
+              ? `Thank You${order.customerName ? `, ${order.customerName.split(' ')[0]}` : ''}!`
+              : 'Payment Processing'}
+          </h1>
+          {isPaid ? (
+            <p className="font-body text-earth">
+              Your order is confirmed{order.customerEmail ? <>. A receipt is on its way to <span className="text-deep-brown font-medium">{order.customerEmail}</span></> : ''}.
+            </p>
+          ) : (
+            <div className="font-body text-earth">
+              <p>
+                We haven't received confirmation from your bank yet. If you paid with PromptPay this can take a
+                few minutes: your order is reserved and will be prepared as soon as the payment clears.
+              </p>
+              <button
+                type="button"
+                onClick={() => setAttempt((n) => n + 1)}
+                className="mt-4 inline-block border border-deep-brown/30 text-deep-brown font-body font-medium px-6 py-2.5 rounded-full hover:border-deep-brown transition-colors text-sm"
+              >
+                Check again
+              </button>
+            </div>
+          )}
         </div>
 
         <InAppBrowserHint className="mb-6 text-center" />
 
         {/* Split-checkout: subscription leg still to run */}
-        {pendingSubscriptionItems.length > 0 && (
+        {isPaid && pendingSubscriptionItems.length > 0 && (
           <div className="bg-deep-brown text-cream rounded-2xl p-6 sm:p-8 mb-6">
             <h3 className="font-display font-semibold mb-2">One Step Left</h3>
             <p className="font-body text-cream/80 mb-4">
@@ -336,7 +432,7 @@ export default function OrderSuccess() {
           </div>
 
           {/* Status timeline */}
-          <OrderTimeline shipped={!!order.trackingNumber} />
+          {isPaid && <OrderTimeline shipped={!!order.trackingNumber} />}
 
           {/* Items */}
           <div className="space-y-4 mb-5 pt-5 border-t border-soft-peach/60">
@@ -402,7 +498,7 @@ export default function OrderSuccess() {
         </div>
 
         {/* Tracking / next steps */}
-        {order.trackingNumber ? (
+        {isPaid && (order.trackingNumber ? (
           <div className="bg-deep-brown text-cream rounded-2xl p-6 sm:p-8 mb-6">
             <div className="flex items-center gap-3 mb-3">
               <Truck className="w-5 h-5" />
@@ -437,10 +533,10 @@ export default function OrderSuccess() {
               </a>
             )}
           </div>
-        )}
+        ))}
 
         {/* Subscription management note */}
-        {order.isSubscription && (
+        {isPaid && order.isSubscription && (
           <div className="bg-amber/10 border border-amber/30 rounded-2xl p-6 sm:p-8 mb-6">
             <h3 className="font-display font-semibold text-deep-brown mb-2">Your Subscription</h3>
             <p className="font-body text-earth text-[15px] leading-relaxed mb-4">
@@ -458,6 +554,7 @@ export default function OrderSuccess() {
         )}
 
         {/* Self-service: receipt + portal + reorder */}
+        {isPaid && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
           {receiptUrl && (
             <a
@@ -483,8 +580,9 @@ export default function OrderSuccess() {
           )}
           <ReorderButton items={order.items} className={receiptUrl || order.customerEmail ? '' : 'sm:col-span-2'} />
         </div>
+        )}
 
-        {order.customerEmail && <ReferralCard email={order.customerEmail} />}
+        {isPaid && order.customerEmail && <ReferralCard email={order.customerEmail} />}
 
         <div className="text-center">
           <Link

@@ -4,6 +4,7 @@ import { getResend, MAIL_FROM, reviewRequestHtml } from '../email.js';
 import { sendEmail, flushOutbox, withUnsubscribe } from '../mailer.js';
 import { isSuppressed } from '../subscribers.js';
 import { getStripe } from '../stripe.js';
+import { reportCronProblem, requireCronAuth, requireEmail } from '../cron.js';
 
 const SITE_URL = 'https://gingerbrosshop.com';
 
@@ -49,12 +50,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Only Vercel Cron (Bearer CRON_SECRET) may trigger this.
-  const auth = req.headers.authorization;
-  const cronToken = process.env.CRON_SECRET;
-  if (!cronToken || auth !== `Bearer ${cronToken}`) {
-    res.status(401).json({ error: 'Unauthorized' });
-    return;
-  }
+  if (!requireCronAuth('review-request', req, res)) return;
+  if (!requireEmail('review-request', res)) return;
 
   const outbox = await flushOutbox().catch((err) => {
     console.error('review-request: outbox flush failed:', err);
@@ -97,6 +94,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const urls = await productUrlMap();
   const resend = getResend();
   let sent = 0;
+  let failed = 0;
 
   for (const order of due) {
     if (!resend) break;
@@ -129,9 +127,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       alreadyAsked.add(order.customerEmail!.toLowerCase());
       sent++;
     } catch (err) {
+      failed++;
       console.error(`review-request: failed to send for ${order.sessionId}:`, err);
     }
   }
 
-  res.status(200).json({ checked: orders.length, due: due.length, sent, outbox });
+  if (failed > 0) {
+    reportCronProblem('review-request', `${failed} review request(s) failed`, { checked: orders.length, due: due.length, sent, failed });
+  }
+
+  res.status(200).json({ checked: orders.length, due: due.length, sent, failed, outbox });
 }

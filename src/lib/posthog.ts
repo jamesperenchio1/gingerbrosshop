@@ -16,6 +16,8 @@
 type PostHogClient = import('posthog-js').PostHogInterface;
 type EventProperties = Record<string, unknown>;
 
+import type { CaptureResult } from 'posthog-js';
+
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || '/ingest';
 
@@ -35,6 +37,19 @@ function isBrowser(): boolean {
 /** True once the SDK is initialised and able to accept events. */
 export function isPostHogReady(): boolean {
   return ready;
+}
+
+/**
+ * Browser/WebView noise that is not an application error. Reported by Android
+ * WebViews and cross-origin scripts, unfixable from this codebase, and noisy
+ * enough to hide real exceptions in Error Tracking.
+ */
+function isBrowserNoise(message: string): boolean {
+  return (
+    /Java object is gone/i.test(message) ||
+    /^Script error\.?$/i.test(message.trim()) ||
+    /ResizeObserver loop (limit exceeded|completed with undelivered notifications)/i.test(message)
+  );
 }
 
 /**
@@ -63,6 +78,22 @@ export function initPostHog(): void {
         respect_dnt: false,
         // Error tracking: uncaught client errors plus console output in replays.
         capture_exceptions: true,
+        // In-app WebViews (LINE, Instagram, TikTok) throw errors we cannot fix
+        // and that drown the real ones: every `postMessage` into a dead Android
+        // Java object reported "Java object is gone", which tripped the error
+        // spike alert daily and hid actual application errors.
+        before_send: (event: CaptureResult | null) => {
+          const list = event?.properties?.$exception_list;
+          if (Array.isArray(list) && list.length > 0) {
+            const noise = list.every((e) =>
+              isBrowserNoise(String((e as { value?: string; type?: string })?.value ?? (e as { type?: string })?.type ?? '')),
+            );
+            if (noise) return null;
+          }
+          const message = String(event?.properties?.$exception_message ?? '');
+          if (message && isBrowserNoise(message)) return null;
+          return event;
+        },
         enable_recording_console_log: true,
         // Session replay, with form fields and anything marked [data-ph-mask]
         // redacted. Card data never touches this site (Stripe Checkout is a

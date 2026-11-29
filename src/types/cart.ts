@@ -38,4 +38,5 @@ export type CartAction =
   | { type: 'OPEN_CART' }
   | { type: 'CLOSE_CART' }
   | { type: 'CLEAR_CART' }
+  | { type: 'REPLACE_ITEMS'; payload: CartItem[] }
   | { type: 'HYDRATE'; payload: CartState };

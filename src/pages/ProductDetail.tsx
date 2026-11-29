@@ -222,8 +222,9 @@ export default function ProductDetail() {
   // "Buy now" skips the cart: the Stripe session is created as soon as the
   // shopper shows intent (hover / touch / focus) so the click itself redirects.
   const [buyingNow, setBuyingNow] = useState(false);
+  const buyingRef = useRef(false);
   const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
-  const { products, loading } = useCatalog();
+  const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
 
   const product = products.find((p) => p.id === id);
   const content = getProductContent(id);
@@ -433,6 +434,27 @@ export default function ProductDetail() {
     );
   }
 
+  // The catalog failed to load (API down, offline, blocked request). Showing
+  // "This page went flat" here told a real customer the product no longer
+  // exists, so offer an explicit retry instead of a 404.
+  if (catalogError && products.length === 0) {
+    return (
+      <div className="min-h-screen min-h-svh bg-warm-white flex items-center justify-center px-6">
+        <div className="max-w-md text-center">
+          <h1 className="font-display text-3xl text-deep-brown mb-3">{t('catalogErrorTitle')}</h1>
+          <p className="font-body text-earth mb-6">{t('catalogErrorBody')}</p>
+          <button
+            type="button"
+            onClick={retryCatalog}
+            className="rounded-full bg-charcoal px-6 py-3 font-body text-sm font-semibold uppercase tracking-[0.08em] text-cream"
+          >
+            {t('catalogRetry')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!product || !selectedPrice) return <NotFound />;
 
   const stock = stockStatus(product);
@@ -480,6 +502,10 @@ export default function ProductDetail() {
 
   const handleBuyNow = async () => {
     if (stock === 'out_of_stock' || buyingNow) return;
+    // `buyingNow` only updates on the next render; two taps in the same tick
+    // both passed the check and created two Checkout Sessions.
+    if (buyingRef.current) return;
+    buyingRef.current = true;
     setBuyingNow(true);
     captureEvent('buy_now_clicked', {
       product_id: product.id,
@@ -504,6 +530,7 @@ export default function ProductDetail() {
       }
       window.location.href = url;
     } catch (err) {
+      buyingRef.current = false;
       setBuyingNow(false);
       toast.error(err instanceof Error ? err.message : 'Could not start checkout. Please try again.');
     }

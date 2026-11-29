@@ -73,6 +73,10 @@ export default function CartDrawer() {
   const addProduct = useAddProduct();
   const [mounted, setMounted] = useState(state.isOpen);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
+  // Synchronous latch, unlike the isCheckingOut state: two taps in the same
+  // tick both used to pass the state check and create two Stripe sessions
+  // (and two orphaned coupons).
+  const submittingRef = useRef(false);
   const [checkoutError, setCheckoutError] = useState('');
   const [prefetched, setPrefetched] = useState<{ url: string; key: string } | null>(null);
   const [referralInput, setReferralInput] = useState(false);
@@ -204,7 +208,12 @@ export default function CartDrawer() {
   // keystroke, and only used on click if it was built from exactly what's on
   // screen now. Mixed carts pre-fetch the one-time leg, which is the first step.
   const cartKey = state.items.map(i => `${i.id}:${i.quantity}`).join('|');
-  const checkoutKey = `${cartKey}|${referralCode}|${orderNote}|${deliveryMethod}`;
+  // Gift details are sent from the cart items, so editing a dedication after
+  // the background session was created must invalidate that session.
+  const giftKey = state.items
+    .map(i => (i.isGift ? `${i.recipientEmail ?? ''}:${i.recipientName ?? ''}:${i.giftMessage ?? ''}` : ''))
+    .join('|');
+  const checkoutKey = `${cartKey}|${giftKey}|${referralCode}|${orderNote}|${deliveryMethod}`;
   useEffect(() => {
     if (!state.isOpen || state.items.length === 0) return;
     let cancelled = false;
@@ -223,6 +232,8 @@ export default function CartDrawer() {
 
   const handleCheckout = async () => {
     if (state.items.length === 0) return;
+    if (submittingRef.current) return;
+    submittingRef.current = true;
 
     // If the checkout URL was already prepared in the background, navigate instantly.
     if (!hasMixedCart && prefetchedUrl) {
@@ -251,6 +262,7 @@ export default function CartDrawer() {
       }
       window.location.href = await startCheckout(state.items, { referralCode, orderNote, deliveryMethod });
     } catch (err) {
+      submittingRef.current = false;
       setCheckoutError(err instanceof Error ? err.message : t('genericError'));
       setIsCheckingOut(false);
     }
@@ -643,7 +655,7 @@ export default function CartDrawer() {
             </button>
 
             {checkoutError && (
-              <p className="font-body text-[13px] text-center text-rust">{checkoutError}</p>
+              <p role="alert" aria-live="assertive" className="font-body text-[13px] text-center text-rust">{checkoutError}</p>
             )}
 
             <InAppBrowserHint className="text-center" />

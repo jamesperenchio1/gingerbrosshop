@@ -3,9 +3,10 @@ import { useI18n } from '@/context/I18nContext';
 import { isInAppBrowser } from '@/lib/inAppBrowser';
 
 /**
- * A one-line nudge shown only inside Instagram/Facebook's in-app browser,
- * where the WebView can stall on the Stripe hand-off. Opening the shop in the
- * real browser is the fix, so say so instead of leaving the shopper stuck.
+ * A one-line nudge shown only inside a social app's in-app browser (Instagram,
+ * Facebook, LINE, TikTok…), where the WebView can stall on the Stripe
+ * hand-off. Opening the shop in the real browser is the fix, so say so instead
+ * of leaving the shopper stuck.
  *
  * The user agent is read in an effect, never during render, so the prerendered
  * HTML and the first client render still match.

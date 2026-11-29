@@ -6,6 +6,10 @@ import { test, expect } from '@playwright/test';
  */
 
 const PRODUCT_CARD = 'article:has([data-testid="add-to-cart"])';
+// The image anchor is aria-hidden and covered by the card's stretched title
+// link, so a pointer click always lands on the title link. Target the one a
+// user (and a screen reader) can actually activate.
+const CARD_LINK = `${PRODUCT_CARD} a[href^="/product/"]:not([aria-hidden="true"])`;
 
 test('product cards are real links, not click-handler divs', async ({ page }) => {
   await page.goto('/');
@@ -17,14 +21,14 @@ test('product cards are real links, not click-handler divs', async ({ page }) =>
 
 test('opening a product from the shop lands at the top of the page', async ({ page }) => {
   await page.goto('/');
-  await page.locator(`${PRODUCT_CARD} a[href^="/product/"]`).first().waitFor({ timeout: 15_000 });
+  await page.locator(CARD_LINK).first().waitFor({ timeout: 15_000 });
 
   // Scroll down to the shop before clicking: the bug only showed up when the
   // previous page had a non-zero scroll offset for ScrollTrigger to restore.
   await page.locator('#shop').scrollIntoViewIfNeeded();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
 
-  await page.locator(`${PRODUCT_CARD} a[href^="/product/"]`).first().click();
+  await page.locator(CARD_LINK).first().click();
   await expect(page.locator('h1')).toBeVisible();
 
   // Give the rAF ScrollTrigger.refresh() a chance to misbehave before asserting.
@@ -35,7 +39,7 @@ test('opening a product from the shop lands at the top of the page', async ({ pa
 test('returning from a product page leaves the shop fully visible', async ({ page }) => {
   await page.goto('/');
   await page.locator('#shop').scrollIntoViewIfNeeded();
-  await page.locator(`${PRODUCT_CARD} a[href^="/product/"]`).first().click();
+  await page.locator(CARD_LINK).first().click();
   await expect(page.locator('h1')).toBeVisible();
 
   await page.goBack();

@@ -124,7 +124,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Cache-Control', 'public, max-age=30, s-maxage=300, stale-while-revalidate=86400');
     res.status(200).json({ products });
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Stripe error';
-    res.status(500).json({ error: message });
+    console.error('[products]', err);
+    res.status(500).json({ error: 'The shop catalogue is temporarily unavailable.' });
   }
 }

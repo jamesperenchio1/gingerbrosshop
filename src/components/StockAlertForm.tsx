@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { identifyUser } from '@/lib/posthog';
+import { postJson } from '@/lib/http';
 
 interface Props {
   productId: string;
@@ -17,13 +18,7 @@ export default function StockAlertForm({ productId, className = '' }: Props) {
     if (submitted || loading) return;
     setLoading(true);
     try {
-      const res = await fetch('/api/stock-alert', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), productId }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error ?? 'Failed to subscribe');
+      await postJson('/api/stock-alert', { email: email.trim(), productId });
       setSubmitted(true);
       const cleanEmail = email.trim().toLowerCase();
       identifyUser(cleanEmail, { email: cleanEmail });
