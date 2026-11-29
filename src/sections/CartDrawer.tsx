@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } from '@/components/Icons';
 import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, type DeliveryMethod } from '@/lib/checkout';
-import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, CURRENCY_SYMBOL, getDeliveryEstimateMessage } from '@/constants/store';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, SUBSCRIPTION_DELIVERY_FEE, HAND_DELIVERED_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
 import { optimizedImageUrl } from '@/lib/image';
 import { thumbUrl } from '@/lib/productImages';
@@ -33,7 +33,23 @@ export default function CartDrawer() {
   const shippingFee = shippingFree ? 0 : STANDARD_SHIPPING_FEE;
   const orderTotal = dealSubtotal - promoAmount + shippingFee;
   const dealHint = nextDealHint(bottles.fizz, bottles.tea);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // Delivery promise, formatted in the shopper's language: `en-GB` reads
+  // "Tuesday 1 Dec", `th-TH` reads "วันอังคาร 1 ธ.ค.". The drawer only ever
+  // renders on the client (it bails out before mount), so reading the clock
+  // here can't desync a prerendered page.
+  const estimate = getDeliveryEstimate();
+  const estimatedDate = estimate.date.toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  });
+  const withinLabel = estimate.hours > 0
+    ? t('durationHours', { h: estimate.hours, m: estimate.minutes })
+    : t('durationMinutes', { m: estimate.minutes });
+  const deliveryMessage = estimate.afterCutoff
+    ? t('deliverByNow', { date: estimatedDate })
+    : t('deliverByWithin', { n: withinLabel, date: estimatedDate });
   const drawerRef = useRef<HTMLDivElement>(null);
   const { products } = useCatalog();
   const addProduct = useAddProduct();
@@ -86,9 +102,9 @@ export default function CartDrawer() {
       if (!res.ok) throw new Error(data?.error ?? 'Failed to generate link');
       await navigator.clipboard.writeText(data.url);
       captureEvent('cart_shared', { item_count: state.items.length, shared_cart_id: data.id ?? null });
-      toast.success('Cart link copied to clipboard! Valid for 7 days.');
+      toast.success(t('shareCopied'));
     } catch {
-      toast.error('Could not generate share link. Please try again.');
+      toast.error(t('shareFailed'));
     } finally {
       setIsSharing(false);
     }
@@ -212,16 +228,16 @@ export default function CartDrawer() {
       }
       window.location.href = await startCheckout(state.items, { referralCode, orderNote, deliveryMethod });
     } catch (err) {
-      setCheckoutError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      setCheckoutError(err instanceof Error ? err.message : t('genericError'));
       setIsCheckingOut(false);
     }
   };
 
   const handleRemove = (item: CartItem) => {
     removeItem(item.id);
-    toast(`Removed ${item.name}`, {
+    toast(t('removedItem', { name: item.name }), {
       action: {
-        label: 'Undo',
+        label: t('undo'),
         onClick: () => addItem(item),
       },
     });
@@ -257,7 +273,7 @@ export default function CartDrawer() {
         aria-labelledby="cart-title"
         aria-hidden={!state.isOpen}
         inert={!state.isOpen || undefined}
-        className={`fixed top-0 right-0 h-full w-full sm:w-[min(92vw,400px)] bg-warm-white z-[70] shadow-[-8px_0_40px_rgba(61,36,16,0.1)] flex flex-col transition-transform duration-300 ${
+        className={`fixed top-0 right-0 h-full w-full sm:w-[min(92vw,400px)] bg-warm-white z-[70] shadow-[-8px_0_40px_rgba(61,36,16,0.1)] flex flex-col overflow-y-auto transition-transform duration-300 ${
           state.isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -265,12 +281,12 @@ export default function CartDrawer() {
           <h2 id="cart-title" className="font-display font-bold text-deep-brown text-[1.25rem]">
             {t('yourCart')}
           </h2>
-          <button onClick={closeCart} aria-label="Close cart" data-testid="cart-close" className="text-deep-brown hover:text-rust transition-colors">
+          <button onClick={closeCart} aria-label={t('closeCart')} data-testid="cart-close" className="text-deep-brown hover:text-rust transition-colors">
             <CloseIcon />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3">
           {state.items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
               <ShoppingBagIcon className="text-soft-peach mb-4" />
@@ -285,7 +301,7 @@ export default function CartDrawer() {
                 <div key={item.id} data-testid={`cart-item-${item.id}`} className="flex gap-3 pb-3 border-b border-soft-peach last:border-0">
                   <button
                     onClick={() => handleViewProduct(item)}
-                    aria-label={`View ${item.name}`}
+                    aria-label={t('viewProduct', { name: item.name })}
                     className="w-16 h-16 rounded-xl overflow-hidden bg-cream flex-shrink-0 hover:opacity-80 transition-opacity"
                   >
                     <img src={thumbUrl(item.productId, optimizedImageUrl(item.image, 128))} alt="" loading="lazy" className="w-full h-full object-contain p-0.5" />
@@ -308,7 +324,7 @@ export default function CartDrawer() {
                       <button
                         onClick={() => handleRemove(item)}
                         className="text-earth hover:text-rust transition-colors flex-shrink-0 p-1.5 -m-1.5"
-                        aria-label={`Remove ${item.name} from cart`}
+                        aria-label={t('removeFromCart', { name: item.name })}
                       >
                         <TrashIcon />
                       </button>
@@ -319,7 +335,7 @@ export default function CartDrawer() {
                         <button
                           onClick={() => decrementOrRemove(item.id)}
                           className="text-earth hover:text-deep-brown transition-colors p-1.5"
-                          aria-label={`Decrease quantity of ${item.name}`}
+                          aria-label={t('decreaseQty', { name: item.name })}
                         >
                           <MinusIcon className="w-3 h-3" />
                         </button>
@@ -329,7 +345,7 @@ export default function CartDrawer() {
                         <button
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
                           className="text-earth hover:text-deep-brown transition-colors p-1.5"
-                          aria-label={`Increase quantity of ${item.name}`}
+                          aria-label={t('increaseQty', { name: item.name })}
                         >
                           <PlusIcon className="w-3 h-3" />
                         </button>
@@ -346,19 +362,21 @@ export default function CartDrawer() {
         </div>
 
         {state.items.length > 0 && (
-          <div className="border-t border-soft-peach/50 px-5 py-4 space-y-3">
+          <div className="shrink-0 border-t border-soft-peach/50 px-5 py-4 space-y-3">
             {/* Totals */}
             <div className="flex items-center justify-between">
-              <span className="font-body text-earth text-[15px]">Subtotal</span>
-              <span className="font-display font-semibold text-deep-brown text-lg">฿{subtotal}</span>
+              <span className="font-body text-earth text-[15px]">{t('subtotal')}</span>
+              <span className="font-display font-semibold text-deep-brown text-lg">{CURRENCY_SYMBOL}{subtotal}</span>
             </div>
             {multiBuyDiscount > 0 && (
               <>
                 <div className="flex items-center justify-between font-body text-[14px] text-green-ink">
-                  <span>Multi-buy deal</span>
-                  <span>-฿{multiBuyDiscount}</span>
+                  <span>{t('multiBuyDeal')}</span>
+                  <span>-{CURRENCY_SYMBOL}{multiBuyDiscount}</span>
                 </div>
-                <p className="font-body text-[12px] text-earth">Applied automatically at checkout. Estimated total ฿{dealSubtotal}, before shipping.</p>
+                <p className="font-body text-[12px] text-earth">
+                  {t('appliedAtCheckout', { amount: `${CURRENCY_SYMBOL}${dealSubtotal}` })}
+                </p>
               </>
             )}
             {dealHint && (() => {
@@ -369,7 +387,11 @@ export default function CartDrawer() {
               return (
                 <div className="flex items-center justify-between gap-3 rounded-xl bg-ginger/25 px-3 py-2.5">
                   <p className="font-body text-[13px] text-deep-brown">
-                    Add 1 more {label}, unlock a deal and save <strong>฿{dealHint.saving}</strong>.
+                    {/* Split on {amount} so the saving stays bold; the key's
+                        other placeholder is filled by t(). */}
+                    {t('dealUpsell', { product: label }).split('{amount}').flatMap((part, i) => i === 0
+                      ? [part]
+                      : [<strong key="save">{CURRENCY_SYMBOL}{dealHint.saving}</strong>, part])}
                   </p>
                   {single && (
                     <button
@@ -377,7 +399,7 @@ export default function CartDrawer() {
                       onClick={() => addProduct(single)}
                       className="flex-shrink-0 rounded-full bg-charcoal px-3.5 py-1.5 font-body text-[12px] font-bold uppercase tracking-[0.06em] text-cream hover:bg-deep-brown"
                     >
-                      + Add
+                      {t('addOne')}
                     </button>
                   )}
                 </div>
@@ -386,10 +408,17 @@ export default function CartDrawer() {
             {multiBuyDiscount === 0 && promo && promoDiscount(promo, subtotal) > 0 && (
               <>
                 <div className="flex items-center justify-between font-body text-[14px] text-green-ink">
-                  <span>Code {promo.code}{promo.percentOff ? ` (${promo.percentOff}% off)` : ''}</span>
-                  <span>-฿{promoDiscount(promo, subtotal)}</span>
+                  <span>
+                    {t('promoCodeApplied', { code: promo.code })}
+                    {promo.percentOff ? t('promoPercentOff', { n: promo.percentOff }) : ''}
+                  </span>
+                  <span>-{CURRENCY_SYMBOL}{promoDiscount(promo, subtotal)}</span>
                 </div>
-                <p className="font-body text-[12px] text-earth">Applied automatically at checkout. Estimated total ฿{subtotal - promoDiscount(promo, subtotal)}, before shipping.</p>
+                <p className="font-body text-[12px] text-earth">
+                  {t('appliedAtCheckout', {
+                    amount: `${CURRENCY_SYMBOL}${subtotal - promoDiscount(promo, subtotal)}`,
+                  })}
+                </p>
               </>
             )}
 
@@ -401,19 +430,19 @@ export default function CartDrawer() {
                 <div className="flex items-center justify-between font-body text-[14px] text-earth">
                   <span>{t('shipping')}</span>
                   <span className={shippingFree ? 'font-medium text-green-ink' : ''}>
-                    {shippingFree ? t('free') : `฿${shippingFee}`}
+                    {shippingFree ? t('free') : `${CURRENCY_SYMBOL}${shippingFee}`}
                   </span>
                 </div>
                 <div className="flex items-center justify-between border-t border-soft-peach/60 pt-3">
                   <span className="font-body text-[15px] font-semibold text-earth">{t('total')}</span>
-                  <span className="font-display text-xl font-semibold text-deep-brown">฿{orderTotal}</span>
+                  <span className="font-display text-xl font-semibold text-deep-brown">{CURRENCY_SYMBOL}{orderTotal}</span>
                 </div>
               </>
             )}
 
             {/* Delivery estimate */}
             <p className="font-body text-[12px] text-green-ink">
- {getDeliveryEstimateMessage()}
+              {deliveryMessage}
             </p>
 
             {/* Free shipping progress */}
@@ -446,7 +475,7 @@ export default function CartDrawer() {
             {hasSubscription && (
               <fieldset className="space-y-2">
                 <legend className="font-body font-semibold text-[12px] uppercase tracking-[0.08em] text-rust mb-2">
-                  Delivery method
+                  {t('deliveryMethod')}
                 </legend>
                 <label
                   className={`flex items-start gap-3 rounded-xl border px-4 py-3 cursor-pointer transition-colors ${
@@ -462,8 +491,10 @@ export default function CartDrawer() {
                     className="mt-0.5 accent-rust"
                   />
                   <span className="font-body text-[13px] text-deep-brown">
-                    Standard delivery
-                    <span className="block text-[12px] text-earth/80">฿100 per delivery</span>
+                    {t('standardDelivery')}
+                    <span className="block text-[12px] text-earth/80">
+                      {t('standardDeliveryFee', { fee: `${CURRENCY_SYMBOL}${SUBSCRIPTION_DELIVERY_FEE}` })}
+                    </span>
                   </span>
                 </label>
                 <label
@@ -480,9 +511,11 @@ export default function CartDrawer() {
                     className="mt-0.5 accent-rust"
                   />
                   <span className="font-body text-[13px] text-deep-brown">
-                    Personally hand delivered
+                    {t('handDelivered')}
                     <span className="block text-[12px] text-earth/80">
-                      ฿5,000 per delivery, a GingerBros team member brings it to you
+                      {t('handDeliveredFee', {
+                        fee: `${CURRENCY_SYMBOL}${HAND_DELIVERED_FEE.toLocaleString('en-US')}`,
+                      })}
                     </span>
                   </span>
                 </label>
@@ -493,23 +526,25 @@ export default function CartDrawer() {
             {referralCode && !referralInput ? (
               <div className="flex items-center justify-between font-body text-[13px]">
                 <span className="text-earth">
-                  Referral code <span className="font-semibold text-deep-brown">{referralCode}</span> applied
+                  {t('referralApplied').split('{code}').flatMap((part, i) => i === 0
+                    ? [part]
+                    : [<span key="code" className="font-semibold text-deep-brown">{referralCode}</span>, part])}
                 </span>
                 <button
                   onClick={() => setReferralInput(true)}
                   className="text-rust hover:text-deep-brown underline"
                 >
-                  Change
+                  {t('change')}
                 </button>
               </div>
             ) : referralInput || referralCode ? (
               <div className="flex items-center gap-2">
-                <label htmlFor="cart-referral-code" className="sr-only">Referral code</label>
+                <label htmlFor="cart-referral-code" className="sr-only">{t('referralCode')}</label>
                 <input
                   id="cart-referral-code"
                   value={referralCode}
                   onChange={(e) => handleReferralChange(e.target.value)}
-                  placeholder="Referral code"
+                  placeholder={t('referralCode')}
                   className="flex-1 bg-cream border border-soft-peach rounded-full px-4 py-2 font-body text-[13px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
                 />
                 <button
@@ -520,7 +555,7 @@ export default function CartDrawer() {
                   }}
                   className="font-body text-[13px] text-rust hover:text-deep-brown"
                 >
-                  Done
+                  {t('done')}
                 </button>
               </div>
             ) : (
@@ -528,7 +563,7 @@ export default function CartDrawer() {
                 onClick={() => setReferralInput(true)}
                 className="block w-fit font-body text-[13px] text-rust hover:text-deep-brown underline"
               >
-                Have a referral code?
+                {t('haveReferral')}
               </button>
             )}
 
@@ -536,14 +571,14 @@ export default function CartDrawer() {
             {noteOpen ? (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="cart-order-note" className="font-body text-[13px] text-earth">Order note / gift message</label>
+                  <label htmlFor="cart-order-note" className="font-body text-[13px] text-earth">{t('orderNoteLabel')}</label>
                   <span className="font-body text-[11px] text-earth/80">{orderNote.length}/500</span>
                 </div>
                 <textarea
                   id="cart-order-note"
                   value={orderNote}
                   onChange={(e) => handleNoteChange(e.target.value)}
-                  placeholder="Any special instructions or a gift message…"
+                  placeholder={t('orderNotePlaceholder')}
                   rows={3}
                   className="w-full bg-cream border border-soft-peach rounded-2xl px-4 py-2.5 font-body text-[13px] text-deep-brown placeholder:text-earth/40 focus:outline-none focus:ring-2 focus:ring-rust/30 resize-none"
                 />
@@ -551,7 +586,7 @@ export default function CartDrawer() {
                   onClick={() => setNoteOpen(false)}
                   className="font-body text-[13px] text-rust hover:text-deep-brown"
                 >
-                  Done
+                  {t('done')}
                 </button>
               </div>
             ) : (
@@ -559,7 +594,9 @@ export default function CartDrawer() {
                 onClick={() => setNoteOpen(true)}
                 className="block w-fit font-body text-[13px] text-rust hover:text-deep-brown underline"
               >
-                {orderNote ? `Note: "${orderNote.slice(0, 40)}${orderNote.length > 40 ? '…' : ''}"` : 'Add a note or gift message'}
+                {orderNote
+                  ? t('notePreview', { note: `${orderNote.slice(0, 40)}${orderNote.length > 40 ? '…' : ''}` })
+                  : t('addNote')}
               </button>
             )}
 
@@ -572,7 +609,7 @@ export default function CartDrawer() {
               {isCheckingOut ? (
                 <>
                   <span className="w-5 h-5 border-2 border-cream/30 border-t-cream rounded-full animate-spin" />
-                  <span>Redirecting…</span>
+                  <span>{t('redirecting')}</span>
                 </>
               ) : (
                 <>
@@ -597,10 +634,10 @@ export default function CartDrawer() {
               <button
                 onClick={handleShareCart}
                 disabled={isSharing}
-                title="Copy a shareable link to this cart"
+                title={t('shareCartTitle')}
                 className="font-body text-[13px] text-earth/80 hover:text-rust transition-colors disabled:opacity-50"
               >
-                {isSharing ? '…' : 'Share cart'}
+                {isSharing ? '…' : t('shareCart')}
               </button>
             </div>
           </div>

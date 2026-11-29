@@ -69,6 +69,49 @@ const translations: Record<Locale, Record<string, string>> = {
     free: 'Free',
     total: 'Total',
 
+    // Cart drawer — everything the drawer renders, so no copy is hardcoded
+    // in the component and the whole drawer translates.
+    closeCart: 'Close cart',
+    viewProduct: 'View {name}',
+    removeFromCart: 'Remove {name} from cart',
+    decreaseQty: 'Decrease quantity of {name}',
+    increaseQty: 'Increase quantity of {name}',
+    multiBuyDeal: 'Multi-buy deal',
+    appliedAtCheckout: 'Applied automatically at checkout. Estimated total {amount}, before shipping.',
+    dealUpsell: 'Add 1 more {product}, unlock a deal and save {amount}.',
+    addOne: '+ Add',
+    promoCodeApplied: 'Code {code}',
+    promoPercentOff: ' ({n}% off)',
+    deliveryMethod: 'Delivery method',
+    standardDelivery: 'Standard delivery',
+    standardDeliveryFee: '{fee} per delivery',
+    handDelivered: 'Personally hand delivered',
+    handDeliveredFee: '{fee} per delivery, a GingerBros team member brings it to you',
+    referralApplied: 'Referral code {code} applied',
+    change: 'Change',
+    referralCode: 'Referral code',
+    done: 'Done',
+    haveReferral: 'Have a referral code?',
+    orderNoteLabel: 'Order note / gift message',
+    orderNotePlaceholder: 'Any special instructions or a gift message…',
+    notePreview: 'Note: "{note}"',
+    addNote: 'Add a note or gift message',
+    redirecting: 'Redirecting…',
+    shareCartTitle: 'Copy a shareable link to this cart',
+    shareCart: 'Share cart',
+    shareCopied: 'Cart link copied to clipboard! Valid for 7 days.',
+    shareFailed: 'Could not generate share link. Please try again.',
+    removedItem: 'Removed {name}',
+    undo: 'Undo',
+    genericError: 'Something went wrong. Please try again.',
+
+    // Delivery estimate. `{date}` is formatted per locale, so Thai gets Thai
+    // weekdays and months rather than an English date inside Thai copy.
+    deliverByNow: 'Order now for delivery by {date}',
+    deliverByWithin: 'Order within {n} for delivery by {date}',
+    durationHours: '{h}h {m}m',
+    durationMinutes: '{m}m',
+
     // Product status
     inStock: 'In Stock',
     lowStock: 'Low Stock',
@@ -273,6 +316,47 @@ const translations: Record<Locale, Record<string, string>> = {
     free: 'ฟรี',
     total: 'ยอดชำระ',
 
+    // Cart drawer (Thai)
+    closeCart: 'ปิดตะกร้า',
+    viewProduct: 'ดู {name}',
+    removeFromCart: 'ลบ {name} ออกจากตะกร้า',
+    decreaseQty: 'ลดจำนวน {name}',
+    increaseQty: 'เพิ่มจำนวน {name}',
+    multiBuyDeal: 'ส่วนลดซื้อหลายชิ้น',
+    appliedAtCheckout: 'หักส่วนลดอัตโนมัติเมื่อชำระเงิน ยอดประมาณ {amount} ก่อนค่าจัดส่ง',
+    dealUpsell: 'เพิ่ม {product} อีก 1 ขวด รับส่วนลด {amount}',
+    addOne: '+ เพิ่ม',
+    promoCodeApplied: 'โค้ด {code}',
+    promoPercentOff: ' (ลด {n}%)',
+    deliveryMethod: 'วิธีจัดส่ง',
+    standardDelivery: 'จัดส่งมาตรฐาน',
+    standardDeliveryFee: '{fee} ต่อการจัดส่ง',
+    handDelivered: 'ส่งด้วยมือโดยทีมงาน',
+    handDeliveredFee: '{fee} ต่อการจัดส่ง ทีมงาน GingerBros นำไปส่งให้คุณเอง',
+    referralApplied: 'ใช้โค้ดแนะนำ {code} แล้ว',
+    change: 'เปลี่ยน',
+    referralCode: 'โค้ดแนะนำ',
+    done: 'เสร็จสิ้น',
+    haveReferral: 'มีโค้ดแนะนำ?',
+    orderNoteLabel: 'หมายเหตุ / ข้อความของขวัญ',
+    orderNotePlaceholder: 'คำแนะนำพิเศษ หรือข้อความของขวัญ…',
+    notePreview: 'หมายเหตุ: "{note}"',
+    addNote: 'เพิ่มหมายเหตุหรือข้อความของขวัญ',
+    redirecting: 'กำลังไปหน้าชำระเงิน…',
+    shareCartTitle: 'คัดลอกลิงก์สำหรับแชร์ตะกร้านี้',
+    shareCart: 'แชร์ตะกร้า',
+    shareCopied: 'คัดลอกลิงก์ตะกร้าแล้ว ใช้ได้ 7 วัน',
+    shareFailed: 'สร้างลิงก์แชร์ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+    removedItem: 'ลบ {name} แล้ว',
+    undo: 'เลิกทำ',
+    genericError: 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง',
+
+    // Delivery estimate (Thai)
+    deliverByNow: 'สั่งเลย รับของภายใน {date}',
+    deliverByWithin: 'สั่งภายใน {n} รับของภายใน {date}',
+    durationHours: '{h} ชม. {m} น.',
+    durationMinutes: '{m} น.',
+
     // Product status
     inStock: 'มีสินค้า',
     lowStock: 'สินค้าใกล้หมด',
@@ -413,9 +497,17 @@ const translations: Record<Locale, Record<string, string>> = {
   },
 };
 
+/** Values substituted into a copy key's `{placeholder}`s. */
+export type TVars = Record<string, string | number>;
+
 interface I18nContextType {
   locale: Locale;
-  t: (key: string) => string;
+  /**
+   * Look up a string. Pass `vars` to fill `{placeholders}`; without them the
+   * template is returned verbatim, so existing single-argument callers and the
+   * hand-rolled `.split('{n}')` usages keep working.
+   */
+  t: (key: string, vars?: TVars) => string;
   setLocale: (locale: Locale) => void;
   toggleLocale: () => void;
 }
@@ -478,7 +570,15 @@ export function I18nProvider({ children, locale }: { children: ReactNode; locale
   }, [locale, setLocale]);
 
   const t = useCallback(
-    (key: string) => translations[locale]?.[key] ?? translations.en[key] ?? key,
+    (key: string, vars?: TVars) => {
+      const template = translations[locale]?.[key] ?? translations.en[key] ?? key;
+      if (!vars) return template;
+      // Unmatched placeholders stay literal rather than becoming "undefined",
+      // so a half-translated key is visible in the UI instead of silent.
+      return template.replace(/\{(\w+)\}/g, (match, name: string) =>
+        name in vars ? String(vars[name]) : match,
+      );
+    },
     [locale]
   );
 
