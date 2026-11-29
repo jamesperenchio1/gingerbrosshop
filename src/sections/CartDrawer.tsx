@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } from '@/components/Icons';
 import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, type DeliveryMethod } from '@/lib/checkout';
-import { FREE_SHIPPING_THRESHOLD, CURRENCY_SYMBOL, getDeliveryEstimateMessage } from '@/constants/store';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, CURRENCY_SYMBOL, getDeliveryEstimateMessage } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
 import { optimizedImageUrl } from '@/lib/image';
 import { thumbUrl } from '@/lib/productImages';
@@ -25,6 +25,13 @@ export default function CartDrawer() {
   const { state, closeCart, removeItem, addItem, updateQuantity, decrementOrRemove, subtotal, multiBuyDiscount, bottles } = useCart();
   // What the bottles cost after multi-buy deals; free shipping is measured on this.
   const dealSubtotal = subtotal - multiBuyDiscount;
+  // Shipping and the real total belong on this screen. A ฿140 bottle that turns
+  // into ฿240 on Stripe's page reads as a bait and switch, and that surprise is
+  // where checkout was losing people: 45 added to cart, 3 started checkout, 0 bought.
+  const promoAmount = multiBuyDiscount > 0 || !promo ? 0 : promoDiscount(promo, subtotal);
+  const shippingFree = dealSubtotal >= FREE_SHIPPING_THRESHOLD;
+  const shippingFee = shippingFree ? 0 : STANDARD_SHIPPING_FEE;
+  const orderTotal = dealSubtotal - promoAmount + shippingFee;
   const dealHint = nextDealHint(bottles.fizz, bottles.tea);
   const { t } = useI18n();
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -383,6 +390,24 @@ export default function CartDrawer() {
                   <span>-฿{promoDiscount(promo, subtotal)}</span>
                 </div>
                 <p className="font-body text-[12px] text-earth">Applied automatically at checkout. Estimated total ฿{subtotal - promoDiscount(promo, subtotal)}, before shipping.</p>
+              </>
+            )}
+
+            {/* Shipping and the real total, before the shopper commits. Stripe's
+                page repeats both, but by then they have already decided — and a
+                ฿100 fee appearing under a ฿140 bottle is a 71% jump. */}
+            {!hasSubscription && (
+              <>
+                <div className="flex items-center justify-between font-body text-[14px] text-earth">
+                  <span>{t('shipping')}</span>
+                  <span className={shippingFree ? 'font-medium text-green-ink' : ''}>
+                    {shippingFree ? t('free') : `฿${shippingFee}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-soft-peach/60 pt-3">
+                  <span className="font-body text-[15px] font-semibold text-earth">{t('total')}</span>
+                  <span className="font-display text-xl font-semibold text-deep-brown">฿{orderTotal}</span>
+                </div>
               </>
             )}
 

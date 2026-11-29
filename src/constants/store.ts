@@ -6,6 +6,13 @@
 /** Free shipping threshold in Thai Baht. */
 export const FREE_SHIPPING_THRESHOLD = 500;
 
+/**
+ * Flat standard delivery fee in Baht, charged on orders below the free-shipping
+ * threshold. Mirrors `SHIPPING_FLAT` in `api/_lib/handlers/checkout.ts` — keep
+ * the two in step or the cart shows a total Stripe won't honour.
+ */
+export const STANDARD_SHIPPING_FEE = 100;
+
 /** Currency symbol used in customer-facing copy. */
 export const CURRENCY_SYMBOL = '฿';
 

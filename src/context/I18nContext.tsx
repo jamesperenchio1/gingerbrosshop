@@ -66,6 +66,8 @@ const translations: Record<Locale, Record<string, string>> = {
     freeShippingOver: 'Free shipping on orders over ฿500',
     freeShippingUnlocked: 'You unlocked free shipping',
     freeShippingAddMore: 'Add {n} more for free shipping',
+    free: 'Free',
+    total: 'Total',
 
     // Product status
     inStock: 'In Stock',
@@ -268,6 +270,8 @@ const translations: Record<Locale, Record<string, string>> = {
     freeShippingOver: 'จัดส่งฟรีสำหรับคำสั่งซื้อเกิน ฿500',
     freeShippingUnlocked: 'คุณได้รับสิทธิ์จัดส่งฟรี',
     freeShippingAddMore: 'เพิ่มอีก {n} เพื่อรับสิทธิ์จัดส่งฟรี',
+    free: 'ฟรี',
+    total: 'ยอดชำระ',
 
     // Product status
     inStock: 'มีสินค้า',

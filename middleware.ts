@@ -292,6 +292,12 @@ async function handle(request: Request): Promise<Response> {
   // shop, then refreshed or shared) live at the English URL.
   const thStripped = pathname === '/th' ? '/' : pathname.startsWith('/th/') ? `/${pathname.slice(4).replace(/^[/\\]+/, '')}` : null;
   if (thStripped && !TH_PATHS.includes(thStripped)) {
+    // Product detail has no Thai copy, so bouncing to the English page drops a
+    // Thai visitor (often a paid click) onto English copy. Send them back to the
+    // Thai shop instead: still in their language, and the product is one tap away.
+    if (thStripped.startsWith('/product/')) {
+      return Response.redirect(new URL('/th/shop', request.url).toString(), 302);
+    }
     // Collapse leading slashes so "/th//evil.com" can't become an off-site redirect.
     const target = new URL(`${thStripped}${url.search}`, request.url);
     return Response.redirect(target.origin === url.origin ? target.toString() : new URL('/', request.url).toString(), 302);
