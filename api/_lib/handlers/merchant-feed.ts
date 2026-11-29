@@ -17,9 +17,9 @@ const SITE = process.env.SITE_URL || 'https://gingerbrosshop.com';
 const BRAND = 'GingerBros';
 const CURRENCY = 'THB';
 
-/** Free shipping over ฿500, otherwise a flat ฿100 — mirrors src/constants/store.ts. */
+/** Free shipping over ฿500, otherwise a flat ฿50 — mirrors src/constants/store.ts. */
 const FREE_SHIPPING_THRESHOLD = 500;
-const FLAT_SHIPPING = 100;
+const FLAT_SHIPPING = 50;
 
 const ZERO_DECIMAL = new Set([
   'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg',

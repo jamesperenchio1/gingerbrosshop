@@ -219,7 +219,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Shipping: standard delivery is the default for everyone; cold-chain is an
   // optional upgrade when the cart contains drinks.
   const FREE_SHIPPING_THRESHOLD = 50000; // ฿500 in satang
-  const SHIPPING_FLAT = 10000; // ฿100 in satang
+  const SHIPPING_FLAT = 5000; // ฿50 in satang
+  // Cold-chain is priced as an upgrade on top of standard shipping, so it stays
+  // ฿100 whether or not standard shipping is free on this order.
+  const COLD_CHAIN_UPGRADE = 10000; // ฿100 in satang
   const shippingFree = subtotalMinor - multiBuyMinor >= FREE_SHIPPING_THRESHOLD;
   const standardAmount = shippingFree ? 0 : SHIPPING_FLAT;
   const shippingOptions: Stripe.Checkout.SessionCreateParams.ShippingOption[] = [
@@ -233,7 +236,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     },
   ];
   if (hasDrinks) {
-    const coldChainAmount = shippingFree ? SHIPPING_FLAT : SHIPPING_FLAT * 2;
+    const coldChainAmount = (shippingFree ? 0 : SHIPPING_FLAT) + COLD_CHAIN_UPGRADE;
     shippingOptions.push({
       shipping_rate_data: {
         type: 'fixed_amount',

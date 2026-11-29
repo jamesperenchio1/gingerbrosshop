@@ -206,8 +206,14 @@ describe('checkout API handler', () => {
 
     expect(res.statusCode).toBe(200);
     expect(createCouponMock).not.toHaveBeenCalled();
-    const names = (lastSessionCreateParams?.shipping_options as { shipping_rate_data: { display_name: string } }[])
-      .map((o) => o.shipping_rate_data.display_name);
+    const options = (lastSessionCreateParams?.shipping_options as {
+      shipping_rate_data: { display_name: string; fixed_amount: { amount: number } };
+    }[]).map((o) => ({ name: o.shipping_rate_data.display_name, amount: o.shipping_rate_data.fixed_amount.amount }));
+    const names = options.map((o) => o.name);
     expect(names).toContain('Cold-chain delivery');
+    // ฿119 is under the ฿500 free-shipping threshold, so standard is ฿50 and
+    // cold-chain adds its ฿100 upgrade on top of that.
+    expect(options.find((o) => o.name === 'Standard shipping')?.amount).toBe(5000);
+    expect(options.find((o) => o.name === 'Cold-chain delivery')?.amount).toBe(15000);
   });
 });

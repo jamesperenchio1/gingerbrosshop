@@ -60,10 +60,10 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
   '/shipping': {
     title: 'Delivery in Thailand: Shipping & Cold-Chain | GingerBros',
     description:
-      'Delivery across Thailand for Ginger Fizz and Ginger Tea. ฿100 shipping, free over ฿500, dispatched Mon–Thu, with an optional cold-chain upgrade.',
+      'Delivery across Thailand for Ginger Fizz and Ginger Tea. ฿50 shipping, free over ฿500, dispatched Mon–Thu, with an optional cold-chain upgrade.',
     titleTh: 'จัดส่งทั่วไทย: ค่าส่งและ Cold-chain | GingerBros',
     descriptionTh:
-      'จัดส่ง Ginger Fizz และ Ginger Tea ทั่วประเทศไทย ค่าส่ง ฿100 ฟรีเมื่อสั่งเกิน ฿500 ส่งออกวันจันทร์–พฤหัสบดี พร้อมตัวเลือก Cold-chain',
+      'จัดส่ง Ginger Fizz และ Ginger Tea ทั่วประเทศไทย ค่าส่ง ฿50 ฟรีเมื่อสั่งเกิน ฿500 ส่งออกวันจันทร์–พฤหัสบดี พร้อมตัวเลือก Cold-chain',
   },
   '/find-us': {
     title: 'Where to Buy GingerBros | Online, LINE, Shopee & Stockists',

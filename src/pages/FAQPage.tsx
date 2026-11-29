@@ -126,7 +126,7 @@ const FAQS: FAQItem[] = [
     {
       icon: <Truck className="w-6 h-6 text-amber" />,
       q: 'How much is shipping?',
-      a: 'Standard shipping is a flat ฿100 nationwide. Free on orders over ฿500. A cold-chain upgrade is available for an additional ฿100.',
+      a: 'Standard shipping is a flat ฿50 nationwide. Free on orders over ฿500. A cold-chain upgrade is available for an additional ฿100.',
       category: 'shipping',
     },
     {

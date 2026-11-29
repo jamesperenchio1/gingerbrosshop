@@ -12,9 +12,9 @@ describe('x402 pricing', () => {
     expect(() => thbToUsdcAtomic(100, 0)).toThrow();
   });
   it('matches the card-checkout shipping rules', () => {
-    expect(shippingThb(499, false)).toBe(100);
+    expect(shippingThb(499, false)).toBe(50);
     expect(shippingThb(500, false)).toBe(0);
-    expect(shippingThb(499, true)).toBe(200);
+    expect(shippingThb(499, true)).toBe(150);
     expect(shippingThb(500, true)).toBe(100);
   });
   it('has a sane order ceiling', () => expect(MAX_ORDER_THB).toBe(3000));

@@ -212,7 +212,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const isOrder = path.endsWith('/x402/order');
 
   // Discovery probe (/api, /api/v1, /api/x402): describes the order endpoint with
-  // an example quote — one Ginger Tea (฿119) delivered (฿100). No payment is taken here.
+  // an example quote — one Ginger Tea (฿119) delivered (฿50). No payment is taken here.
   if (!isOrder) {
     if (req.method !== 'GET') {
       res.status(405).json({ error: 'Method not allowed' });

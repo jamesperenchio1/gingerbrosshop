@@ -7,12 +7,13 @@ export const USDC_DECIMALS = 6;
 export const RATE_BUFFER = 0.02;
 /** Hard ceiling per x402 order, in baht (limits the blast radius of any bug). */
 export const MAX_ORDER_THB = 3000;
-const SHIPPING_FLAT_THB = 100;
+const SHIPPING_FLAT_THB = 50;
+const COLD_CHAIN_UPGRADE_THB = 100;
 const FREE_SHIPPING_THB = 500;
 
 export function shippingThb(subtotalAfterDealsThb: number, coldChain: boolean): number {
   const free = subtotalAfterDealsThb >= FREE_SHIPPING_THB;
-  if (coldChain) return free ? SHIPPING_FLAT_THB : SHIPPING_FLAT_THB * 2;
+  if (coldChain) return (free ? 0 : SHIPPING_FLAT_THB) + COLD_CHAIN_UPGRADE_THB;
   return free ? 0 : SHIPPING_FLAT_THB;
 }
 

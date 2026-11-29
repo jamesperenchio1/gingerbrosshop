@@ -37,7 +37,7 @@ We may require proof of damage (photos) before processing a refund or replacemen
     {
       icon: <Truck className="w-6 h-6 text-amber" />,
       title: 'Shipping & Delivery',
-      content: `We ship across Thailand via standard courier, with an optional cold-chain upgrade available at checkout. Standard shipping is ฿100 flat rate, free on orders over ฿500.
+      content: `We ship across Thailand via standard courier, with an optional cold-chain upgrade available at checkout. Standard shipping is ฿50 flat rate, free on orders over ฿500.
 
 Orders are dispatched Monday–Thursday. Estimated transit times are:
 • Bangkok & surrounding areas: 2–4 business days

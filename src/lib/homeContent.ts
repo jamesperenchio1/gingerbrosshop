@@ -20,7 +20,7 @@ export const HOME_FAQ: Record<Locale, HomeFaqItem[]> = {
     },
     {
       q: 'How does delivery work, and can I get it cold?',
-      a: 'We ship across Thailand by courier, dispatching Monday to Thursday, usually arriving in 2–4 business days. Shipping is ฿100 and free on orders over ฿500. For hot days or longer routes, add cold-chain delivery at checkout (+฿100): your bottles travel in an insulated box with ice packs.',
+      a: 'We ship across Thailand by courier, dispatching Monday to Thursday, usually arriving in 2–4 business days. Shipping is ฿50 and free on orders over ฿500. For hot days or longer routes, add cold-chain delivery at checkout (+฿100): your bottles travel in an insulated box with ice packs.',
     },
     {
       q: 'Do I need to keep it in the fridge?',
@@ -46,7 +46,7 @@ export const HOME_FAQ: Record<Locale, HomeFaqItem[]> = {
     },
     {
       q: 'จัดส่งอย่างไร และสั่งแบบแช่เย็นได้ไหม?',
-      a: 'เราจัดส่งทั่วประเทศไทยด้วยบริษัทขนส่ง ส่งออกวันจันทร์ถึงพฤหัสบดี โดยปกติถึงใน 2–4 วันทำการ ค่าส่ง ฿100 ฟรีเมื่อสั่งเกิน ฿500 ถ้าอากาศร้อนหรือเส้นทางไกล เลือกส่งแบบ Cold-chain ตอนชำระเงินได้ (+฿100) ขวดจะมาในกล่องกันความร้อนพร้อมน้ำแข็ง',
+      a: 'เราจัดส่งทั่วประเทศไทยด้วยบริษัทขนส่ง ส่งออกวันจันทร์ถึงพฤหัสบดี โดยปกติถึงใน 2–4 วันทำการ ค่าส่ง ฿50 ฟรีเมื่อสั่งเกิน ฿500 ถ้าอากาศร้อนหรือเส้นทางไกล เลือกส่งแบบ Cold-chain ตอนชำระเงินได้ (+฿100) ขวดจะมาในกล่องกันความร้อนพร้อมน้ำแข็ง',
     },
     {
       q: 'ต้องเก็บในตู้เย็นไหม?',

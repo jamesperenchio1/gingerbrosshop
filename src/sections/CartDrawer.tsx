@@ -424,7 +424,7 @@ export default function CartDrawer() {
 
             {/* Shipping and the real total, before the shopper commits. Stripe's
                 page repeats both, but by then they have already decided — and a
-                ฿100 fee appearing under a ฿140 bottle is a 71% jump. */}
+                ฿50 fee appearing under a ฿140 bottle still has to be shown up front. */}
             {!hasSubscription && (
               <>
                 <div className="flex items-center justify-between font-body text-[14px] text-earth">
