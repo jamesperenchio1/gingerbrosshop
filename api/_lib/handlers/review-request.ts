@@ -5,6 +5,7 @@ import { sendEmail, flushOutbox, withUnsubscribe } from '../mailer.js';
 import { isSuppressed } from '../subscribers.js';
 import { getStripe } from '../stripe.js';
 import { reportCronProblem, requireCronAuth, requireEmail } from '../cron.js';
+import { reconcileQuietly } from '../reconcile.js';
 
 const SITE_URL = 'https://gingerbrosshop.com';
 
@@ -52,6 +53,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Only Vercel Cron (Bearer CRON_SECRET) may trigger this.
   if (!requireCronAuth('review-request', req, res)) return;
   if (!requireEmail('review-request', res)) return;
+
+  // Self-heal any order the webhook never settled. Non-fatal by design.
+  await reconcileQuietly();
 
   const outbox = await flushOutbox().catch((err) => {
     console.error('review-request: outbox flush failed:', err);

@@ -153,7 +153,7 @@ export async function fulfilPaidOrder(
       sessionId: sid,
       amountTotal: order.amountTotal,
       currency: order.currency,
-      mode: order.mode,
+      mode: order.mode ?? null,
       customerEmail: order.customerEmail,
       customerPhone: order.customerPhone,
       items: order.items.map((i) => ({ id: i.id, quantity: i.quantity })),

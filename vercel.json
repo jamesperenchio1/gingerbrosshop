@@ -163,10 +163,6 @@
     {
       "path": "/api/review-request",
       "schedule": "0 9 * * *"
-    },
-    {
-      "path": "/api/payment-reconcile",
-      "schedule": "*/30 * * * *"
     }
   ],
   "headers": [

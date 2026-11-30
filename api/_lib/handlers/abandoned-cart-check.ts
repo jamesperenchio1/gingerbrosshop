@@ -5,6 +5,7 @@ import { getResend, MAIL_FROM, abandonedCartHtml } from '../email.js';
 import { sendEmail, flushOutbox, withUnsubscribe, EmailError } from '../mailer.js';
 import { isSuppressed } from '../subscribers.js';
 import { reportCronProblem, requireCronAuth, requireEmail } from '../cron.js';
+import { reconcileQuietly } from '../reconcile.js';
 
 /** Older than this, a reminder is just noise: stop retrying. */
 const GIVE_UP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
@@ -34,6 +35,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Only Vercel Cron (Bearer CRON_SECRET) may trigger this.
   if (!requireCronAuth('abandoned-cart-check', req, res)) return;
   if (!requireEmail('abandoned-cart-check', res)) return;
+
+  // Stripe is the source of truth for payment status, so reconcile any order
+  // still marked unpaid before doing the marketing work. Never fatal: a payment
+  // problem must not stop cart reminders.
+  await reconcileQuietly();
 
   const outbox = await flushOutbox().catch((err) => {
     console.error('abandoned-cart: outbox flush failed:', err);
