@@ -118,6 +118,9 @@ export async function startCheckout(
     orderNote: options?.orderNote?.trim() || undefined,
     deliveryMethod: options?.deliveryMethod,
     splitCheckout: options?.splitCheckout || undefined,
+    // Tells the API this session is a background pre-creation, so its
+    // `checkout_session_created` event can be excluded from checkout funnels.
+    prefetch: options?.prefetch || undefined,
     promoCode: getStoredPromo() ?? undefined,
     source: getStoredSource(),
   });

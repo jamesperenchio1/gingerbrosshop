@@ -154,9 +154,9 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
   const Title = isPage ? 'h1' : 'h2';
 
   return (
-    <section id="shop" aria-labelledby="shop-title" className={`bg-warm-white ${isPage ? 'pb-20 pt-20 md:pt-32' : 'py-16 md:py-24'}`}>
+    <section id="shop" aria-labelledby="shop-title" className={`bg-warm-white ${isPage ? 'pb-20 pt-16 md:pt-32' : 'py-16 md:py-24'}`}>
       <div className="mx-auto max-w-[1180px] px-4 sm:px-6">
-        <header className="mb-6 md:mb-14">
+        <header className="mb-4 md:mb-14">
           <span className="font-body text-[12px] font-semibold uppercase tracking-[0.16em] text-rust">{t(isPage ? 'shopLabel' : 'lineupLabel')}</span>
           <Title id="shop-title" className="font-poster mt-1.5 text-[clamp(2rem,7vw,5.5rem)] leading-none text-deep-brown md:mt-3">
             {t(isPage ? 'shopTitle' : 'lineupTitle')}
@@ -167,7 +167,7 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
 
         {isPage && hasEquipment ? (
           <Tabs.Root value={tab} onValueChange={changeTab}>
-            <Tabs.List aria-label={L('Shop categories', 'หมวดหมู่สินค้า')} className="mb-6 flex gap-2 overflow-x-auto md:mb-10">
+            <Tabs.List aria-label={L('Shop categories', 'หมวดหมู่สินค้า')} className="mb-4 flex gap-2 overflow-x-auto md:mb-10">
               {(['drinks', 'equipment'] as const).map((v) => (
                 <Tabs.Trigger
                   key={v}

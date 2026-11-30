@@ -79,6 +79,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Chosen in the cart drawer. Only meaningful for subscriptions, where Stripe
   // Checkout has no shipping_options — one-time orders pick it on Stripe's page.
   const deliveryMethod = str(req.body?.deliveryMethod) || 'standard';
+  // The drawer pre-creates a session in the background so the redirect is
+  // instant. Those sessions are real (a click reuses them) but they inflate
+  // `checkout_session_created`, so they are tagged instead of hidden.
+  const isPrefetch = req.body?.prefetch === true;
 
   const stripe = getStripe(secret);
 
@@ -355,6 +359,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       source: source || null,
       delivery_method: deliveryMethod,
       has_gift: Boolean(giftInfo?.isGift),
+      is_prefetch: isPrefetch,
     });
     res.status(200).json({ url: session.url });
   } catch (err) {

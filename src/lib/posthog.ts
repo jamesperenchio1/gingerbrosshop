@@ -21,9 +21,29 @@ import type { CaptureResult } from 'posthog-js';
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || '/ingest';
 
+/**
+ * Analytics only runs on the real shop. localhost, preview deploys and the
+ * prerender step all use the same project key, so without this guard dev
+ * clicks and Playwright runs land in the production project and skew every
+ * funnel. Set `VITE_POSTHOG_ALLOW_ANY_HOST=true` to capture elsewhere on
+ * purpose (e.g. a staging deploy you want to measure).
+ */
+const PROD_HOSTS = ['gingerbrosshop.com', 'www.gingerbrosshop.com'];
+const ALLOW_ANY_HOST = import.meta.env.VITE_POSTHOG_ALLOW_ANY_HOST === 'true';
+
 let client: PostHogClient | null = null;
 let loading: Promise<PostHogClient | null> | null = null;
 let ready = false;
+/**
+ * True on hosts that must never write to the production project. Evaluated
+ * once at import time so nothing is even queued on localhost/preview.
+ */
+const suppressed = shouldSuppress();
+function shouldSuppress(): boolean {
+  if (ALLOW_ANY_HOST) return false;
+  if (!isBrowser()) return true;
+  return !PROD_HOSTS.includes(window.location.hostname);
+}
 
 /** Events captured before the SDK finishes loading. */
 const pending: Array<{ event: string; properties: EventProperties }> = [];
@@ -43,10 +63,21 @@ export function isPostHogReady(): boolean {
  * Browser/WebView noise that is not an application error. Reported by Android
  * WebViews and cross-origin scripts, unfixable from this codebase, and noisy
  * enough to hide real exceptions in Error Tracking.
+ *
+ * The big offender is Meta's in-app browser: its own JS bridge throws
+ * `Error invoking postMessage: Java object is gone` from
+ * `iabjs://navigation_performance_logger_android` on Facebook/Instagram
+ * Android. That is inside Meta's WebView, not this bundle, and it fired on
+ * 144 of 180 exception events — tripping the "> 10 errors a day" alert daily.
+ *
+ * Exported so the filter has a regression test; nothing else should call it.
  */
-function isBrowserNoise(message: string): boolean {
+export function isBrowserNoise(message: string): boolean {
   return (
     /Java object is gone/i.test(message) ||
+    /iabjs:/i.test(message) ||
+    /navigation_performance_logger/i.test(message) ||
+    /Error invoking postMessage/i.test(message) ||
     /^Script error\.?$/i.test(message.trim()) ||
     /ResizeObserver loop (limit exceeded|completed with undelivered notifications)/i.test(message)
   );
@@ -57,7 +88,7 @@ function isBrowserNoise(message: string): boolean {
  * nothing in SSR, when the key is missing, or when the visitor sends DNT.
  */
 export function initPostHog(): void {
-  if (!isBrowser() || ready || loading) return;
+  if (suppressed || !isBrowser() || ready || loading) return;
   if (!KEY || KEY.includes('phc_your')) return;
 
   loading = import('posthog-js')
@@ -129,7 +160,7 @@ export function initPostHog(): void {
 
 /** Capture a custom event. No-ops outside the browser or without a key. */
 export function captureEvent(event: string, properties: EventProperties = {}): void {
-  if (!isBrowser() || !KEY) return;
+  if (suppressed || !isBrowser() || !KEY) return;
   if (client && ready) {
     client.capture(event, properties);
     return;
@@ -155,7 +186,7 @@ export function capturePageView(path: string, href?: string): void {
 
 /** Associate subsequent events with a person. */
 export function identifyUser(distinctId: string, properties: EventProperties = {}): void {
-  if (!isBrowser() || !KEY || !distinctId) return;
+  if (suppressed || !isBrowser() || !KEY || !distinctId) return;
   if (client && ready) {
     client.identify(distinctId, properties);
     return;
@@ -181,7 +212,7 @@ export function getFeatureFlagPayload(key: string): unknown {
  * function. No-ops without a browser or a key, so SSR stays untouched.
  */
 export function whenPostHogReady(cb: () => void): () => void {
-  if (!isBrowser() || !KEY) return () => {};
+  if (suppressed || !isBrowser() || !KEY) return () => {};
   let cancelled = false;
   const tick = (attempt: number): void => {
     if (cancelled) return;

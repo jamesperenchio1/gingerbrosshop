@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { rateLimit, getClientIp } from '../rateLimit.js';
+import { str } from '../input.js';
 import { getLinkPageConfig, recordLinkEvent, addLinkPageSignup, getQrCode, recordQrScan } from '../linkpage.js';
 import { publicView } from '../linkpageSchema.js';
 import subscribe from './subscribe.js';
@@ -156,7 +157,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // POST /api/links?action=signup → store for the admin export, then run the normal newsletter flow
   if (action === 'signup') {
-    const email = (parseBody(req).email as string | undefined)?.toLowerCase().trim();
+    const email = str(parseBody(req).email).toLowerCase().trim();
     if (!email || !EMAIL_RE.test(email) || email.length > 254) {
       res.status(400).json({ error: 'Please enter a valid email address.' });
       return;

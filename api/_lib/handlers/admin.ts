@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getOrders, getOrderBySessionId, updateTracking, updateOrder, type Order } from '../orders.js';
 import { rateLimit, getClientIp } from '../rateLimit.js';
+import { str } from '../input.js';
 import { MAIL_FROM, SUPPORT_REPLY_TO, shippingNotificationHtml, boxReturnRewardHtml } from '../email.js';
 import { sendOrQueue } from '../mailer.js';
 import { addCredit, consumeCredit, getCredit } from '../credits.js';
@@ -39,6 +40,8 @@ import {
   updatePromotionCode,
 } from '../admin/coupons.js';
 import { listInvoices, getInvoiceDetail, sendInvoice, voidInvoice } from '../admin/invoices.js';
+import { listSamples, syncSample, resendSamplePaymentLink } from '../admin/samples.js';
+import { getSampleRequest, type SampleStatus } from '../samples.js';
 import {
   listDisputes,
   getDisputeDetail,
@@ -99,6 +102,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       if (resource === 'ops') {
         await handleOps(req, res, adminEmail);
+        return;
+      }
+      if (resource === 'samples') {
+        await handleSamples(req, res, adminEmail);
         return;
       }
       if (resource === 'activity') {
@@ -1282,6 +1289,99 @@ async function handleOps(req: VercelRequest, res: VercelResponse, adminEmail: st
 }
 
 // ---------------------------------------------------------------------------
+// Samples resource
+// ---------------------------------------------------------------------------
+
+const SAMPLE_STATUSES: SampleStatus[] = ['awaiting_payment', 'paid', 'expired', 'failed'];
+
+/**
+ * Wholesale sample requests with their delivery payment. Read-mostly: the only
+ * writes are "check Stripe again" and "resend the link", both logged.
+ */
+async function handleSamples(req: VercelRequest, res: VercelResponse, adminEmail: string | null) {
+  const secret = process.env.STRIPE_SECRET_KEY;
+  const stripe = secret ? getStripe(secret) : null;
+
+  if (req.method === 'GET') {
+    const action = String((req.query.action as string) || 'list');
+    const ref = String((req.query.ref as string) || '').trim().toUpperCase();
+
+    if (action === 'get') {
+      if (!ref) {
+        res.status(400).json({ error: 'Missing ref' });
+        return;
+      }
+      const sample = await getSampleRequest(ref);
+      if (!sample) {
+        res.status(404).json({ error: 'Sample request not found' });
+        return;
+      }
+      res.status(200).json({ sample });
+      return;
+    }
+
+    const rawStatus = String((req.query.status as string) || '');
+    const status = SAMPLE_STATUSES.includes(rawStatus as SampleStatus) ? (rawStatus as SampleStatus) : undefined;
+    res.status(200).json(await listSamples({ limit: Number(req.query.limit) || 50, status }));
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'Method not allowed' });
+    return;
+  }
+
+  const body = req.body ?? {};
+  const action = String(body.action || '');
+  const ref = String(body.ref || '').trim().toUpperCase();
+  if (!ref) {
+    res.status(400).json({ error: 'Missing ref' });
+    return;
+  }
+
+  // Reads the session back from Stripe and stores the result. Writes only to
+  // the sample record, never to money, so no confirm phrase is needed.
+  if (action === 'sync') {
+    if (!stripe) {
+      res.status(500).json({ error: 'STRIPE_SECRET_KEY not configured' });
+      return;
+    }
+    const result = await syncSample(stripe, ref);
+    await logAdminAction({
+      email: adminEmail,
+      resource: 'samples',
+      action: 'sync',
+      target: `#${ref}`,
+      amount: null,
+      reason: null,
+      result: result.sample.status,
+      detail: result.session ? `${result.session.sessionStatus}/${result.session.paymentStatus}` : null,
+    });
+    res.status(200).json(result);
+    return;
+  }
+
+  if (action === 'resend') {
+    requireConfirm(body, ref);
+    const result = await resendSamplePaymentLink(stripe, ref);
+    await logAdminAction({
+      email: adminEmail,
+      resource: 'samples',
+      action: 'resend-link',
+      target: `#${ref}`,
+      amount: null,
+      reason: null,
+      result: 'sent',
+      detail: result.to,
+    });
+    res.status(200).json({ success: true, ...result });
+    return;
+  }
+
+  res.status(400).json({ error: `Unknown samples action "${action}".` });
+}
+
+// ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
 
@@ -1329,7 +1429,7 @@ async function handleTracking(body: Record<string, unknown>, res: VercelResponse
 }
 
 async function handleGrantCredit(body: Record<string, unknown>, res: VercelResponse, adminEmail: string | null) {
-  const email = (body.email as string | undefined)?.trim().toLowerCase();
+  const email = str(body.email).trim().toLowerCase();
   if (!email) {
     res.status(400).json({ error: 'Missing email' });
     return;
@@ -1383,7 +1483,7 @@ async function handleGrantCode(body: Record<string, unknown>, res: VercelRespons
       max_redemptions: 1,
     });
 
-    const email = (body.email as string | undefined)?.trim().toLowerCase();
+    const email = str(body.email).trim().toLowerCase();
     const emailed =
       !!email &&
       (await sendOrQueue(

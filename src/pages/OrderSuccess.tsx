@@ -185,15 +185,17 @@ export default function OrderSuccess() {
         setOrder(data);
         setLoading(false);
 
-        if (data.customerEmail) {
-          // Tie the browser session to the buyer so server-side and client-side
-          // events land on the same person.
-          identifyUser(data.customerEmail, {
-            email: data.customerEmail,
-            name: data.customerName ?? undefined,
-            phone: data.customerPhone ?? undefined,
-          });
-        }
+        // Tie the browser session to the buyer so the client-side `purchase`
+        // below and the server-side capture in api/_lib/fulfil.ts share a
+        // distinct_id. Without this, a guest order (no email on the Stripe
+        // session) counted once under the browser's anonymous id and again
+        // under `session:<id>`, doubling revenue. The fallback must match
+        // fulfil.ts exactly.
+        identifyUser(data.customerEmail || `session:${data.sessionId}`, {
+          email: data.customerEmail ?? undefined,
+          name: data.customerName ?? undefined,
+          phone: data.customerPhone ?? undefined,
+        });
 
         // Every conversion event and the cart reset wait for Stripe to confirm
         // the money is settled. A redirect to this page is not proof of payment:
@@ -222,8 +224,8 @@ export default function OrderSuccess() {
         }
 
         captureEvent('purchase', {
-          // `$insert_id` matches the server-side capture in api/webhook.ts, so
-          // the two never double-count a single order.
+          // `$insert_id` matches the server-side capture in api/_lib/fulfil.ts;
+          // together with the identify() above it makes the two a single event.
           $insert_id: `${data.sessionId}-purchase`,
           order_id: data.sessionId,
           session_id: data.sessionId,

@@ -106,8 +106,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    const productId = (req.query.productId as string | undefined)?.trim();
-    const reviewId = (req.query.reviewId as string | undefined)?.trim();
+    const productId = str(req.query.productId).trim();
+    const reviewId = str(req.query.reviewId).trim();
     if (!productId || !reviewId) {
       res.status(400).json({ error: 'productId and reviewId are required.' });
       return;

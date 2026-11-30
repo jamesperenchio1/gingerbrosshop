@@ -167,6 +167,35 @@ describe('checkout API handler', () => {
     });
   });
 
+  it('passes the optional cart email to Stripe so the receipt reaches the shopper', async () => {
+    const req = mockReq({
+      body: {
+        items: [{ id: 'ginger-fizz', quantity: 1, productId: 'ginger-fizz' }],
+        email: '  Shopper@Example.COM ',
+      },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    // Normalised once on the way in, so Stripe and the order record agree.
+    expect(lastSessionCreateParams?.customer_email).toBe('shopper@example.com');
+  });
+
+  it('ignores a non-string email instead of crashing', async () => {
+    const req = mockReq({
+      body: {
+        items: [{ id: 'ginger-fizz', quantity: 1, productId: 'ginger-fizz' }],
+        email: ['a@example.com', 'b@example.com'],
+      },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(lastSessionCreateParams?.customer_email).toBeUndefined();
+  });
+
   it('passes referral code into Stripe session metadata', async () => {
     const req = mockReq({
       body: {

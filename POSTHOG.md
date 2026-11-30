@@ -113,12 +113,13 @@ and link-page signups.
 
 | Event | Handler | Distinct id | Key properties |
 |---|---|---|---|
-| `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | `session_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `delivery_method`, `contents`, `value` |
+| `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | `session_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `delivery_method`, `contents`, `value`, `is_prefetch` |
 | `purchase` | `api/webhook.ts` (Stripe) | email, else `session:<id>` | `$insert_id "<session>-purchase"`, `order_id`, `revenue`, `currency`, `contents`, `mode`, `is_subscription`, `is_gift` |
 | `subscription_created` | `api/webhook.ts` | same | `$insert_id "<session>-subscription"`, `subscription_id`, `revenue`, `currency` |
 | `newsletter_subscribed` | `handlers/subscribe.ts` | email | `verification_required` |
 | `newsletter_verified` | `handlers/verify-email.ts` | email | `promo_code_sent` |
-| `wholesale_inquiry_submitted` | `handlers/wholesale.ts` | email | `business_name`, `has_phone` |
+| `wholesale_inquiry_submitted` | `handlers/wholesale.ts` | email | `business_name`, `has_phone`, `sample_pack`, `payment_link` |
+| `wholesale_sample_shipping_paid` | `api/webhook.ts` | email | `$insert_id "<session>-sample-shipping-paid"`, `ref`, `value`, `currency` |
 | `stock_alert_signup` | `handlers/stock-alert.ts` | email | `product_id` |
 | `order_tracked` | `handlers/track-order.ts` | email | `order_number`, `status`, `item_count` |
 | `review_submitted` | `handlers/reviews.ts` | hashed IP (`reviewer:`) | `product_id`, `rating`, `review_length` |
@@ -128,6 +129,28 @@ and link-page signups.
 
 The client `purchase` and webhook `purchase` share `$insert_id`, so PostHog
 deduplicates them (the server copy covers ad-blocked / closed-tab shoppers).
+They only deduplicate if the two share a `distinct_id` as well, which is why
+`OrderSuccess` calls `identifyUser(email ?? 'session:<id>')` before capturing —
+`api/_lib/fulfil.ts` uses exactly that same fallback.
+
+## Noise, hostnames and volume
+
+- `src/lib/posthog.ts` only initialises on `gingerbrosshop.com` /
+  `www.gingerbrosshop.com`. Localhost, previews and `vercel.app` URLs capture
+  nothing (`VITE_POSTHOG_ALLOW_ANY_HOST=true` overrides for a deliberate test).
+- `isBrowserNoise()` drops Meta / Instagram in-app-browser errors
+  (`iabjs://navigation_performance_logger_android`,
+  `Error invoking postMessage`, `Java object is gone`) before they leave the
+  browser. The project setting `autocapture_exceptions_errors_to_ignore` repeats
+  those patterns server-side.
+- Conversations is **off** in project settings: the widget was never enabled,
+  and it cost a `$conversations_loaded` event on every pageload.
+- The cart drawer pre-creates a Stripe session in the background so the
+  redirect is instant. Those events carry `is_prefetch: true` — filter them out
+  of conversion funnels (UI in `CartDrawer.tsx`, flag threaded through
+  `lib/checkout.ts` into `handlers/checkout.ts`). The prefetch effect also
+  skips `navigator.webdriver`, waits 2s, and holds off while an input inside the
+  drawer is focused.
 
 ## Useful insights to create
 
@@ -187,16 +210,16 @@ the site's volume is far below all of them.
 |---|---|
 | Product analytics [1M events] | Autocapture, custom events (see catalogue), timezone Asia/Bangkok, primary dashboard 01 |
 | Session replay [5k recordings] | 100 % sample, 3 s minimum, 30-day retention, all inputs masked, `/admin` blocked, console logs + canvas + network timings captured (headers/bodies off) |
-| Error tracking [100k exceptions] | Client `capture_exceptions`, `$exception` from `api/[...path].ts` via `captureServerException`, alert above 10/day, GitHub integration connected |
+| Error tracking [100k exceptions] | Client `capture_exceptions` with in-app-browser noise filtered, `$exception` from `api/[...path].ts` via `captureServerException`, alert above 25 real errors/day, GitHub integration connected |
 | Surveys [1.5k responses] | “Post-purchase rating” on `/order/success`, “Shop feedback” on `/shop` |
 | Feature flags [1M requests] | `site-banner` (live, JSON payload en/th → `AnnouncementBar`), `hero-copy-experiment` (paused, multivariate), experiment “GB · Hero copy test” ready to launch |
 | Data warehouse [1M rows] | Stripe, Resend, Vercel sources |
 | Logs [10k MB] | Browser console logs sent to the Logs product; JSON parsing on; PII scrubbed at ingestion |
 | Revenue analytics | Base currency THB; revenue event `purchase` using the `revenue` property (THB) |
 | Marketing analytics | Conversion goal “Purchase” (action `Purchased`), counts as customer and revenue (THB, `revenue`); authorized URLs `gingerbrosshop.com` + `www` |
-| Support (self-driving inbox) | Inbox enabled; chat widget deliberately not embedded |
+| Support (self-driving inbox) | Inbox enabled; chat widget not embedded and conversations disabled (it was costing a `$conversations_loaded` event per pageload) |
 | Workflows [10k emails] | Engagement events on; default UTM `utm_source=gingerbrosshop`, `utm_medium=email`; no sending domain connected |
-| Alerts | Revenue < ฿500/day, checkout→purchase < 40 %, cart abandonment > 90 %, errors > 10/day |
+| Alerts | One enabled: real errors > 25/day. Revenue floor, checkout→purchase and the (misnamed) "cart abandonment" ceiling are off until there is traffic and a first sale — at zero orders they fired every day regardless of what the site did (see the alert note below) |
 | Cohorts | Purchasers, Subscribers, Newsletter verified, High-intent browsers, Cart abandoners |
 | Actions | Purchased, Subscription started, Checkout started, Newsletter verified, Cart abandoned |
 | Replay playlists | Purchasers, Checkout drop-off, Errors |
@@ -204,6 +227,19 @@ the site's volume is far below all of them.
 | Annotations | “PostHog full product enablement” marker on the timeline |
 | Heatmaps | On (toolbar/clicks) |
 | AI (PostHog AI, replay vision) [credits] | Available in the UI; no code needed |
+
+### Alert design (why three are off)
+
+PostHog alerts are daily *absolute* bounds, so they describe the level of a
+metric, not a change in it. While the shop has no completed order, "revenue
+below ฿500/day" and "checkout→purchase below 40 %" are true every single day no
+matter what changed on the site, and the alert that claimed to watch cart
+abandonment was really `checkout_started > 90/day` — a ceiling on checkouts,
+which is the opposite of the thing it was named after. Firing four alerts a day
+that cannot be acted on is how a real one gets missed. They stay defined
+(thresholds intact) but disabled, and the only live alert is the one whose
+condition means something at any volume: real exceptions above 25/day, with the
+in-app-browser noise already filtered out.
 
 ### Deliberately not enabled
 
