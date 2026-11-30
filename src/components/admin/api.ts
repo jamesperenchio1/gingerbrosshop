@@ -114,6 +114,39 @@ export function baht(satang: number | null | undefined): string {
   return `฿${Math.round((satang ?? 0) / 100).toLocaleString()}`;
 }
 
+/** Wholesale sample packs and the Stripe session that pays their ฿50 delivery. */
+export type SampleStatus = 'awaiting_payment' | 'paid' | 'expired' | 'failed';
+
+export interface SampleRow {
+  ref: string;
+  createdAt: string;
+  updatedAt: string;
+  businessName: string;
+  contactName: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string;
+  fizz: number;
+  tea: number;
+  bottles: number;
+  wantsQuote: boolean;
+  message: string | null;
+  amountMinor: number;
+  currency: string;
+  sessionId: string | null;
+  paymentUrl: string | null;
+  status: SampleStatus;
+  paidAt: string | null;
+  lastEvent: string | null;
+}
+
+export interface SampleListResponse {
+  samples: SampleRow[];
+  /** False when Upstash/KV is missing, so the tab can explain the empty list. */
+  storeConfigured: boolean;
+  outstanding: number;
+}
+
 export interface SubscriptionRow {
   id: string;
   status: string;

@@ -2,9 +2,11 @@ import { randomBytes } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { rateLimit, getClientIp } from '../rateLimit.js';
 import { sendEmail } from '../mailer.js';
-import { getResend, MAIL_FROM, MAIL_FROM_WEBSITE, SELLER_EMAIL, FROM_EMAIL, wholesaleSubject, wholesaleInquiryHtml, wholesaleConfirmationHtml, type WholesaleInquiry } from '../email.js';
+import { getResend, MAIL_FROM, MAIL_FROM_WEBSITE, SELLER_EMAIL, FROM_EMAIL, SITE_URL, wholesaleSubject, wholesaleInquiryHtml, wholesaleConfirmationHtml, type WholesaleInquiry } from '../email.js';
+import { getStripe } from '../stripe.js';
 import { captureServerEvent } from '../posthog.js';
 import { str } from '../input.js';
+import { saveSampleRequest } from '../samples.js';
 
 // The address ends up in the seller's Reply link and in outgoing mail headers,
 // so besides the basic shape it must not contain characters that act as
@@ -13,6 +15,75 @@ import { str } from '../input.js';
 export const EMAIL_RE = /^[^\s@?&=#%<>",;:\\/]+@[^\s@?&=#%<>",;:\\/]+\.[^\s@?&=#%<>",;:\\/]+$/;
 
 const SEND_FAILED = `We couldn't send your inquiry. Please email ${FROM_EMAIL} instead.`;
+
+/** Flat sample-pack delivery, in satang. Mirrors SAMPLE_SHIPPING_BAHT in the page. */
+const SAMPLE_SHIPPING_SATANG = 5000;
+
+/** 0–3 bottles per drink. Anything else on the wire is clamped, never trusted. */
+function sampleCount(value: unknown): number {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) ? Math.max(0, Math.min(3, n)) : 0;
+}
+
+/**
+ * Stripe Checkout for the flat ฿50 sample-pack delivery.
+ *
+ * The bottles are free, so the session carries one shipping line and nothing
+ * else. `metadata.kind` is what lets api/webhook.ts tell this apart from a
+ * product order — it must never be saved as one. Returns null when Stripe is
+ * unavailable: the enquiry still goes through and the shop can send a link by
+ * hand rather than losing the lead.
+ */
+async function createSampleShippingSession(args: {
+  ref: string;
+  email: string;
+  businessName: string;
+  address: string;
+  fizz: number;
+  tea: number;
+  locale: 'en' | 'th';
+}): Promise<{ id: string; url: string | null } | null> {
+  const secret = process.env.STRIPE_SECRET_KEY;
+  if (!secret) {
+    console.error('wholesale: STRIPE_SECRET_KEY not set; sample request sent without a payment link');
+    return null;
+  }
+  const base = args.locale === 'th' ? `${SITE_URL}/th/wholesale` : `${SITE_URL}/wholesale`;
+  try {
+    const session = await getStripe(secret).checkout.sessions.create({
+      mode: 'payment',
+      line_items: [
+        {
+          price_data: {
+            currency: 'thb',
+            unit_amount: SAMPLE_SHIPPING_SATANG,
+            product_data: {
+              name: args.locale === 'th' ? 'ค่าส่งชุดตัวอย่าง' : 'Sample pack shipping',
+            },
+          },
+          quantity: 1,
+        },
+      ],
+      customer_email: args.email,
+      // Stripe metadata values are capped at 500 characters.
+      metadata: {
+        kind: 'sample_shipping',
+        ref: args.ref,
+        businessName: args.businessName.slice(0, 200),
+        address: args.address.slice(0, 450),
+        samples: `${args.fizz} fizz / ${args.tea} tea`,
+      },
+      success_url: `${base}?paid=1`,
+      cancel_url: `${base}?unpaid=1`,
+    });
+    // Both halves matter: the URL is the link we mail, the id is what the
+    // console re-reads when it checks the payment again.
+    return { id: session.id, url: session.url ?? null };
+  } catch (err) {
+    console.error('wholesale: could not create the sample shipping session:', err);
+    return null;
+  }
+}
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== 'POST') {
@@ -37,6 +108,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     samples: req.body?.wantsSamples === true,
     quote: req.body?.wantsQuote !== false,
   };
+
+  // Sample-pack details, used for the delivery payment and the shop's email.
+  // The form requires an address before it will submit; older clients may not
+  // send any of this, which must not block the enquiry.
+  const sampleAddress = str(req.body?.sampleAddress).trim().slice(0, 450);
+  const sampleFizz = sampleCount(req.body?.sampleFizz);
+  const sampleTea = sampleCount(req.body?.sampleTea);
+  const locale: 'en' | 'th' = str(req.body?.locale) === 'th' ? 'th' : 'en';
 
   if (!businessName || !contactName || !email || !message) {
     res.status(400).json({ error: 'Business name, contact name, email, and message are required.' });
@@ -65,12 +144,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
+    // Created before the emails so the confirmation can carry the link. A
+    // Stripe failure leaves payUrl null: the enquiry still reaches the shop.
+    const paySession = wants.samples
+      ? await createSampleShippingSession({
+          ref,
+          email,
+          businessName,
+          address: sampleAddress,
+          fizz: sampleFizz,
+          tea: sampleTea,
+          locale,
+        })
+      : null;
+    const payUrl = paySession?.url ?? null;
+
+    // The console shows whether this sender paid, so the inquiry and its Stripe
+    // session have to be one record. Best-effort: the email below is the
+    // durable copy of the enquiry, so a store outage must not fail it.
+    if (wants.samples) {
+      await saveSampleRequest({
+        ref,
+        businessName,
+        contactName: contactName || null,
+        email,
+        phone: phone ?? null,
+        address: sampleAddress,
+        fizz: sampleFizz,
+        tea: sampleTea,
+        bottles: sampleFizz + sampleTea,
+        wantsQuote: wants.quote,
+        message: message || null,
+        amountMinor: SAMPLE_SHIPPING_SATANG,
+        currency: 'thb',
+        sessionId: paySession?.id ?? null,
+        paymentUrl: payUrl,
+      });
+    }
+
     await sendEmail({
       from: MAIL_FROM_WEBSITE,
       to: SELLER_EMAIL,
       replyTo: email,
       subject: wholesaleSubject(ref, wants),
-      html: wholesaleInquiryHtml(inquiry, ref, wants),
+      html: wholesaleInquiryHtml(inquiry, ref, wants, payUrl),
     });
 
     // Best-effort confirmation to the submitter; failure here shouldn't fail the request.
@@ -86,7 +203,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         to: email,
         replyTo: FROM_EMAIL,
         subject: wholesaleSubject(ref, wants),
-        html: wholesaleConfirmationHtml(ref),
+        html: wholesaleConfirmationHtml(ref, payUrl),
       }).catch((err) => console.error('Wholesale confirmation email failed:', err));
     }
 
@@ -94,8 +211,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       business_name: businessName,
       contact_name: contactName,
       has_phone: Boolean(phone),
+      sample_pack: wants.samples,
+      payment_link: Boolean(payUrl),
     });
-    res.status(200).json({ success: true });
+    // The page redirects here when samples were requested, so the ฿50 is paid
+    // in the same sitting rather than chased later.
+    res.status(200).json({ success: true, checkoutUrl: payUrl });
   } catch (err) {
     console.error('Wholesale inquiry error:', err);
     res.status(500).json({ error: SEND_FAILED });

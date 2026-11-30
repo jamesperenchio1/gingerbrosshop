@@ -17,6 +17,7 @@ const m = vi.hoisted(() => {
       claimed.delete(key);
     }),
     saveOrder: vi.fn(async (order: unknown) => order),
+    recordSamplePayment: vi.fn(async (args: unknown) => args),
     markCartRecovered: vi.fn(async () => {}),
     sendOrQueue: vi.fn(async () => 'sent'),
     getResend: vi.fn(() => ({ emails: { send: vi.fn() } })),
@@ -40,6 +41,10 @@ vi.mock('../../api/_lib/orders.js', () => ({
   saveOrder: m.saveOrder,
 }));
 
+vi.mock('../../api/_lib/samples.js', () => ({
+  recordSamplePayment: m.recordSamplePayment,
+}));
+
 vi.mock('../../api/_lib/carts.js', () => ({
   markCartRecovered: m.markCartRecovered,
 }));
@@ -54,6 +59,7 @@ vi.mock('../../api/_lib/email.js', () => ({
   sellerNotificationHtml: () => '<p>seller notification</p>',
   giftEmailHtml: () => '<p>gift email</p>',
   backInStockHtml: () => '<p>back in stock</p>',
+  sampleShippingPaidHtml: () => '<p>sample shipping paid</p>',
 }));
 
 vi.mock('../../api/_lib/mailer.js', () => ({
@@ -353,5 +359,92 @@ describe('webhook handler', () => {
       expect.any(String),
       expect.objectContaining({ order_id: 'cs_test_123' }),
     );
+  });
+});
+
+describe('sample delivery payment', () => {
+  const paidSession = () =>
+    session({
+      amount_total: 5000,
+      metadata: {
+        kind: 'sample_shipping',
+        ref: 'A1B2C3',
+        businessName: 'Khao San Cafe',
+        address: '1 Sukhumvit Rd, Bangkok 10110',
+        samples: '2 fizz / 2 tea',
+      },
+    });
+
+  it('never becomes a customer order: it just tells the shop to ship', async () => {
+    const res = await deliver('checkout.session.completed', paidSession());
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ received: true, kind: 'sample_shipping', paid: true });
+    // No order row, so no order confirmation, receipt or review request.
+    expect(m.saveOrder).not.toHaveBeenCalled();
+    expect(m.addCredit).not.toHaveBeenCalled();
+    expect(m.sendMetaPurchaseEvents).not.toHaveBeenCalled();
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(m.sendOrQueue.mock.calls[0][0]).toMatchObject({
+      to: 'seller@gingerbrosshop.com',
+      subject: 'Sample delivery paid #A1B2C3',
+    });
+    // The console only knows this request was paid because the webhook mirrored
+    // the session onto the stored enquiry.
+    expect(m.recordSamplePayment).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: 'A1B2C3', sessionId: 'cs_test_123', status: 'paid', amountMinor: 5000 }),
+    );
+    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+      'wholesale_sample_shipping_paid',
+      'buyer@example.com',
+      expect.objectContaining({ ref: 'A1B2C3', value: 50 }),
+    );
+  });
+
+  it('waits for an async payment to settle before telling the shop', async () => {
+    const res = await deliver(
+      'checkout.session.completed',
+      { ...paidSession(), payment_status: 'unpaid', payment_method_types: ['promptpay'] },
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ kind: 'sample_shipping', paid: false });
+    expect(m.saveOrder).not.toHaveBeenCalled();
+    expect(m.sendOrQueue).not.toHaveBeenCalled();
+    // Still recorded, so the console keeps the session id to check later.
+    expect(m.recordSamplePayment).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: 'A1B2C3', status: 'awaiting_payment' }),
+    );
+  });
+
+  it('marks an abandoned payment link as expired', async () => {
+    const res = await deliver('checkout.session.expired', { ...paidSession(), status: 'expired', payment_status: 'unpaid' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ kind: 'sample_shipping', status: 'expired' });
+    expect(m.recordSamplePayment).toHaveBeenCalledWith(
+      expect.objectContaining({ ref: 'A1B2C3', status: 'expired', lastEvent: 'checkout.session.expired' }),
+    );
+    expect(m.sendOrQueue).not.toHaveBeenCalled();
+  });
+
+  it('marks a failed async payment and does not tell the shop to ship', async () => {
+    const res = await deliver('checkout.session.async_payment_failed', {
+      ...paidSession(),
+      payment_status: 'unpaid',
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ kind: 'sample_shipping', paid: false });
+    expect(m.recordSamplePayment).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed' }));
+    expect(m.sendOrQueue).not.toHaveBeenCalled();
+  });
+
+  it('notifies once even when Stripe redelivers', async () => {
+    await deliver('checkout.session.completed', paidSession());
+    await deliver('checkout.session.async_payment_succeeded', paidSession());
+
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(m.claimOnce).toHaveBeenCalledWith('sample-shipping-paid:cs_test_123');
   });
 });

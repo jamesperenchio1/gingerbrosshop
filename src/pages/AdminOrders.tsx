@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import AdminGate from '@/components/AdminGate';
 import AdminShell, { type AdminTab } from '@/components/admin/AdminShell';
 import OrdersTab from '@/components/admin/OrdersTab';
+import SamplesTab from '@/components/admin/SamplesTab';
 import SubscriptionsTab from '@/components/admin/SubscriptionsTab';
 import CustomersTab from '@/components/admin/CustomersTab';
 import ProductsTab from '@/components/admin/ProductsTab';
@@ -12,6 +13,7 @@ import ActivityTab from '@/components/admin/ActivityTab';
 
 const TABS: AdminTab[] = [
   { id: 'orders', label: 'Orders' },
+  { id: 'samples', label: 'Samples' },
   { id: 'subscriptions', label: 'Subscriptions' },
   { id: 'customers', label: 'Customers' },
   { id: 'products', label: 'Products' },
@@ -50,6 +52,7 @@ function AdminConsole({ email, onLogout }: { email: string; onLogout: () => void
   return (
     <AdminShell title="GingerBros Admin" email={email} onLogout={onLogout} tabs={TABS} activeTab={tab} onTabChange={selectTab}>
       {tab === 'orders' && <OrdersTab />}
+      {tab === 'samples' && <SamplesTab />}
       {tab === 'subscriptions' && <SubscriptionsTab />}
       {tab === 'customers' && <CustomersTab />}
       {tab === 'products' && <ProductsTab />}

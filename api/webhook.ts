@@ -3,13 +3,14 @@ import type Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
 import { getStripe, type SessionWithShipping } from './_lib/stripe.js';
 import { saveOrder, type Order } from './_lib/orders.js';
-import { MAIL_FROM, MAIL_FROM_WEBSITE, SELLER_EMAIL, sellerNotificationHtml, backInStockHtml } from './_lib/email.js';
+import { MAIL_FROM, MAIL_FROM_WEBSITE, SELLER_EMAIL, sellerNotificationHtml, backInStockHtml, sampleShippingPaidHtml } from './_lib/email.js';
 import { getResend } from './_lib/email.js';
 import { getStockAlertSubscribers, removeStockAlertSubscriber } from './_lib/stockAlerts.js';
 import { sendOrQueue, withUnsubscribe } from './_lib/mailer.js';
 import { captureServerEventSoon } from './_lib/posthog.js';
 import { claimOnce, releaseClaim } from './_lib/idempotency.js';
 import { buildOrder, fulfilPaidOrder, isSettled, loadLineItems, report } from './_lib/fulfil.js';
+import { recordSamplePayment, type SampleStatus } from './_lib/samples.js';
 
 const stripeSecret = process.env.STRIPE_SECRET_KEY;
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -92,12 +93,107 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
+  // A sample-pack payment link that was never used. Without this the console
+  // would show it as awaiting payment forever, next to requests that never got
+  // a link at all.
+  if (event.type === 'checkout.session.expired') {
+    const expired = event.data.object as SessionWithShipping;
+    if (expired.metadata?.kind === 'sample_shipping') {
+      await recordSamplePayment({
+        ref: String(expired.metadata.ref ?? ''),
+        sessionId: expired.id,
+        status: 'expired',
+        lastEvent: event.type,
+        amountMinor: expired.amount_total ?? null,
+        currency: expired.currency ?? null,
+      }).catch((err) => report('webhook', 'sampleStore', err));
+      res.status(200).json({ received: true, kind: 'sample_shipping', status: 'expired' });
+      return;
+    }
+  }
+
   if (
     event.type === 'checkout.session.completed' ||
     event.type === 'checkout.session.async_payment_succeeded' ||
     event.type === 'checkout.session.async_payment_failed'
   ) {
     const session = event.data.object as SessionWithShipping;
+
+    // Sample-pack delivery for a wholesale enquiry: one ฿50 shipping line, not
+    // a product order. It must never reach saveOrder/fulfilPaidOrder, which
+    // would mail the requester an order confirmation and later a review
+    // request. The enquiry itself arrived by email when the form was submitted;
+    // payment is simply the go-ahead to post the bottles.
+    if (session.metadata?.kind === 'sample_shipping') {
+      const ref = String(session.metadata.ref ?? '');
+      const key = `sample-shipping-paid:${session.id}`;
+      const status: SampleStatus =
+        event.type === 'checkout.session.async_payment_failed'
+          ? 'failed'
+          : isSettled(session)
+            ? 'paid'
+            : 'awaiting_payment';
+
+      // Mirror Stripe onto the enquiry. Best-effort and idempotent, so it runs
+      // for every event, not only the paid one: an unpaid QR still needs the
+      // session id recorded for the console to check it again later.
+      await recordSamplePayment({
+        ref,
+        sessionId: session.id,
+        status,
+        lastEvent: event.type,
+        amountMinor: session.amount_total ?? null,
+        currency: session.currency ?? null,
+        businessName: session.metadata.businessName ?? null,
+        address: session.metadata.address ?? null,
+        email: session.customer_details?.email ?? session.customer_email ?? null,
+        samples: session.metadata.samples ?? null,
+      }).catch((err) => report('webhook', 'sampleStore', err));
+
+      // PromptPay and other async methods report completion before the money
+      // settles. async_payment_succeeded delivers the settled event later.
+      if (!isSettled(session)) {
+        res.status(200).json({ received: true, kind: 'sample_shipping', paid: false });
+        return;
+      }
+      if (getResend() && SELLER_EMAIL && (await claimOnce(key))) {
+        const outcome = await sendOrQueue(
+          {
+            from: MAIL_FROM_WEBSITE,
+            to: SELLER_EMAIL,
+            subject: `Sample delivery paid #${ref}`,
+            html: sampleShippingPaidHtml({
+              ref,
+              businessName: session.metadata.businessName,
+              email: session.customer_details?.email ?? session.customer_email,
+              samples: session.metadata.samples,
+              address: session.metadata.address,
+              amountMinor: session.amount_total ?? 0,
+            }),
+          },
+          { context: 'sample-shipping-paid' },
+        );
+        if (outcome === 'lost') {
+          // Let Stripe redeliver rather than dropping the only signal to ship.
+          await releaseClaim(key);
+          res.status(500).json({ received: false, failures: ['sampleShippingPaid'] });
+          return;
+        }
+      }
+      captureServerEventSoon(
+        'wholesale_sample_shipping_paid',
+        session.customer_details?.email ?? `session:${session.id}`,
+        {
+          $insert_id: `${session.id}-sample-shipping-paid`,
+          ref,
+          value: (session.amount_total ?? 0) / 100,
+          currency: session.currency ?? 'thb',
+        },
+      );
+      res.status(200).json({ received: true, kind: 'sample_shipping', paid: true });
+      return;
+    }
+
     const settled = event.type !== 'checkout.session.async_payment_failed' && isSettled(session);
     const lineItems = await loadLineItems(stripe, session.id);
 

@@ -433,7 +433,7 @@ export function mailtoAddress(address: string): string {
   return encodeURIComponent(address).replace(/%40/g, '@');
 }
 
-export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wants?: { quote: boolean; samples: boolean }): string {
+export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wants?: { quote: boolean; samples: boolean }, payUrl?: string | null): string {
   const businessName = escapeHtml(inquiry.businessName);
 
   return layout(
@@ -446,6 +446,13 @@ export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wan
       ])
     )}
     ${panel(`<span style="white-space:pre-wrap;">${escapeHtml(inquiry.message)}</span>`)}
+    ${
+      payUrl
+        ? `${small('Sample delivery payment link sent to the requester. Shipping only once it is paid:')}
+    ${small(escapeHtml(payUrl))}
+    ${small(`Paid or not paid is kept up to date for you in <a href="${SITE_URL}/admin?tab=samples" style="color:${BRAND.muted};">Admin &rarr; Samples</a>.`)}`
+        : ''
+    }
     ${button('Reply', `mailto:${mailtoAddress(inquiry.email)}?subject=${encodeURIComponent(`Re: ${wholesaleSubject(ref, wants)}`)}`)}`,
     `Wholesale inquiry from ${inquiry.businessName}`,
     `Wholesale inquiry from ${inquiry.businessName}`,
@@ -453,15 +460,56 @@ export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wan
   );
 }
 
-export function wholesaleConfirmationHtml(ref: string): string {
+export function wholesaleConfirmationHtml(ref: string, payUrl: string | null = null): string {
   // Deliberately nothing the sender typed: this goes to an address nobody has
   // verified, from our own domain, and mail apps turn "evil.com" into a link.
+  // `payUrl` is Stripe's own session URL, so it is safe to link.
   return layout(
     `${heading('We received your wholesale inquiry')}
     ${body(`Thanks. We've got your enquiry and will reply with trade pricing and delivery options within one business day.`)}
+    ${
+      payUrl
+        ? `${body('The sample bottles are free — only the flat ฿50 delivery is payable. Pay it here and we will pack and post them:')}
+    ${button('Pay ฿50 shipping', payUrl)}
+    ${small('If the button does not work, paste this link into your browser:')}
+    ${small(escapeHtml(payUrl))}`
+        : ''
+    }
     ${small(`Your reference is #${escapeHtml(ref)}. Want to add something? Just reply to this email and it comes straight to us, in the same conversation.`)}`,
     'We will reply within one business day',
     'Wholesale inquiry received'
+  );
+}
+
+/**
+ * Tells the shop a sample pack's ฿50 delivery has been paid, so it can be
+ * packed and posted. Built only from the Stripe session's metadata, which the
+ * server wrote when it created the session.
+ */
+export function sampleShippingPaidHtml(args: {
+  ref: string;
+  businessName?: string | null;
+  email?: string | null;
+  samples?: string | null;
+  address?: string | null;
+  amountMinor: number;
+}): string {
+  return layout(
+    `${heading('Sample delivery paid')}
+    ${panel(
+      details([
+        ['Reference', `#${escapeHtml(args.ref)}`],
+        ['Business', escapeHtml(args.businessName)],
+        ['Email', escapeHtml(args.email)],
+        ['Samples', escapeHtml(args.samples)],
+        ['Send to', escapeHtml(args.address)],
+      ])
+    )}
+    ${body(`The ${escapeHtml(money(args.amountMinor))} baht delivery fee for this sample pack is paid. The bottles can be packed and posted.`)}
+    ${small('If the reference has no matching enquiry in the inbox, search for it before shipping.')}`,
+    `฿${money(args.amountMinor)} sample delivery paid`,
+    `Sample delivery paid #${args.ref}`,
+    { internal: true }
   );
 }
 

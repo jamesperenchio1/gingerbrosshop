@@ -44,3 +44,6 @@ scripts/shopee-assets/
 .env
 .env.local
 .env*
+
+# Local backup of the Vercel project link
+.vercel.bak
