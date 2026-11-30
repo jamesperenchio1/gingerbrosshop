@@ -1,5 +1,6 @@
 import { useEffect, createContext, useContext, useCallback, type ReactNode } from 'react';
 import { hasThai, localizedPath } from '@/lib/locale';
+import { THAI_PHRASES } from '@/lib/thaiPhrases';
 
 export type Locale = 'en' | 'th';
 
@@ -55,6 +56,8 @@ const translations: Record<Locale, Record<string, string>> = {
     // Cart
     cart: 'Cart',
     addToCart: 'Add to Cart',
+    addShort: 'Add',
+    added: 'Added',
     subscribeSave: 'Subscribe & Save',
     checkout: 'Checkout',
     subtotal: 'Subtotal',
@@ -133,6 +136,10 @@ const translations: Record<Locale, Record<string, string>> = {
     reviewsCount: '{n} reviews',
     perBottle: '/ bottle',
     youSave: 'Save',
+    plusDelivery: '+฿50 delivery',
+    freeDelivery: 'Free delivery',
+    cartEmailLabel: 'Email for your receipt (optional)',
+    cartEmailPlaceholder: 'you@example.com',
     bottles: 'bottles',
     bottle: 'bottle',
     viewDetails: 'View details',
@@ -259,6 +266,10 @@ const translations: Record<Locale, Record<string, string>> = {
   },
 
   th: {
+    // Phrase keys: English sentence → Thai (src/lib/thaiPhrases.ts).
+    // Explicit keys below win when both exist.
+    ...THAI_PHRASES,
+
     // Nav
     shop: 'ร้านค้า',
     guide: 'คู่มือขิง',
@@ -309,6 +320,8 @@ const translations: Record<Locale, Record<string, string>> = {
     // Cart
     cart: 'ตะกร้า',
     addToCart: 'ใส่ตะกร้า',
+    addShort: 'ใส่ตะกร้า',
+    added: 'เพิ่มแล้ว',
     subscribeSave: 'สมัครสมาชิกและประหยัด',
     checkout: 'ชำระเงิน',
     subtotal: 'ยอดรวม',
@@ -385,6 +398,10 @@ const translations: Record<Locale, Record<string, string>> = {
     reviewsCount: 'รีวิว {n} รายการ',
     perBottle: '/ ขวด',
     youSave: 'ประหยัด',
+    plusDelivery: '+ค่าส่ง ฿50',
+    freeDelivery: 'ส่งฟรี',
+    cartEmailLabel: 'อีเมลสำหรับใบเสร็จ (ไม่บังคับ)',
+    cartEmailPlaceholder: 'you@example.com',
     bottles: 'ขวด',
     bottle: 'ขวด',
     viewDetails: 'ดูรายละเอียด',
@@ -547,6 +564,18 @@ function pushUrl(url: string) {
  * other URL; the choice is remembered so a Thai visitor landing on an English
  * page that has a Thai version is sent there.
  */
+function prefersThai(): boolean {
+  try {
+    const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
+    if (langs.some((lang) => lang?.toLowerCase().startsWith('th'))) return true;
+    // Visitors in Thailand often run an English browser; the timezone is a
+    // second, equally cheap signal that they expect Thai.
+    return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Bangkok';
+  } catch {
+    return false;
+  }
+}
+
 export function I18nProvider({ children, locale }: { children: ReactNode; locale: Locale }) {
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -554,6 +583,10 @@ export function I18nProvider({ children, locale }: { children: ReactNode; locale
       const saved = localStorage.getItem(LOCALE_KEY);
       const path = window.location.pathname.replace(/\/$/, '') || '/';
       if (saved === 'th' && locale === 'en' && hasThai(path)) {
+        window.location.replace(localizedPath(path, 'th') + window.location.search + window.location.hash);
+      } else if (!saved && locale === 'en' && hasThai(path) && prefersThai()) {
+        // First visit from a Thai browser or a Thailand timezone: show Thai
+        // without making the visitor find the language toggle.
         window.location.replace(localizedPath(path, 'th') + window.location.search + window.location.hash);
       }
     } catch { /* storage unavailable */ }

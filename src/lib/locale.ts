@@ -26,5 +26,5 @@ export function localizedPath(path: string, locale: Locale): string {
 }
 
 export function hasThai(path: string): boolean {
-  return TH_PATHS.includes(path);
+  return TH_PATHS.includes(path) || path.startsWith('/product/');
 }

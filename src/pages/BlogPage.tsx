@@ -800,8 +800,8 @@ A strong zero-proof section makes your whole drinks program look more thoughtful
 
 const ALL_CATEGORIES: ('All' | Category)[] = ['All', 'Guide', 'Recipe', 'Drinks', 'Culture'];
 
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-US', {
+function formatDate(iso: string, locale: string) {
+  return new Date(iso).toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -972,10 +972,10 @@ function PostCard({ post }: { post: Post }) {
       <div className="flex flex-col flex-1 p-5">
         <div className="flex items-center gap-3 mb-2 text-earth/80">
           <span className="inline-flex items-center gap-1 font-body text-[12px]">
-            <Calendar className="w-3 h-3" /> {formatDate(post.date)}
+            <Calendar className="w-3 h-3" /> {formatDate(post.date, locale)}
           </span>
           <span className="inline-flex items-center gap-1 font-body text-[12px]">
-            <Clock className="w-3 h-3" /> {post.readTime}
+            <Clock className="w-3 h-3" /> {locale === 'th' ? post.readTime.replace('min', 'นาที') : post.readTime}
           </span>
         </div>
         <h3 className="font-display font-semibold text-deep-brown text-lg leading-snug mb-2 group-hover:text-rust transition-colors">
@@ -995,6 +995,8 @@ export default function BlogPage() {
   const navigate = useNavigate();
   const { slug } = useParams<{ slug?: string }>();
   const { locale, t } = useI18n();
+  const th = locale === 'th';
+  const L = (...args: string[]) => t(args[0]);
   const [filter, setFilter] = useState<'All' | Category>('All');
   const [query, setQuery] = useState('');
 
@@ -1030,32 +1032,41 @@ export default function BlogPage() {
       article_author: activePost.author,
     });
   }, [activePost]);
-  const featured = POSTS.find((p) => p.featured) ?? POSTS[0];
+  // Thai readers only see guides that actually exist in Thai; linking them to
+  // an English-only article from the Thai index is worse than not listing it.
+  const sourcePosts = useMemo(
+    () => (th ? POSTS.filter((p) => guideTranslation(p.slug)) : POSTS),
+    [th]
+  );
+  const featured = sourcePosts.find((p) => p.featured) ?? sourcePosts[0];
   const featuredTranslation = locale === "th" ? guideTranslation(featured.slug) : undefined;
   const featuredTitle = featuredTranslation?.title ?? featured.title;
   const featuredExcerpt = featuredTranslation?.excerpt ?? featured.excerpt;
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { All: POSTS.length };
+    const map: Record<string, number> = { All: sourcePosts.length };
     for (const c of ALL_CATEGORIES) {
       if (c === 'All') continue;
-      map[c] = POSTS.filter((p) => p.category === c).length;
+      map[c] = sourcePosts.filter((p) => p.category === c).length;
     }
     return map;
-  }, []);
+  }, [sourcePosts]);
 
   const filteredPosts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return POSTS.filter((p) => {
+    return sourcePosts.filter((p) => {
       const matchesCat = filter === 'All' || p.category === filter;
+      const translated = th ? guideTranslation(p.slug) : undefined;
       const matchesQuery =
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.excerpt.toLowerCase().includes(q) ||
-        p.tags.some((t) => t.toLowerCase().includes(q));
+        (translated?.title.toLowerCase().includes(q) ?? false) ||
+        (translated?.excerpt.toLowerCase().includes(q) ?? false) ||
+        p.tags.some((tag) => tag.toLowerCase().includes(q));
       return matchesCat && matchesQuery;
     });
-  }, [filter, query]);
+  }, [filter, query, sourcePosts, th]);
 
   // Scored on every render rather than memoised: there are 17 posts, and the
   // React compiler cannot prove `activePost` (a module constant) is immutable.
@@ -1065,7 +1076,7 @@ export default function BlogPage() {
     // Score by shared tags first (a post about serving drinks is a better next
     // read than any post in the same category), then by category, so every
     // article ends up linking to three genuinely related ones.
-    const scored = POSTS.filter((p) => p.slug !== activePost.slug)
+    const scored = sourcePosts.filter((p) => p.slug !== activePost.slug)
       .map((p) => ({
         post: p,
         score: p.tags.filter((t) => tags.has(t)).length * 3 + (p.category === activePost.category ? 2 : 0),
@@ -1083,18 +1094,23 @@ export default function BlogPage() {
   const blogListSchema = {
     '@context': 'https://schema.org',
     '@type': 'Blog',
-    name: 'The Ginger Guide by GingerBros',
-    url: 'https://gingerbrosshop.com/guide',
-    description:
+    name: L('The Ginger Guide by GingerBros', 'คู่มือขิงโดย GingerBros'),
+    url: `https://gingerbrosshop.com${th ? '/th' : ''}/guide`,
+    description: L(
       'How to serve, mix and pair ginger drinks: recipes, mocktails, Thai food pairings and Thai ginger know-how from GingerBros.',
-    blogPost: POSTS.map((p) => ({
-      '@type': 'BlogPosting',
-      headline: p.title,
-      description: p.excerpt,
-      datePublished: p.date,
-      author: { '@type': 'Organization', name: p.author },
-      url: `https://gingerbrosshop.com/guide/${p.slug}`,
-    })),
+      'วิธีเสิร์ฟ มิกซ์ และจับคู่น้ำขิง: สูตร ม็อกเทล อาหารไทย และความรู้เรื่องขิงไทยจาก GingerBros'
+    ),
+    blogPost: sourcePosts.map((p) => {
+      const tr = th ? guideTranslation(p.slug) : undefined;
+      return {
+        '@type': 'BlogPosting',
+        headline: tr?.title ?? p.title,
+        description: tr?.excerpt ?? p.excerpt,
+        datePublished: p.date,
+        author: { '@type': 'Organization', name: p.author },
+        url: `https://gingerbrosshop.com${th ? '/th' : ''}/guide/${p.slug}`,
+      };
+    }),
   };
 
   const activePostBreadcrumb = activePost
@@ -1102,9 +1118,9 @@ export default function BlogPage() {
         '@context': 'https://schema.org',
         '@type': 'BreadcrumbList',
         itemListElement: [
-          { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://gingerbrosshop.com' },
-          { '@type': 'ListItem', position: 2, name: 'Ginger Guide', item: 'https://gingerbrosshop.com/guide' },
-          { '@type': 'ListItem', position: 3, name: postTitle, item: `https://gingerbrosshop.com/guide/${activePost.slug}` },
+          { '@type': 'ListItem', position: 1, name: L('Home', 'หน้าแรก'), item: 'https://gingerbrosshop.com' },
+          { '@type': 'ListItem', position: 2, name: L('Ginger Guide', 'คู่มือขิง'), item: `https://gingerbrosshop.com${th ? '/th' : ''}/guide` },
+          { '@type': 'ListItem', position: 3, name: postTitle, item: `https://gingerbrosshop.com${th ? '/th' : ''}/guide/${activePost.slug}` },
         ],
       }
     : null;
@@ -1115,7 +1131,7 @@ export default function BlogPage() {
         '@type': 'BlogPosting',
         headline: postTitle,
         description: postExcerpt,
-        inLanguage: 'en',
+        inLanguage: th ? 'th' : 'en',
         datePublished: activePost.date,
         dateModified: activePost.date,
         keywords: activePost.tags.join(', '),
@@ -1162,11 +1178,13 @@ export default function BlogPage() {
 
             <div className="relative max-w-[1280px] mx-auto px-6 pt-32 pb-12 text-center">
               <h1 className="font-poster text-deep-brown text-[clamp(3rem,9vw,6.5rem)] mb-4">
-                The Ginger Guide
+                {L('The Ginger Guide', 'คู่มือขิง')}
               </h1>
               <p className="font-body text-earth text-base md:text-lg max-w-[620px] mx-auto mb-8">
-                How to serve it, what to mix it with, what to eat with it, and everything worth knowing about
-                Thai ginger.
+                {L(
+                  'How to serve it, what to mix it with, what to eat with it, and everything worth knowing about Thai ginger.',
+                  'วิธีเสิร์ฟ เมนูที่เข้ากัน อาหารที่กินคู่ได้ และทุกเรื่องที่ควรรู้เกี่ยวกับขิงไทย'
+                )}
               </p>
 
               {/* Search */}
@@ -1176,13 +1194,13 @@ export default function BlogPage() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search serves, recipes, pairings…"
+                  placeholder={L('Search serves, recipes, pairings…', 'ค้นหาวิธีเสิร์ฟ สูตร และการจับคู่…')}
                   className="w-full bg-warm-white border border-soft-peach rounded-full pl-11 pr-10 py-3 font-body text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30 shadow-sm"
                 />
                 {query && (
                   <button
                     onClick={() => setQuery('')}
-                    aria-label="Clear search"
+                    aria-label={L('Clear search', 'ล้างการค้นหา')}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-earth/80 hover:text-rust transition-colors"
                   >
                     <X className="w-4 h-4" />
@@ -1197,7 +1215,7 @@ export default function BlogPage() {
             {filter === 'All' && !query && (
               <section className="mb-14">
                 <h2 className="font-body font-semibold text-[12px] uppercase tracking-[0.12em] text-rust mb-4">
-                  Featured
+                  {L('Featured', 'แนะนำ')}
                 </h2>
                 <Link
                   to={`/guide/${featured.slug}`}
@@ -1226,7 +1244,8 @@ export default function BlogPage() {
                         <featured.icon className="w-3 h-3" /> {t(`cat${featured.category}`)}
                       </span>
                       <span className="inline-flex items-center gap-1 font-body text-[12px] text-earth/80">
-                        <Clock className="w-3 h-3" /> {featured.readTime} read
+                        <Clock className="w-3 h-3" />{' '}
+                        {th ? featured.readTime.replace('min', 'นาที') : `${featured.readTime} read`}
                       </span>
                     </div>
                     <h3 className="font-display font-bold text-deep-brown text-2xl md:text-3xl leading-tight mb-3 group-hover:text-rust transition-colors">
@@ -1234,7 +1253,7 @@ export default function BlogPage() {
                     </h3>
                     <p className="font-body text-earth leading-relaxed mb-6">{featuredExcerpt}</p>
                     <span className="inline-flex items-center gap-2 font-body font-medium text-rust">
-                      Read the full story
+                      {L('Read the full story', 'อ่านเรื่องเต็ม')}
                       <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </span>
                   </div>
@@ -1245,7 +1264,7 @@ export default function BlogPage() {
             {/* Category filters */}
             <div
               role="group"
-              aria-label="Filter articles by category"
+              aria-label={L('Filter articles by category', 'กรองบทความตามหมวดหมู่')}
               className="flex items-center justify-center gap-2 mb-10 flex-wrap"
             >
               {ALL_CATEGORIES.map((cat) => (
@@ -1254,7 +1273,7 @@ export default function BlogPage() {
                   type="button"
                   onClick={() => setFilter(cat)}
                   aria-pressed={filter === cat}
-                  aria-label={`${t(`cat${cat}`)} (${counts[cat]} ${counts[cat] === 1 ? 'article' : 'articles'})`}
+                  aria-label={`${t(`cat${cat}`)} (${counts[cat]} ${counts[cat] === 1 ? L('article', 'บทความ') : L('articles', 'บทความ')})`}
                   data-testid={`blog-filter-${cat}`}
                   className={`font-body font-medium text-sm px-4 py-2 rounded-full border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-rust/40 ${
                     filter === cat
@@ -1270,11 +1289,12 @@ export default function BlogPage() {
             {/* Results meta */}
             {(query || filter !== 'All') && (
               <p className="font-body text-sm text-earth/80 mb-6" aria-live="polite">
-                {filteredPosts.length} {filteredPosts.length === 1 ? 'article' : 'articles'}
+                {filteredPosts.length} {filteredPosts.length === 1 ? L('article', 'บทความ') : L('articles', 'บทความ')}
                 {query && (
                   <>
                     {' '}
-                    matching <span className="font-medium text-deep-brown">“{query}”</span>
+                    {L('matching', 'ที่ตรงกับ')}{' '}
+                    <span className="font-medium text-deep-brown">“{query}”</span>
                   </>
                 )}
               </p>
@@ -1290,8 +1310,8 @@ export default function BlogPage() {
             ) : (
               <div className="text-center py-20">
                 <Search className="w-10 h-10 text-earth/30 mx-auto mb-4" />
-                <h3 className="font-display font-semibold text-deep-brown text-xl mb-2">No articles found</h3>
-                <p className="font-body text-earth mb-6">Try a different search or browse all categories.</p>
+                <h3 className="font-display font-semibold text-deep-brown text-xl mb-2">{L('No articles found', 'ไม่พบบทความ')}</h3>
+                <p className="font-body text-earth mb-6">{L('Try a different search or browse all categories.', 'ลองค้นหาคำอื่น หรือเลือกดูทุกหมวดหมู่')}</p>
                 <button
                   onClick={() => {
                     setQuery('');
@@ -1299,7 +1319,7 @@ export default function BlogPage() {
                   }}
                   className="inline-flex items-center gap-2 bg-deep-brown text-cream font-body font-medium px-6 py-3 rounded-full hover:bg-rust transition-colors"
                 >
-                  Reset filters
+                  {L('Reset filters', 'ล้างตัวกรอง')}
                 </button>
               </div>
             )}
@@ -1362,7 +1382,7 @@ export default function BlogPage() {
               >
                 <span>{t('guideBy').replace('{n}', activePost.author)}</span>
                 <span className="inline-flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" /> {formatDate(activePost.date)}
+                  <Calendar className="w-3.5 h-3.5" /> {formatDate(activePost.date, locale)}
                 </span>
               </div>
             </div>
@@ -1401,8 +1421,10 @@ export default function BlogPage() {
                   ))}
                 </ol>
                 <p className="mt-4 font-body text-[12px] text-earth/80 italic">
-                  Sources are provided for general education. This article is not medical advice; consult a
-                  healthcare professional for personal guidance.
+                  {L(
+                    'Sources are provided for general education. This article is not medical advice; consult a healthcare professional for personal guidance.',
+                    'แหล่งข้อมูลนี้ให้ไว้เพื่อความรู้ทั่วไป ไม่ใช่คำแนะนำทางการแพทย์ หากมีข้อสงสัยควรปรึกษาผู้เชี่ยวชาญ'
+                  )}
                 </p>
               </div>
             )}
@@ -1422,15 +1444,18 @@ export default function BlogPage() {
 
             {/* Shop CTA */}
             <div className="mt-12 bg-gradient-to-br from-amber/20 to-soft-peach/30 rounded-3xl p-8 text-center border border-soft-peach/60">
-              <h3 className="font-display font-bold text-deep-brown text-2xl mb-2">Taste the difference</h3>
+              <h3 className="font-display font-bold text-deep-brown text-2xl mb-2">{L('Taste the difference', 'ลองความต่าง')}</h3>
               <p className="font-body text-earth mb-6 max-w-[420px] mx-auto">
-                Fresh Thai ginger, real lime, low sugar. Grab a bottle and try it for yourself.
+                {L(
+                  'Fresh Thai ginger, real lime, low sugar. Grab a bottle and try it for yourself.',
+                  'ขิงไทยสด มะนาวแท้ น้ำตาลต่ำ หยิบขวดหนึ่งมาลองด้วยตัวเอง'
+                )}
               </p>
               <button
                 onClick={() => navigate('/')}
                 className="inline-flex items-center gap-2 bg-deep-brown text-cream font-body font-medium px-7 py-3.5 rounded-full hover:bg-rust transition-colors"
               >
-                Shop GingerBros <ArrowRight className="w-4 h-4" />
+                {L('Shop GingerBros', 'ช้อป GingerBros')} <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>

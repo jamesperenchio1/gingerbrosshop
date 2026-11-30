@@ -16,6 +16,7 @@ import { usePromo, promoDiscount } from '@/lib/promo';
 import { nextDealHint } from '@/lib/multiBuy';
 import { captureEvent } from '@/lib/posthog';
 
+
 /** localStorage read that is safe during server rendering. */
 function readLocal(key: string): string | null {
   return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
@@ -52,6 +53,8 @@ export default function CartDrawer() {
   const orderTotal = dealSubtotal - promoAmount + shippingFee;
   const dealHint = nextDealHint(bottles.fizz, bottles.tea);
   const { t, locale } = useI18n();
+  // Stripe product names are English; show the Thai name for the packs we have one for.
+  const itemName = (item: CartItem) => t(item.name);
   // Delivery promise, formatted in the shopper's language: `en-GB` reads
   // "Tuesday 1 Dec", `th-TH` reads "วันอังคาร 1 ธ.ค.". The drawer only ever
   // renders on the client (it bails out before mount), so reading the clock
@@ -87,6 +90,11 @@ export default function CartDrawer() {
     () => readLocal('gingerbros-cart-note') ?? '',
   );
   const [noteOpen, setNoteOpen] = useState(false);
+  // Optional email, passed straight to Stripe as customer_email so the buyer
+  // gets a receipt and an abandoned-cart recovery link. Deliberately not
+  // written to localStorage: src/lib/cartEmail.ts only ever stores an address
+  // the visitor verified through the newsletter double opt-in.
+  const [email, setEmail] = useState('');
   const [isSharing, setIsSharing] = useState(false);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
     () => (readLocal(DELIVERY_METHOD_STORAGE_KEY) === 'hand-delivered' ? 'hand-delivered' : 'standard'),
@@ -213,18 +221,25 @@ export default function CartDrawer() {
   const giftKey = state.items
     .map(i => (i.isGift ? `${i.recipientEmail ?? ''}:${i.recipientName ?? ''}:${i.giftMessage ?? ''}` : ''))
     .join('|');
-  const checkoutKey = `${cartKey}|${giftKey}|${referralCode}|${orderNote}|${deliveryMethod}`;
+  const checkoutKey = `${cartKey}|${giftKey}|${referralCode}|${orderNote}|${deliveryMethod}|${email.trim().toLowerCase()}`;
   useEffect(() => {
     if (!state.isOpen || state.items.length === 0) return;
+    // Automated browsers (Playwright, SEO crawlers) were creating a session per
+    // interaction and inflating checkout_session_created; they never buy.
+    if (typeof navigator !== 'undefined' && navigator.webdriver) return;
     let cancelled = false;
     const itemsToPrefetch = hasMixedCart
       ? state.items.filter(i => !i.isSubscription)
       : state.items;
+    // 2s of stillness, and never while a field in the drawer has focus: the
+    // session is only worth creating once the visitor has stopped editing.
     const timer = window.setTimeout(() => {
-      startCheckout(itemsToPrefetch, { referralCode, orderNote, deliveryMethod, splitCheckout: hasMixedCart, prefetch: true })
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && drawerRef.current?.contains(active) && active.matches('input, textarea, select')) return;
+      startCheckout(itemsToPrefetch, { email, referralCode, orderNote, deliveryMethod, splitCheckout: hasMixedCart, prefetch: true })
         .then(url => { if (!cancelled) setPrefetched({ url, key: checkoutKey }); })
         .catch(() => { /* retry on click */ });
-    }, 700);
+    }, 2000);
     return () => { cancelled = true; window.clearTimeout(timer); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.isOpen, checkoutKey, hasMixedCart]);
@@ -257,10 +272,10 @@ export default function CartDrawer() {
           // the flag from its URL, so the subscription leg isn't lost.
         }
         if (prefetchedUrl) trackInitiateCheckout(oneTimeItems);
-        window.location.href = prefetchedUrl ?? await startCheckout(oneTimeItems, { referralCode, orderNote, deliveryMethod, splitCheckout: true });
+        window.location.href = prefetchedUrl ?? await startCheckout(oneTimeItems, { email: email.trim() || undefined, referralCode, orderNote, deliveryMethod, splitCheckout: true });
         return;
       }
-      window.location.href = await startCheckout(state.items, { referralCode, orderNote, deliveryMethod });
+      window.location.href = await startCheckout(state.items, { email: email.trim() || undefined, referralCode, orderNote, deliveryMethod });
     } catch (err) {
       submittingRef.current = false;
       setCheckoutError(err instanceof Error ? err.message : t('genericError'));
@@ -270,7 +285,7 @@ export default function CartDrawer() {
 
   const handleRemove = (item: CartItem) => {
     removeItem(item.id);
-    toast(t('removedItem', { name: item.name }), {
+    toast(t('removedItem', { name: itemName(item) }), {
       action: {
         label: t('undo'),
         onClick: () => addItem(item),
@@ -336,7 +351,7 @@ export default function CartDrawer() {
                 <div key={item.id} data-testid={`cart-item-${item.id}`} className="flex gap-3 pb-3 border-b border-soft-peach last:border-0">
                   <button
                     onClick={() => handleViewProduct(item)}
-                    aria-label={t('viewProduct', { name: item.name })}
+                    aria-label={t('viewProduct', { name: itemName(item) })}
                     className="w-16 h-16 rounded-xl overflow-hidden bg-cream flex-shrink-0 hover:opacity-80 transition-opacity"
                   >
                     <img src={thumbUrl(item.productId, optimizedImageUrl(item.image, 128))} alt="" loading="lazy" className="w-full h-full object-contain p-0.5" />
@@ -347,7 +362,7 @@ export default function CartDrawer() {
                       <div>
                         <button onClick={() => handleViewProduct(item)}>
                           <span className="block font-body font-semibold text-deep-brown text-[15px] leading-tight text-left hover:text-rust transition-colors">
-                            {item.name}
+                            {itemName(item)}
                           </span>
                         </button>
                         {item.isSubscription && (
@@ -359,7 +374,7 @@ export default function CartDrawer() {
                       <button
                         onClick={() => handleRemove(item)}
                         className="text-earth hover:text-rust transition-colors flex-shrink-0 p-1.5 -m-1.5"
-                        aria-label={t('removeFromCart', { name: item.name })}
+                        aria-label={t('removeFromCart', { name: itemName(item) })}
                       >
                         <TrashIcon />
                       </button>
@@ -370,7 +385,7 @@ export default function CartDrawer() {
                         <button
                           onClick={() => decrementOrRemove(item.id)}
                           className="text-earth hover:text-deep-brown transition-colors p-1.5"
-                          aria-label={t('decreaseQty', { name: item.name })}
+                          aria-label={t('decreaseQty', { name: itemName(item) })}
                         >
                           <MinusIcon className="w-3 h-3" />
                         </button>
@@ -380,7 +395,7 @@ export default function CartDrawer() {
                         <button
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
                           className="text-earth hover:text-deep-brown transition-colors p-1.5"
-                          aria-label={t('increaseQty', { name: item.name })}
+                          aria-label={t('increaseQty', { name: itemName(item) })}
                         >
                           <PlusIcon className="w-3 h-3" />
                         </button>
@@ -634,6 +649,23 @@ export default function CartDrawer() {
                   : t('addNote')}
               </button>
             )}
+
+            {/* Optional email: prefills Stripe so the receipt and any recovery
+                email have somewhere to go. Never stored client-side. */}
+            <div className="space-y-1">
+              <label htmlFor="cart-email" className="font-body text-[13px] text-earth">{t('cartEmailLabel')}</label>
+              <input
+                id="cart-email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t('cartEmailPlaceholder')}
+                data-ph-mask
+                className="w-full bg-cream border border-soft-peach rounded-full px-4 py-2.5 font-body text-[13px] text-deep-brown placeholder:text-earth/60 focus:outline-none focus:ring-2 focus:ring-rust/30"
+              />
+            </div>
 
             <button
               onClick={handleCheckout}

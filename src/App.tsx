@@ -126,6 +126,7 @@ function PageLoader() {
 }
 
 const ProductDetail = lazy(() => import('@/pages/ProductDetail'));
+const ThaiProductPage = lazy(() => import('@/pages/ThaiProductPage'));
 const OrderSuccess = lazy(() => import('@/pages/OrderSuccess'));
 const AdminOrders = lazy(() => import('@/pages/AdminOrders'));
 const AdminLinks = lazy(() => import('@/pages/AdminLinks'));
@@ -145,6 +146,12 @@ const BlogPage = lazy(() => import('@/pages/BlogPage'));
 const OrdersPage = lazy(() => import('@/pages/OrdersPage'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
+/** Thai shoppers get the Thai purchase page; everyone else gets the full page. */
+function ProductRoute() {
+  const { locale } = useI18n();
+  return locale === 'th' ? <ThaiProductPage /> : <ProductDetail />;
+}
+
 function AppContent() {
   return (
     <>
@@ -162,7 +169,7 @@ function AppContent() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<HomePage />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
+          <Route path="/product/:id" element={<ProductRoute />} />
           <Route path="/order/success" element={<OrderSuccess />} />
           <Route path="/faq" element={<FAQPage />} />
           <Route path="/shipping" element={<ShippingPage />} />

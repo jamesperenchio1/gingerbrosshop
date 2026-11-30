@@ -1,12 +1,14 @@
 import { Link } from 'react-router';
 import { useI18n } from '@/context/I18nContext';
 import { POPULAR_GUIDE_SLUGS, GUIDE_SHORT_LABELS, guidesFor } from '@/lib/guideIndex';
+import { TRANSLATED_GUIDE_SLUGS } from '@/lib/guideTranslations';
 import { openExternalLink } from '@/lib/inAppBrowser';
 
 const CURRENT_YEAR = new Date().getFullYear();
 
 export default function Footer() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const th = locale === 'th';
 
   const columns = [
     {
@@ -14,8 +16,8 @@ export default function Footer() {
       links: [
         { label: 'Ginger Fizz', to: '/product/ginger-fizz' },
         { label: 'Ginger Tea', to: '/product/ginger-tea' },
-        { label: 'Fizz & Tea Duo', to: '/product/fizz-tea-duo' },
-        { label: '6-Packs', to: '/product/ginger-fizz-6pack' },
+        { label: t('Fizz & Tea Duo'), to: '/product/fizz-tea-duo' },
+        { label: t('6-Packs'), to: '/product/ginger-fizz-6pack' },
         { label: t('shopTabEquipment'), to: '/shop' },
       ],
     },
@@ -42,8 +44,8 @@ export default function Footer() {
     },
     {
       title: t('popularGuides'),
-      links: guidesFor(POPULAR_GUIDE_SLUGS).map((g) => ({
-        label: GUIDE_SHORT_LABELS[g.slug] ?? g.title,
+      links: guidesFor(th ? POPULAR_GUIDE_SLUGS.filter((slug) => TRANSLATED_GUIDE_SLUGS.includes(slug)) : POPULAR_GUIDE_SLUGS).map((g) => ({
+        label: t(GUIDE_SHORT_LABELS[g.slug] ?? g.title),
         to: `/guide/${g.slug}`,
       })),
     },

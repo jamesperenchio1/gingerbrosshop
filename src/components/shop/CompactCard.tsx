@@ -7,6 +7,7 @@ import { captureEvent } from '@/lib/posthog';
 import { prefetchProductDetail } from '@/lib/prefetch';
 import { defaultPrice, hasVariantPrices, stockStatus, type CatalogProduct } from '@/lib/catalog';
 
+
 interface Props {
   product: CatalogProduct;
   /** Optional per-bottle and saving line for drink bundles. */
@@ -28,7 +29,9 @@ export default function CompactCard({ product, perBottle, saving, subtitle, land
   const price = defaultPrice(product);
   const out = stockStatus(product) === 'out_of_stock';
   const variants = hasVariantPrices(product);
-  const line = subtitle ?? product.metadata.short_description ?? product.description ?? '';
+  const name = t(product.name);
+  const lineSource = subtitle ?? product.metadata.short_description ?? product.description ?? '';
+  const line = subtitle ?? t(lineSource);
 
   return (
     <article
@@ -40,7 +43,7 @@ export default function CompactCard({ product, perBottle, saving, subtitle, land
         <ResponsiveImage
           name={product.id}
           src={product.images[0]}
-          alt={product.name}
+          alt={name}
           sizes="(min-width: 1024px) 300px, (min-width: 640px) 45vw, 90vw"
           className="h-full w-full object-contain p-3 transition-transform duration-500 group-hover:scale-[1.04]"
         />
@@ -64,7 +67,7 @@ export default function CompactCard({ product, perBottle, saving, subtitle, land
           }
           className="outline-none after:absolute after:inset-0 after:rounded-3xl after:content-['']"
         >
-          {product.name}
+          {name}
         </Link>
       </h3>
       {line && <p className="mt-1.5 line-clamp-2 flex-grow font-body text-[13px] leading-snug text-earth">{line}</p>}
@@ -87,10 +90,10 @@ export default function CompactCard({ product, perBottle, saving, subtitle, land
                 window.setTimeout(() => setAdded(false), 1200);
               }
             }}
-            aria-label={`${t('addToCart')}: ${product.name}`}
+            aria-label={`${t('addToCart')}: ${name}`}
             className={`relative z-10 rounded-full px-4 py-2 font-body text-[12px] font-bold uppercase tracking-[0.08em] transition-colors disabled:opacity-60 ${added ? 'bg-green-ink text-white' : 'bg-charcoal text-cream hover:bg-deep-brown'}`}
           >
-            {out ? t('outOfStock') : added ? '✓' : '+ Add'}
+            {out ? t('outOfStock') : added ? '✓' : `+ ${t('addShort')}`}
           </button>
         )}
       </div>

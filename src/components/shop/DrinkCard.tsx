@@ -71,7 +71,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
     >
       <Link
         to={`/product/${product.id}`}
-        className={`relative block aspect-square md:aspect-auto md:min-h-[520px] ${theme.panel}`}
+        className={`relative block aspect-[16/10] md:aspect-auto md:min-h-[520px] ${theme.panel}`}
         // Same destination as the title link: keep it out of the tab order.
         tabIndex={-1}
         aria-hidden="true"
@@ -79,23 +79,23 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
         <ResponsiveImage
           name={selected.bottles === 1 ? `bottle-${kind}` : product.id}
           src={product.images[0]}
-          alt={product.name}
+          alt={name}
           priority={priority}
           sizes="(min-width: 1024px) 560px, (min-width: 768px) 50vw, 100vw"
           className={`absolute inset-0 h-full w-full object-contain transition-transform duration-500 hover:scale-[1.03] ${selected.bottles === 1 ? 'px-6 py-8 md:py-12' : 'p-6 md:p-10'}`}
         />
         {product.badge && (
           <span className="absolute left-5 top-5 rounded-full bg-charcoal px-3 py-1 font-body text-[11px] font-semibold uppercase tracking-[0.1em] text-ginger">
-            {product.badge}
+            {t(product.badge)}
           </span>
         )}
       </Link>
 
-      <div className="flex flex-col p-6 sm:p-8 lg:p-10">
+      <div className="flex flex-col p-5 sm:p-8 lg:p-10">
         <span className={`font-body text-[12px] font-semibold uppercase tracking-[0.14em] ${kind === 'tea' ? 'text-ginger' : 'text-rust'}`}>
           {t(kind === 'fizz' ? 'fizzThai' : 'teaThai')}
         </span>
-        <Heading className={`font-poster mt-2 text-[clamp(2.4rem,5vw,3.6rem)] ${theme.ink}`}>
+        <Heading className={`font-poster mt-2 text-[clamp(2rem,5vw,3.6rem)] leading-[1.05] ${theme.ink}`}>
           <Link
             to={`/product/${product.id}`}
             data-ph-capture-attribute-product-id={product.id}
@@ -114,26 +114,21 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
             {name}
           </Link>
         </Heading>
-        <p className={`mt-2 font-display text-[1.15rem] font-semibold ${theme.ink}`}>{t(kind === 'fizz' ? 'fizzTagline' : 'teaTagline')}</p>
+        <p className={`mt-1.5 font-display text-[1.05rem] font-semibold sm:text-[1.15rem] ${theme.ink}`}>
+          {t(kind === 'fizz' ? 'fizzTagline' : 'teaTagline')}
+        </p>
         {review && review.count > 0 && (
-          <div className="mt-2 flex items-center gap-1.5">
+          <div className="mt-1.5 flex items-center gap-1.5">
             <StarRating value={Math.round(review.average)} size={14} />
             <span className={`font-body text-[12px] ${theme.sub}`}>{t('reviewsCount').replace('{n}', String(review.count))}</span>
           </div>
         )}
-        <p className={`mt-4 font-body text-[15px] leading-relaxed ${theme.sub}`}>{t(kind === 'fizz' ? 'fizzDesc' : 'teaDesc')}</p>
 
-        <div className="mt-6">
-          <TasteMeter kind={kind} tone={kind === 'tea' ? 'dark' : 'light'} />
-        </div>
-
-        <div className="relative z-10 mt-7">
-          <PackPicker options={options} value={index} onChange={setIndex} tone={kind === 'tea' ? 'dark' : 'light'} label={`${name}: ${t('packSize')}`} />
-        </div>
-
-        <div className="relative z-10 mt-6 flex items-end justify-between gap-4">
+        {/* Price and buy controls come before the long copy on phones: the first
+            screenful has to be shoppable, not just a bottle photo. */}
+        <div className="relative z-10 mt-4 flex items-end justify-between gap-4">
           <div>
-            <div className={`font-display text-[2.2rem] font-extrabold leading-none ${theme.ink}`}>฿{selected.price}</div>
+            <div className={`font-display text-[1.9rem] font-extrabold leading-none sm:text-[2.2rem] ${theme.ink}`}>฿{selected.price}</div>
             <div className={`mt-1 font-body text-[13px] ${theme.sub}`}>
               ฿{selected.perBottle} {t('perBottle')}
               {selected.saving > 0 && (
@@ -148,15 +143,28 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           </Link>
         </div>
 
+        <div className="relative z-10 mt-4">
+          <PackPicker options={options} value={index} onChange={setIndex} tone={kind === 'tea' ? 'dark' : 'light'} label={`${name}: ${t('packSize')}`} />
+        </div>
+
         <button
           type="button"
           onClick={onAdd}
           disabled={out}
           data-testid={kind === 'fizz' ? 'add-to-cart' : 'add-to-cart-tea'}
-          className={`relative z-10 mt-5 w-full rounded-full py-4 font-body text-[14px] font-bold uppercase tracking-[0.1em] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${added ? 'bg-green-ink text-white' : theme.button}`}
+          className={`relative z-10 mt-4 w-full rounded-full py-4 font-body text-[14px] font-bold uppercase tracking-[0.1em] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${added ? 'bg-green-ink text-white' : theme.button}`}
         >
-          {out ? t('outOfStock') : added ? '✓ Added' : `${t('addToCart')} · ฿${selected.price}`}
+          {out ? t('outOfStock') : added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${selected.price}`}
         </button>
+        <p className={`mt-2 text-center font-body text-[11px] font-medium ${theme.sub}`}>
+          {selected.price >= 500 ? t('freeDelivery') : t('plusDelivery')}
+        </p>
+
+        <p className={`mt-4 font-body text-[15px] leading-relaxed ${theme.sub}`}>{t(kind === 'fizz' ? 'fizzDesc' : 'teaDesc')}</p>
+
+        <div className="mt-5">
+          <TasteMeter kind={kind} tone={kind === 'tea' ? 'dark' : 'light'} />
+        </div>
       </div>
     </article>
   );

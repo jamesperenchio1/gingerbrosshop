@@ -49,10 +49,11 @@ export default function SEO({
   const image = imageProp ?? registry?.image ?? DEFAULT_OG_IMAGE;
   const noindex = noindexProp ?? (registry ? !registry.indexable : false);
   const routePath = pathProp || route || '/';
-  // Only pages with a real Thai version get a /th canonical; everything else
-  // (product pages, guide…) is canonical in English even when browsed under /th.
+  // Pages with a real Thai version get a /th canonical. Product pages have a
+  // Thai version too, but they're dynamic and not prerendered, so they skip
+  // hreflang alternates (there is no sitemap entry to point at).
   const canonical = `${SITE_URL}${localizedPath(routePath, hasThai(routePath) ? locale : 'en')}`.replace(/\/$/, '') || SITE_URL;
-  const alternates = hasThai(routePath)
+  const alternates = hasThai(routePath) && !routePath.startsWith('/product/')
     ? [
         { lang: 'en', href: `${SITE_URL}${routePath === '/' ? '' : routePath}` },
         { lang: 'th', href: `${SITE_URL}${localizedPath(routePath, 'th')}` },

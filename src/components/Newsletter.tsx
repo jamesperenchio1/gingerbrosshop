@@ -24,6 +24,7 @@ function pendingEmail(next?: string | null): string {
 
 export default function Newsletter() {
   const { t } = useI18n();
+  const L = (...args: string[]) => t(args[0]);
   const [step, setStep] = useState<Step>('subscribe');
   const [email, setEmail] = useState('');
   const [digits, setDigits] = useState(['', '', '', '', '', '']);
@@ -82,7 +83,7 @@ export default function Newsletter() {
         verification_required: Boolean(data.verification),
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to subscribe');
+      setError(err instanceof Error ? err.message : L('Failed to subscribe', 'สมัครไม่สำเร็จ'));
     } finally {
       setLoading(false);
     }
@@ -136,7 +137,7 @@ export default function Newsletter() {
       pendingEmail(null);
       setStep('done');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Verification failed');
+      setError(err instanceof Error ? err.message : L('Verification failed', 'ยืนยันไม่สำเร็จ'));
       setDigits(['', '', '', '', '', '']);
       setTimeout(() => digitRefs.current[0]?.focus(), 50);
     } finally {
@@ -158,7 +159,7 @@ export default function Newsletter() {
     } catch (err) {
       // Previously this failed silently, so a blocked or throttled resend looked
       // like a dead button and people abandoned the signup.
-      setError(err instanceof Error ? err.message : 'We could not resend the code. Please try again.');
+      setError(err instanceof Error ? err.message : L('We could not resend the code. Please try again.', 'ส่งรหัสอีกครั้งไม่สำเร็จ กรุณาลองใหม่'));
     } finally { setLoading(false); }
   };
 
@@ -177,7 +178,7 @@ export default function Newsletter() {
               {t('newsletterVerifyHint')}
             </p>
             <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-3 w-full">
-              <label htmlFor="newsletter-email" className="sr-only">Email address</label>
+              <label htmlFor="newsletter-email" className="sr-only">{L('Email address', 'อีเมล')}</label>
               <input
                 id="newsletter-email"
                 type="email"
@@ -212,7 +213,7 @@ export default function Newsletter() {
             <h2 className="font-display font-bold text-deep-brown text-2xl mb-2">{t('newsletterCheckInbox')}</h2>
             {askEmail ? (
               <>
-                <label htmlFor="newsletter-verify-email" className="sr-only">Email address</label>
+                <label htmlFor="newsletter-verify-email" className="sr-only">{L('Email address', 'อีเมล')}</label>
                 <input
                   id="newsletter-verify-email"
                   type="email"
@@ -243,7 +244,7 @@ export default function Newsletter() {
                     inputMode="numeric"
                     pattern="[0-9]"
                     maxLength={6}
-                    aria-label={`Verification code digit ${i + 1}`}
+                    aria-label={L(`Verification code digit ${i + 1}`, `รหัสยืนยันหลักที่ ${i + 1}`)}
                     value={digit}
                     onChange={(e) => handleDigitChange(i, e.target.value)}
                     onKeyDown={(e) => handleDigitKeyDown(i, e)}

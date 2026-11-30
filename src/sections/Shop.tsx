@@ -85,19 +85,29 @@ export function DrinksLineup({ headingLevel = 'h3', priorityFirst = false }: { h
 }
 
 function EquipmentGrid() {
+  const { t } = useI18n();
+  const L = (...args: string[]) => t(args[0]);
   const { products } = useCatalog();
   const groups = groupEquipment(products.filter((p) => p.category === 'brewing-equipment'));
   return (
     <div className="space-y-10">
-      <p className="max-w-[560px] font-body text-earth">KegLand and Five Star gear for kegging, carbonating and pouring at home.</p>
-      {groups.map((g) => (
+      <p className="max-w-[560px] font-body text-earth">
+        {L(
+          'KegLand and Five Star gear for kegging, carbonating and pouring at home.',
+          'อุปกรณ์ KegLand และ Five Star สำหรับบรรจุถัง อัดแก๊ส และรินดื่มที่บ้าน'
+        )}
+      </p>
+      {groups.map((g) => {
+        const label = t(g.label);
+        return (
         <section key={g.label} aria-labelledby={`eq-${g.label}`}>
-          <h3 id={`eq-${g.label}`} className="mb-4 font-display text-[1.4rem] font-bold text-deep-brown">{g.label}</h3>
+          <h3 id={`eq-${g.label}`} className="mb-4 font-display text-[1.4rem] font-bold text-deep-brown">{label}</h3>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
             {g.items.map((p) => <CompactCard key={p.id} product={p} />)}
           </div>
         </section>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -108,6 +118,7 @@ function EquipmentGrid() {
  */
 export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }) {
   const { t } = useI18n();
+  const L = (...args: string[]) => t(args[0]);
   const { products } = useCatalog();
   const hasEquipment = products.some((p) => p.category === 'brewing-equipment');
   const [tab, setTab] = useState<Tab>('drinks');
@@ -143,19 +154,20 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
   const Title = isPage ? 'h1' : 'h2';
 
   return (
-    <section id="shop" aria-labelledby="shop-title" className={`bg-warm-white ${isPage ? 'pb-20 pt-28 md:pt-32' : 'py-16 md:py-24'}`}>
+    <section id="shop" aria-labelledby="shop-title" className={`bg-warm-white ${isPage ? 'pb-20 pt-20 md:pt-32' : 'py-16 md:py-24'}`}>
       <div className="mx-auto max-w-[1180px] px-4 sm:px-6">
-        <header className="mb-10 md:mb-14">
+        <header className="mb-6 md:mb-14">
           <span className="font-body text-[12px] font-semibold uppercase tracking-[0.16em] text-rust">{t(isPage ? 'shopLabel' : 'lineupLabel')}</span>
-          <Title id="shop-title" className="font-poster mt-3 text-[clamp(2.6rem,7vw,5.5rem)] text-deep-brown">
+          <Title id="shop-title" className="font-poster mt-1.5 text-[clamp(2rem,7vw,5.5rem)] leading-none text-deep-brown md:mt-3">
             {t(isPage ? 'shopTitle' : 'lineupTitle')}
           </Title>
-          <p className="mt-4 max-w-[560px] font-body text-[16px] leading-relaxed text-earth">{t('shopSub')}</p>
+          {/* Hidden on phones so the first product card, price and CTA land in the first screen. */}
+          <p className="mt-4 hidden max-w-[560px] font-body text-[16px] leading-relaxed text-earth sm:block">{t('shopSub')}</p>
         </header>
 
         {isPage && hasEquipment ? (
           <Tabs.Root value={tab} onValueChange={changeTab}>
-            <Tabs.List aria-label="Shop categories" className="mb-10 flex gap-2 overflow-x-auto">
+            <Tabs.List aria-label={L('Shop categories', 'หมวดหมู่สินค้า')} className="mb-6 flex gap-2 overflow-x-auto md:mb-10">
               {(['drinks', 'equipment'] as const).map((v) => (
                 <Tabs.Trigger
                   key={v}
@@ -179,7 +191,7 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
 
         {!isPage && hasEquipment && (
           <p className="mt-10 text-center font-body text-[14px] text-earth">
-            Homebrewer? <Link to="/shop" className="font-semibold text-deep-brown underline underline-offset-4">Browse brewing equipment →</Link>
+            {L('Homebrewer?', 'ชอบทำเบียร์เอง?')} <Link to="/shop" className="font-semibold text-deep-brown underline underline-offset-4">{L('Browse brewing equipment →', 'ดูอุปกรณ์ทำเบียร์ →')}</Link>
           </p>
         )}
       </div>

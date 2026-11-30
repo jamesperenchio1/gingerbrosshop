@@ -297,13 +297,8 @@ async function handle(request: Request): Promise<Response> {
   // /th/* pages without a Thai version (e.g. a product opened from the Thai
   // shop, then refreshed or shared) live at the English URL.
   const thStripped = pathname === '/th' ? '/' : pathname.startsWith('/th/') ? `/${pathname.slice(4).replace(/^[/\\]+/, '')}` : null;
-  if (thStripped && !TH_PATHS.includes(thStripped)) {
-    // Product detail has no Thai copy, so bouncing to the English page drops a
-    // Thai visitor (often a paid click) onto English copy. Send them back to the
-    // Thai shop instead: still in their language, and the product is one tap away.
-    if (thStripped.startsWith('/product/')) {
-      return Response.redirect(new URL('/th/shop', request.url).toString(), 302);
-    }
+  const thaiProductPath = !!thStripped && thStripped.startsWith('/product/');
+  if (thStripped && !TH_PATHS.includes(thStripped) && !thaiProductPath) {
     // Collapse leading slashes so "/th//evil.com" can't become an off-site redirect.
     const target = new URL(`${thStripped}${url.search}`, request.url);
     return Response.redirect(target.origin === url.origin ? target.toString() : new URL('/', request.url).toString(), 302);
@@ -318,7 +313,7 @@ async function handle(request: Request): Promise<Response> {
 
   let html = await response.text();
 
-  const productMatch = pathname.match(/^\/product\/([^/]+)\/?$/);
+  const productMatch = (thStripped ?? pathname).match(/^\/product\/([^/]+)\/?$/);
   if (productMatch) {
     const productId = productMatch[1];
     // A handful of flagship products (e.g. ginger-fizz) have hand-tuned copy in
@@ -326,7 +321,15 @@ async function handle(request: Request): Promise<Response> {
     // generated from the catalog itself so new products aren't 404s by default.
     const knownMeta = KNOWN_ROUTES[pathname];
     const catalogProduct = knownMeta ? null : await fetchCatalogProduct(url.origin, productId);
-    const meta = knownMeta ?? (catalogProduct ? productRouteMeta(catalogProduct, pathname) : null);
+    const englishMeta = knownMeta ?? (catalogProduct ? productRouteMeta(catalogProduct, pathname) : null);
+    const meta = englishMeta && thaiProductPath
+      ? {
+          ...englishMeta,
+          title: `${catalogProduct?.name ?? 'GingerBros'} | GingerBros`,
+          description: 'น้ำขิงซ่าและชาขิงจาก GingerBros ผลิตในไทย สั่งซื้อออนไลน์ จัดส่งทั่วประเทศ',
+          noindex: false,
+        }
+      : englishMeta;
 
     if (!meta) {
       const notFoundMeta: RouteMeta = {
@@ -343,6 +346,7 @@ async function handle(request: Request): Promise<Response> {
     }
 
     html = injectMeta(html, meta, pathname);
+    if (thaiProductPath) html = html.replace('<html lang="en">', '<html lang="th">');
     return new Response(html, {
       status: 200,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },
@@ -377,7 +381,7 @@ async function handle(request: Request): Promise<Response> {
 
   // A supported Thai page that wasn't prerendered: serve the SPA shell with the
   // page's meta (never redirect it, or a Thai visitor would bounce EN↔TH).
-  const isThai = !!thStripped && TH_PATHS.includes(thStripped);
+  const isThai = !!thStripped && (TH_PATHS.includes(thStripped) || thStripped.startsWith('/product/'));
   const metaKey = isThai ? thStripped! : pathname;
   const meta = (isThai ? TH_KNOWN_ROUTES[metaKey] : undefined) ?? KNOWN_ROUTES[metaKey] ?? {
     title: 'Page Not Found | GingerBros',

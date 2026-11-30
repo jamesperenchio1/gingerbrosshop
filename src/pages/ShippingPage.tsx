@@ -4,9 +4,9 @@ import { useI18n } from '@/context/I18nContext';
 import { openExternalLink } from '@/lib/inAppBrowser';
 
 export default function ShippingPage() {
-  const { locale } = useI18n();
+  const { t } = useI18n();
   /** English text, or its Thai version on /th/shipping. */
-  const L = (en: string, th: string) => (locale === 'th' ? th : en);
+  const L = (...args: string[]) => t(args[0]);
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',

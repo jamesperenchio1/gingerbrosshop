@@ -3,6 +3,7 @@ import { useI18n } from '@/context/I18nContext';
 import ResponsiveImage from '@/components/ResponsiveImage';
 import { manifestNameForUrl } from '@/lib/image';
 import { FEATURED_GUIDE_SLUGS, guidesFor } from '@/lib/guideIndex';
+import { guideTranslation } from '@/lib/guideTranslations';
 
 /**
  * Homepage module pointing at the best guide articles.
@@ -12,7 +13,7 @@ import { FEATURED_GUIDE_SLUGS, guidesFor } from '@/lib/guideIndex';
  * currently not indexed" URLs.
  */
 export default function HomeGuides() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const guides = guidesFor(FEATURED_GUIDE_SLUGS);
 
   return (
@@ -35,27 +36,32 @@ export default function HomeGuides() {
         </div>
 
         <ul className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {guides.map((guide) => (
+          {guides.map((guide) => {
+            const translated = locale === 'th' ? guideTranslation(guide.slug) : undefined;
+            const title = translated?.title ?? guide.title;
+            const excerpt = translated?.excerpt ?? guide.excerpt;
+            return (
             <li key={guide.slug}>
               <Link to={`/guide/${guide.slug}`} className="group block overflow-hidden rounded-[24px] bg-cream shadow-card">
                 <ResponsiveImage
                   name={manifestNameForUrl(guide.image)}
                   src={guide.image}
-                  alt={guide.title}
+                  alt={title}
                   sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
                   loading="lazy"
                   className="h-44 w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                 />
                 <div className="p-6">
-                  <h3 className="font-display text-[19px] font-bold leading-snug text-deep-brown">{guide.title}</h3>
-                  <p className="mt-2 line-clamp-3 font-body text-[14px] leading-relaxed text-earth">{guide.excerpt}</p>
+                  <h3 className="font-display text-[19px] font-bold leading-snug text-deep-brown">{title}</h3>
+                  <p className="mt-2 line-clamp-3 font-body text-[14px] leading-relaxed text-earth">{excerpt}</p>
                   <span className="mt-4 inline-flex items-center gap-1.5 font-body text-[13px] font-semibold text-rust">
                     {t('guidesRead')} <span aria-hidden="true">→</span>
                   </span>
                 </div>
               </Link>
             </li>
-          ))}
+            );
+          })}
         </ul>
       </div>
     </section>
