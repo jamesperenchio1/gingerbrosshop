@@ -391,7 +391,7 @@ export const DEFAULT_LINKPAGE_CONFIG: LinkPageConfig = {
   blocks: [
     {
       id: 'shop', type: 'link', enabled: true, highlight: 'none', utm: true,
-      title: 'Shop - GingerBros', url: 'https://gingerbrosshop.com', thumbnailUrl: '/linkpage/thumb-shop.png',
+      title: 'Shop - GingerBros', url: 'https://gingerbrosshop.com', thumbnailUrl: '/linkpage/thumb-shop-duo.png',
     },
     {
       id: 'ig-card', type: 'social-card', enabled: true, highlight: 'none',
