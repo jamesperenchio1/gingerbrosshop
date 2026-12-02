@@ -71,10 +71,12 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
     >
       <Link
         to={`/product/${product.id}`}
-        // Fixed height range rather than an aspect ratio: an aspect ratio plus a
-        // min-height on a grid item lets the browser widen the column to satisfy
-        // both, which blew the panel out to 1800px on short (720px) laptops.
-        className={`relative block min-w-0 aspect-[2/1] md:aspect-auto md:h-[clamp(360px,58vh,560px)] md:min-h-0 ${theme.panel}`}
+        // A min-height only (no aspect ratio) so the panel still stretches to the
+        // card's full height: a fixed height stops the grid stretch and leaves a
+        // strip of card colour under the artwork. An aspect ratio plus a
+        // min-height is worse still, it lets the browser widen the column to
+        // satisfy both, which blew the panel out to 1800px on short laptops.
+        className={`relative block min-w-0 aspect-[2/1] md:aspect-auto md:min-h-[clamp(360px,58vh,560px)] ${theme.panel}`}
         // Same destination as the title link: keep it out of the tab order.
         tabIndex={-1}
         aria-hidden="true"

@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ChefHat,
   Leaf,
-  Sparkles,
   Search,
   Clock,
   Calendar,
@@ -91,7 +90,7 @@ const POSTS: Post[] = [
     ...seoFor('how-to-serve-ginger-fizz'),
     category: 'Guide',
     readTime: '4 min',
-    icon: Sparkles,
+    icon: Leaf,
     tags: ['serving', 'ginger fizz', 'basics'],
     featured: true,
     content: `Ginger Fizz is built to be easy: open, pour, done. But a few small choices turn a good bottle into a great one. Here is how we drink it, and how we'd love you to.
@@ -859,6 +858,86 @@ function renderInline(text: string, keyPrefix = ''): ReactNode[] {
   return nodes;
 }
 
+/** Heading text without inline markdown, for anchors and the contents tree. */
+function headingText(raw: string) {
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[*_`]/g, '')
+    .trim();
+}
+
+/**
+ * Anchors are keyed to the index of the body's `\n\n` block, so the contents
+ * tree and the rendered heading are derived from the same number and cannot
+ * drift apart.
+ */
+function headingId(raw: string, index: number) {
+  const slug = headingText(raw)
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0e00-\u0e7f\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-');
+  return slug ? `${slug}-${index}` : `section-${index}`;
+}
+
+interface TocEntry {
+  depth: 2 | 3;
+  text: string;
+  id: string;
+}
+
+function buildToc(content: string): TocEntry[] {
+  const entries: TocEntry[] = [];
+  content.split('\n\n').forEach((block, i) => {
+    const trimmed = block.trim();
+    const depth = trimmed.startsWith('### ') ? 3 : trimmed.startsWith('## ') ? 2 : 0;
+    if (!depth) return;
+    const raw = trimmed.replace(/^#{2,3}\s+/, '');
+    entries.push({ depth: depth as 2 | 3, text: headingText(raw), id: headingId(raw, i) });
+  });
+  return entries;
+}
+
+/** Docs-style contents tree: branch glyphs, one line per section. */
+function ArticleToc({ entries }: { entries: TocEntry[] }) {
+  const { locale } = useI18n();
+  const lastAtOwnLevel = (i: number) => {
+    const next = entries[i + 1];
+    return !next || next.depth < entries[i].depth;
+  };
+  const parentOf = (i: number) => {
+    for (let j = i - 1; j >= 0; j -= 1) if (entries[j].depth === 2) return j;
+    return -1;
+  };
+  const glyph = (i: number) => {
+    const branch = lastAtOwnLevel(i) ? '└─' : '├─';
+    if (entries[i].depth === 2) return branch;
+    const parent = parentOf(i);
+    return `${parent >= 0 && lastAtOwnLevel(parent) ? '   ' : '│  '}${branch}`;
+  };
+
+  return (
+    <ul className="space-y-0.5">
+      {entries.map((entry, i) => (
+        <li key={entry.id}>
+          <a
+            href={`#${entry.id}`}
+            className={`flex items-start gap-1.5 rounded-lg py-1 pr-2 font-body text-[13px] leading-snug transition-colors hover:bg-soft-peach/50 hover:text-deep-brown ${
+              entry.depth === 3 ? 'pl-1 text-earth/70' : 'text-earth/90'
+            }`}
+          >
+            <span aria-hidden="true" className="select-none whitespace-pre font-mono text-[11px] leading-[1.5rem] text-earth/35">
+              {glyph(i)}
+            </span>
+            <span className="flex-1">{entry.text}</span>
+          </a>
+        </li>
+      ))}
+      <li className="sr-only">{locale === 'th' ? 'สารบัญ' : 'Table of contents'}</li>
+    </ul>
+  );
+}
+
 /** Lightweight markdown-ish renderer for post bodies. */
 function renderContent(content: string) {
   const blocks = content.split('\n\n');
@@ -866,16 +945,26 @@ function renderContent(content: string) {
     const trimmed = block.trim();
 
     if (trimmed.startsWith('## ')) {
+      const raw = trimmed.replace(/^##\s+/, '');
       return (
-        <h2 key={i} className="font-display font-bold text-deep-brown text-xl md:text-2xl mt-8 mb-3 first:mt-0">
-          {renderInline(trimmed.replace(/^##\s+/, ''), `${i}-`)}
+        <h2
+          key={i}
+          id={headingId(raw, i)}
+          className="font-display font-bold text-deep-brown text-xl md:text-2xl mt-8 mb-3 first:mt-0 scroll-mt-32"
+        >
+          {renderInline(raw, `${i}-`)}
         </h2>
       );
     }
     if (trimmed.startsWith('### ')) {
+      const raw = trimmed.replace(/^###\s+/, '');
       return (
-        <h3 key={i} className="font-display font-semibold text-deep-brown text-lg mt-6 mb-2">
-          {renderInline(trimmed.replace(/^###\s+/, ''), `${i}-`)}
+        <h3
+          key={i}
+          id={headingId(raw, i)}
+          className="font-display font-semibold text-deep-brown text-lg mt-6 mb-2 scroll-mt-32"
+        >
+          {renderInline(raw, `${i}-`)}
         </h3>
       );
     }
@@ -1009,6 +1098,7 @@ export default function BlogPage() {
   const postTitle = translation?.title ?? activePost?.title ?? '';
   const postExcerpt = translation?.excerpt ?? activePost?.excerpt ?? '';
   const postContent = translation?.content ?? activePost?.content ?? '';
+  const articleToc = buildToc(postContent);
 
   const closePost = () => navigate('/guide');
 
@@ -1389,10 +1479,38 @@ export default function BlogPage() {
           </div>
 
           {/* Article body */}
-          <div data-testid="blog-article-content" className="max-w-[720px] mx-auto px-6 pt-10">
-            <p className="font-body text-lg text-earth leading-relaxed mb-8 pb-8 border-b border-soft-peach">
-              {postExcerpt}
-            </p>
+          <div className="mx-auto max-w-[1040px] px-6 pt-10 lg:grid lg:grid-cols-[minmax(0,190px)_minmax(0,720px)] lg:gap-14">
+            {articleToc.length > 1 && (
+              <nav
+                aria-label={th ? 'สารบัญของบทความ' : 'On this page'}
+                className="hidden lg:block"
+              >
+                <div className="sticky top-32 max-h-[calc(100svh-10rem)] overflow-y-auto pb-4">
+                  <p className="mb-3 font-body text-[11px] font-semibold uppercase tracking-[0.14em] text-earth/60">
+                    {th ? 'ในหน้านี้' : 'On this page'}
+                  </p>
+                  <ArticleToc entries={articleToc} />
+                </div>
+              </nav>
+            )}
+
+            <div
+              data-testid="blog-article-content"
+              className="mx-auto w-full max-w-[720px] lg:mx-0 lg:max-w-none"
+            >
+              {articleToc.length > 1 && (
+                <details className="mb-8 rounded-2xl border border-soft-peach/70 bg-warm-white/60 px-4 py-3 lg:hidden">
+                  <summary className="cursor-pointer font-body text-[13px] font-semibold text-deep-brown">
+                    {th ? 'ในหน้านี้' : 'On this page'}
+                  </summary>
+                  <div className="mt-3">
+                    <ArticleToc entries={articleToc} />
+                  </div>
+                </details>
+              )}
+              <p className="font-body text-lg text-earth leading-relaxed mb-8 pb-8 border-b border-soft-peach">
+                {postExcerpt}
+              </p>
             <div className="prose-blog">{renderContent(postContent)}</div>
 
             {/* References */}
@@ -1458,6 +1576,7 @@ export default function BlogPage() {
                 {L('Shop GingerBros', 'ช้อป GingerBros')} <ArrowRight className="w-4 h-4" />
               </button>
             </div>
+          </div>
           </div>
 
           {/* Related posts */}
