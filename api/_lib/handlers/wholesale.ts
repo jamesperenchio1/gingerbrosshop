@@ -48,23 +48,38 @@ async function createSampleShippingSession(args: {
     console.error('wholesale: STRIPE_SECRET_KEY not set; sample request sent without a payment link');
     return null;
   }
-  const base = args.locale === 'th' ? `${SITE_URL}/th/wholesale` : `${SITE_URL}/wholesale`;
+  // /wholesale is a 308 redirect to /business; a redirect drops the query string
+  // on some browsers and /th/wholesale does not exist at all, which left Thai
+  // payers on a 404 after paying. Link the real pages directly.
+  const base = args.locale === 'th' ? `${SITE_URL}/th/business` : `${SITE_URL}/business`;
+  const back = `ref=${encodeURIComponent(args.ref)}`;
+  const th = args.locale === 'th';
+  const bottles = args.fizz + args.tea;
   try {
     const session = await getStripe(secret).checkout.sessions.create({
       mode: 'payment',
+      // The bottles are free, so the only line is the courier. Naming the count
+      // and the drinks keeps the Stripe receipt readable on its own.
       line_items: [
         {
           price_data: {
             currency: 'thb',
             unit_amount: SAMPLE_SHIPPING_SATANG,
             product_data: {
-              name: args.locale === 'th' ? 'ค่าส่งชุดตัวอย่าง' : 'Sample pack shipping',
+              name: th ? `ค่าส่งตัวอย่าง ${bottles} ขวด` : `Sample delivery — ${bottles} ${bottles === 1 ? 'bottle' : 'bottles'}`,
+              description: `${args.fizz} × Ginger Fizz · ${args.tea} × Ginger Tea`,
+              images: [`${SITE_URL}/images/gen/bottle-fizz.jpg`],
             },
           },
           quantity: 1,
         },
       ],
       customer_email: args.email,
+      // Shows on the Stripe receipt and the card statement line detail.
+      payment_intent_data: {
+        description: `GingerBros samples #${args.ref}`,
+        receipt_email: args.email,
+      },
       // Stripe metadata values are capped at 500 characters.
       metadata: {
         kind: 'sample_shipping',
@@ -73,8 +88,8 @@ async function createSampleShippingSession(args: {
         address: args.address.slice(0, 450),
         samples: `${args.fizz} fizz / ${args.tea} tea`,
       },
-      success_url: `${base}?paid=1`,
-      cancel_url: `${base}?unpaid=1`,
+      success_url: `${base}?paid=1&${back}`,
+      cancel_url: `${base}?unpaid=1&${back}`,
     });
     // Both halves matter: the URL is the link we mail, the id is what the
     // console re-reads when it checks the payment again.
@@ -144,79 +159,88 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    // Created before the emails so the confirmation can carry the link. A
-    // Stripe failure leaves payUrl null: the enquiry still reaches the shop.
-    const paySession = wants.samples
-      ? await createSampleShippingSession({
+    // Stripe and the seller's notification do not depend on each other, so they
+    // run together: the visitor only waits for the checkout URL they redirect to.
+    const [paySession] = await Promise.all([
+      wants.samples
+        ? createSampleShippingSession({
+            ref,
+            email,
+            businessName,
+            address: sampleAddress,
+            fizz: sampleFizz,
+            tea: sampleTea,
+            locale,
+          })
+        : Promise.resolve(null),
+      sendEmail({
+        from: MAIL_FROM_WEBSITE,
+        to: SELLER_EMAIL,
+        replyTo: email,
+        subject: wholesaleSubject(ref, wants),
+        html: wholesaleInquiryHtml(inquiry, ref, wants),
+      }),
+    ]);
+    const payUrl = paySession?.url ?? null;
+
+    // The visitor is done. The page redirects on this response when samples were
+    // requested, so the ฿50 is paid in the same sitting rather than chased later.
+    res.status(200).json({ success: true, checkoutUrl: payUrl, ref });
+
+    // Everything below only has to finish before the function ends. The enquiry
+    // is already in the inbox above, so a slow store or mailer must not hold the
+    // redirect — that wait is what made the form feel slow. Its own try, because
+    // a throw here cannot become a 500 any more.
+    try {
+      // The console shows whether this sender paid, so the inquiry and its
+      // Stripe session have to be one record. Best-effort: the email above is
+      // the durable copy, so a store outage must not fail anything.
+      if (wants.samples) {
+        await saveSampleRequest({
           ref,
-          email,
           businessName,
+          contactName: contactName || null,
+          email,
+          phone: phone ?? null,
           address: sampleAddress,
           fizz: sampleFizz,
           tea: sampleTea,
-          locale,
-        })
-      : null;
-    const payUrl = paySession?.url ?? null;
+          bottles: sampleFizz + sampleTea,
+          wantsQuote: wants.quote,
+          message: message || null,
+          amountMinor: SAMPLE_SHIPPING_SATANG,
+          currency: 'thb',
+          sessionId: paySession?.id ?? null,
+          paymentUrl: payUrl,
+        });
+      }
 
-    // The console shows whether this sender paid, so the inquiry and its Stripe
-    // session have to be one record. Best-effort: the email below is the
-    // durable copy of the enquiry, so a store outage must not fail it.
-    if (wants.samples) {
-      await saveSampleRequest({
-        ref,
-        businessName,
-        contactName: contactName || null,
-        email,
-        phone: phone ?? null,
-        address: sampleAddress,
-        fizz: sampleFizz,
-        tea: sampleTea,
-        bottles: sampleFizz + sampleTea,
-        wantsQuote: wants.quote,
-        message: message || null,
-        amountMinor: SAMPLE_SHIPPING_SATANG,
-        currency: 'thb',
-        sessionId: paySession?.id ?? null,
-        paymentUrl: payUrl,
+      // Best-effort confirmation to the submitter. Same subject as the seller
+      // notification, so the seller's plain Reply ("Re: <subject>") threads
+      // under it in the customer's mailbox. Capped per address and per day, so
+      // the form can't be used to mail strangers.
+      const toAddress = await rateLimit({ key: `wholesale-confirm:${email}`, limit: 1, windowSeconds: 86400 });
+      const overall = toAddress.allowed && (await rateLimit({ key: 'wholesale-confirm', limit: 20, windowSeconds: 86400 })).allowed;
+      if (overall) {
+        await sendEmail({
+          from: MAIL_FROM,
+          to: email,
+          replyTo: FROM_EMAIL,
+          subject: wholesaleSubject(ref, wants),
+          html: wholesaleConfirmationHtml(ref, payUrl, { fizz: sampleFizz, tea: sampleTea }),
+        }).catch((err) => console.error('Wholesale confirmation email failed:', err));
+      }
+
+      await captureServerEvent('wholesale_inquiry_submitted', email, {
+        business_name: businessName,
+        contact_name: contactName,
+        has_phone: Boolean(phone),
+        sample_pack: wants.samples,
+        payment_link: Boolean(payUrl),
       });
+    } catch (err) {
+      console.error('Wholesale follow-up failed:', err);
     }
-
-    await sendEmail({
-      from: MAIL_FROM_WEBSITE,
-      to: SELLER_EMAIL,
-      replyTo: email,
-      subject: wholesaleSubject(ref, wants),
-      html: wholesaleInquiryHtml(inquiry, ref, wants, payUrl),
-    });
-
-    // Best-effort confirmation to the submitter; failure here shouldn't fail the request.
-    // Same subject as the seller notification above, so the seller's plain
-    // Reply ("Re: <subject>") threads under this email in the customer's mailbox.
-    // Customer replies go to the sending address, which Cloudflare Email Routing forwards to the support inbox.
-    // Capped per address and per day, so the form can't be used to mail strangers.
-    const toAddress = await rateLimit({ key: `wholesale-confirm:${email}`, limit: 1, windowSeconds: 86400 });
-    const overall = toAddress.allowed && (await rateLimit({ key: 'wholesale-confirm', limit: 20, windowSeconds: 86400 })).allowed;
-    if (overall) {
-      await sendEmail({
-        from: MAIL_FROM,
-        to: email,
-        replyTo: FROM_EMAIL,
-        subject: wholesaleSubject(ref, wants),
-        html: wholesaleConfirmationHtml(ref, payUrl),
-      }).catch((err) => console.error('Wholesale confirmation email failed:', err));
-    }
-
-    await captureServerEvent('wholesale_inquiry_submitted', email, {
-      business_name: businessName,
-      contact_name: contactName,
-      has_phone: Boolean(phone),
-      sample_pack: wants.samples,
-      payment_link: Boolean(payUrl),
-    });
-    // The page redirects here when samples were requested, so the ฿50 is paid
-    // in the same sitting rather than chased later.
-    res.status(200).json({ success: true, checkoutUrl: payUrl });
   } catch (err) {
     console.error('Wholesale inquiry error:', err);
     res.status(500).json({ error: SEND_FAILED });

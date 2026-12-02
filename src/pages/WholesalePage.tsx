@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Store, Truck, BadgeCheck, Mail, CheckCircle, Package, TrendingDown, Clock, Minus, Plus, Check } from 'lucide-react';
 import SEO from '@/components/SEO';
+import PageNav, { type PageNavItem } from '@/components/PageNav';
+import AddressAutocomplete from '@/components/AddressAutocomplete';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { identifyUser } from '@/lib/posthog';
 import { useI18n } from '@/context/I18nContext';
@@ -9,11 +11,15 @@ const INPUT =
   'w-full bg-cream border border-soft-peach rounded-xl px-4 py-3 font-body text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-amber/40';
 
 const BUSINESS_TYPES = ['Café', 'Restaurant', 'Bar', 'Hotel / Resort', 'Shop / Grocery', 'Gym / Wellness', 'Event / Catering', 'Other'];
-const VOLUMES = ['Just trying it', '1–5 cases / month', '5–20 cases / month', '20+ cases / month'];
+const VOLUMES = ['Just trying it', '1–5 cases / month', '5–20 cases / month', '20+ cases / month', '50+ cases / month'];
+/** Highlighted in the form. Deliberately the top tier so bigger accounts self-select. */
+const RECOMMENDED_VOLUME = '50+ cases / month';
 
-const MAX_SAMPLES_PER_DRINK = 3;
+/** Samples are capped at 3 bottles in total, split however they like. */
+const MAX_SAMPLE_TOTAL = 3;
 /** Flat shipping fee for a sample pack, in baht. Samples themselves are free. */
 const SAMPLE_SHIPPING_BAHT = 50;
+const BOTTLES_PER_CASE = 24;
 
 type Drink = 'Ginger Fizz' | 'Ginger Tea · Thai Spice';
 const DRINKS: { name: Drink; note: string }[] = [
@@ -21,18 +27,58 @@ const DRINKS: { name: Drink; note: string }[] = [
   { name: 'Ginger Tea · Thai Spice', note: 'Still · ginger, lemongrass + spices' },
 ];
 
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({
+  active, onClick, children, badge,
+}: { active: boolean; onClick: () => void; children: React.ReactNode; badge?: string }) {
   return (
     <button
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`px-3.5 py-2 rounded-full text-[13px] font-body transition-colors border ${
+      className={`relative px-3.5 py-2 rounded-full text-[13px] font-body transition-all border ${
         active ? 'bg-amber text-deep-brown border-amber font-medium' : 'bg-cream/10 text-cream/85 border-cream/30 hover:bg-cream/20'
+      } ${
+        badge && !active
+          ? 'border-amber/70 text-cream shadow-[0_0_20px_-6px_rgba(242,182,50,0.9)]'
+          : ''
       }`}
     >
       {children}
+      {badge && (
+        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-amber px-2 py-[2px] font-body text-[9px] font-bold uppercase tracking-[0.08em] text-deep-brown">
+          {badge}
+        </span>
+      )}
     </button>
+  );
+}
+
+function InfoHint({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex align-middle">
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        className="ml-1.5 inline-flex h-[18px] w-[18px] items-center justify-center rounded-full border border-cream/40 font-body text-[11px] font-bold leading-none text-cream/75 transition-colors hover:border-amber hover:text-amber focus:outline-none focus:ring-2 focus:ring-amber/50"
+      >
+        i
+      </button>
+      {open && (
+        <span
+          role="tooltip"
+          className="absolute left-1/2 top-full z-20 mt-2 w-60 -translate-x-1/2 rounded-xl bg-cream px-3 py-2 font-body text-[12px] leading-snug text-deep-brown shadow-xl shadow-black/20"
+        >
+          {children}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -64,7 +110,9 @@ function TickCard({
   );
 }
 
-function Stepper({ label, value, onChange }: { label: string; value: number; onChange: (n: number) => void }) {
+function Stepper({
+  label, value, onChange, canIncrease,
+}: { label: string; value: number; onChange: (n: number) => void; canIncrease: boolean }) {
   return (
     <div className="flex items-center gap-1">
       <button
@@ -80,9 +128,9 @@ function Stepper({ label, value, onChange }: { label: string; value: number; onC
       <button
         type="button"
         aria-label={`More ${label}`}
-        onClick={() => onChange(Math.min(MAX_SAMPLES_PER_DRINK, value + 1))}
+        onClick={() => onChange(Math.min(MAX_SAMPLE_TOTAL, value + 1))}
         className="flex h-11 w-11 touch-manipulation items-center justify-center rounded-full bg-amber text-deep-brown hover:bg-warm-gold disabled:opacity-40"
-        disabled={value >= MAX_SAMPLES_PER_DRINK}
+        disabled={!canIncrease}
       >
         <Plus className="h-4 w-4" />
       </button>
@@ -99,6 +147,52 @@ function StepTitle({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
+/** Shared shell for "we have your request" / "payment received". */
+function ResultPanel({
+  panelRef, tone, title, children, onReset,
+}: {
+  panelRef: React.RefObject<HTMLDivElement | null>;
+  tone: 'paid' | 'unpaid' | 'sent';
+  title: string;
+  children: React.ReactNode;
+  onReset: () => void;
+}) {
+  const { t } = useI18n();
+  const paid = tone === 'paid';
+  return (
+    <div ref={panelRef} className="scroll-mt-28">
+      <div className="flex items-start gap-3.5">
+        <span
+          className={`flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full ${
+            paid ? 'bg-green-ink/20 text-green-ink' : 'bg-amber/15 text-amber'
+          }`}
+        >
+          {paid || tone === 'sent' ? <CheckCircle className="h-6 w-6" /> : <Clock className="h-6 w-6" />}
+        </span>
+        <div className="min-w-0">
+          <h3 className="font-display text-[1.15rem] font-semibold leading-snug text-cream">{title}</h3>
+          <div className="mt-2 space-y-3 font-body text-[14px] leading-relaxed text-cream/80">{children}</div>
+        </div>
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-cream/15 pt-4">
+        <button
+          type="button"
+          onClick={onReset}
+          className="inline-flex items-center gap-1.5 font-body text-[13px] text-cream/70 underline decoration-cream/30 underline-offset-4 hover:text-cream"
+        >
+          {t('Send another request')}
+        </button>
+        <a
+          href="mailto:order@gingerbrosshop.com"
+          className="inline-flex items-center gap-1.5 font-body text-[13px] text-cream/70 underline decoration-cream/30 underline-offset-4 hover:text-cream"
+        >
+          order@gingerbrosshop.com
+        </a>
+      </div>
+    </div>
+  );
+}
+
 function WholesaleForm() {
   const { t, locale } = useI18n();
   const L = (...args: string[]) => t(args[0]);
@@ -107,34 +201,48 @@ function WholesaleForm() {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [businessType, setBusinessType] = useState('');
+  const [businessTypeOther, setBusinessTypeOther] = useState('');
 
   const [wantsQuote, setWantsQuote] = useState(true);
   const [wantsSamples, setWantsSamples] = useState(false);
 
   // Quote details
   const [drinks, setDrinks] = useState<Drink[]>([]);
-  const [sixPacks, setSixPacks] = useState(false);
   const [volume, setVolume] = useState('');
-  const [coldChain, setColdChain] = useState(false);
 
   // Sample details
-  const [sampleFizz, setSampleFizz] = useState(2);
-  const [sampleTea, setSampleTea] = useState(2);
+  const [sampleFizz, setSampleFizz] = useState(0);
+  const [sampleTea, setSampleTea] = useState(0);
   const [address, setAddress] = useState('');
 
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
   // Where Stripe sent them back to. Read in an effect, never during render, so
   // the prerendered HTML still matches the first client render.
   const [payment, setPayment] = useState<'paid' | 'unpaid' | null>(null);
+  const [orderRef, setOrderRef] = useState('');
+  const resultRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get('paid') === '1') setPayment('paid');
     else if (params.get('unpaid') === '1') setPayment('unpaid');
+    const ref = params.get('ref');
+    if (ref) setOrderRef(ref);
   }, []);
+
+  // Coming back from Stripe drops the browser at the top of the page, which
+  // looks like nothing happened. Pull the receipt into view instead.
+  useEffect(() => {
+    if (!payment && !sent) return;
+    const timer = window.setTimeout(() => {
+      resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [payment, sent]);
 
   const toggleDrink = (d: Drink) => setDrinks((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]));
   const sampleTotal = sampleFizz + sampleTea;
@@ -147,6 +255,10 @@ function WholesaleForm() {
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.focus({ preventScroll: true });
+  };
+
+  const reset = () => {
+    window.location.assign(window.location.pathname);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -168,14 +280,17 @@ function WholesaleForm() {
       return;
     }
 
+    const typeLabel = businessType === 'Other'
+      ? (businessTypeOther.trim() ? `Other — ${businessTypeOther.trim()}` : 'Other')
+      : businessType;
+
     const lines: string[] = [];
     lines.push(`Request: ${[wantsQuote && 'Price quote', wantsSamples && 'Free samples'].filter(Boolean).join(' + ')}`);
-    if (businessType) lines.push(`Business type: ${businessType}`);
+    if (typeLabel) lines.push(`Business type: ${typeLabel}`);
     if (wantsQuote) {
       lines.push('', '— QUOTE —');
-      lines.push(`Drinks: ${drinks.join(', ') || 'Not specified'}${sixPacks ? ' (+ interested in retail 6-packs)' : ''}`);
+      lines.push(`Drinks: ${drinks.join(', ') || 'Not specified'}`);
       lines.push(`Volume: ${volume || 'Not specified'}`);
-      lines.push(`Delivery: ${coldChain ? 'Cold-chain (insulated, with ice packs)' : 'Standard courier'}`);
     }
     if (wantsSamples) {
       lines.push('', '— SAMPLES —');
@@ -211,12 +326,14 @@ function WholesaleForm() {
       // Samples are free, delivery is not: collect the flat fee now, while they
       // are still on the page, instead of chasing it over email.
       if (typeof data.checkoutUrl === 'string' && data.checkoutUrl) {
+        setRedirecting(true);
         window.location.assign(data.checkoutUrl);
         return;
       }
       setSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Failed to send inquiry.'));
+      setRedirecting(false);
     } finally {
       setLoading(false);
     }
@@ -227,40 +344,66 @@ function WholesaleForm() {
   if (payment) {
     const paid = payment === 'paid';
     return (
-      <div className="flex items-start gap-3 text-cream">
+      <ResultPanel
+        panelRef={resultRef}
+        tone={payment}
+        title={paid ? t('Payment received — you are all set.') : t('Your request is in — the delivery fee is not paid yet.')}
+        onReset={reset}
+      >
         {paid ? (
-          <CheckCircle className="mt-0.5 w-6 h-6 text-green-ink flex-shrink-0" />
+          <>
+            <p>
+              {t('We have your flat ฿{fee} sample delivery. We pack the bottles and hand them to the courier — you will get a dispatch email with tracking.', { fee: SAMPLE_SHIPPING_BAHT })}
+            </p>
+            <p>
+              {t('Your trade price sheet follows by email within one business day.')}
+            </p>
+          </>
         ) : (
-          <Clock className="mt-0.5 w-6 h-6 text-amber flex-shrink-0" />
+          <>
+            <p>
+              {t('Nothing is lost — your inquiry reached us. The samples only ship once the flat ฿{fee} delivery is paid, and the payment link is in the confirmation email we just sent you.', { fee: SAMPLE_SHIPPING_BAHT })}
+            </p>
+            <p>
+              {t('If the link has expired, reply to that email or write to us below and we will send a fresh one.')}
+            </p>
+          </>
         )}
-        <p className="font-body text-[15px] leading-relaxed">
-          {paid
-            ? t('Thanks. The flat ฿{fee} delivery is paid. We will pack your samples and send them out within one business day.', { fee: SAMPLE_SHIPPING_BAHT })
-            : t('Your inquiry is in, but the flat ฿{fee} delivery was not paid. The payment link is in the email we sent; reply to it if you need a new one.', { fee: SAMPLE_SHIPPING_BAHT })}
-        </p>
-      </div>
+        {orderRef && (
+          <div className="mt-1 inline-flex items-center gap-2 rounded-xl border border-cream/20 bg-cream/[0.06] px-3.5 py-2">
+            <span className="font-body text-[11px] uppercase tracking-[0.12em] text-cream/50">{t('Reference')}</span>
+            <span className="font-mono text-[13px] font-semibold tracking-wide text-cream">#{orderRef}</span>
+          </div>
+        )}
+      </ResultPanel>
     );
   }
 
   if (sent) {
     return (
-      <div className="flex items-start gap-3 text-cream">
-        <CheckCircle className="mt-0.5 w-6 h-6 text-green-ink flex-shrink-0" />
-        <p className="font-body text-[15px] leading-relaxed">
-          {t('Thanks, {name}!', { name: contactName.split(' ')[0] })} {t('We have your request for')}{' '}
-          <strong>{businessName}</strong>
-          {wantsSamples ? ` ${t('(including {n} sample bottles)', { n: sampleTotal })}` : ''}{' '}
-          {t('and will reply within 24 hours.')}
-          {wantsSamples
-            ? ` ${t('Samples are free; we will email a link to pay the flat ฿50 delivery.')}`
-            : ''}
+      <ResultPanel
+        panelRef={resultRef}
+        tone="sent"
+        title={`${t('Thanks, {name}!', { name: contactName.split(' ')[0] })} ${t('We have your request.')}`}
+        onReset={reset}
+      >
+        <p>
+          {t('We will reply to')} <strong className="text-cream">{businessName}</strong>{' '}
+          {t('within 24 hours with trade pricing')}
+          {wantsSamples ? ` ${t('and the ฿{fee} sample delivery link.', { fee: SAMPLE_SHIPPING_BAHT })}` : '.'}
         </p>
-      </div>
+      </ResultPanel>
     );
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
+      <div>
+        <h2 className="font-display font-semibold text-[1.35rem] mb-3">{t('Request a Quote')}</h2>
+        <p className="font-body text-[15px] text-cream/80 leading-relaxed">
+          {t('Tell us about your business and the volume you need. We will respond with custom trade pricing within 24 hours.')}
+        </p>
+      </div>
       {/* 1 — who */}
       <section>
         <StepTitle n={1}>{t('Who are you?')}</StepTitle>
@@ -292,14 +435,26 @@ function WholesaleForm() {
             <Chip key={b} active={businessType === b} onClick={() => setBusinessType(businessType === b ? '' : b)}>{t(b)}</Chip>
           ))}
         </div>
+        {businessType === 'Other' && (
+          <div className="mt-3">
+            <label htmlFor="wholesale-business-type-other" className="sr-only">{t('What kind of place?')}</label>
+            <input
+              id="wholesale-business-type-other"
+              value={businessTypeOther}
+              onChange={(e) => setBusinessTypeOther(e.target.value)}
+              placeholder={t('Tell us what kind of place — bakery, cinema, festival…')}
+              className={INPUT}
+            />
+          </div>
+        )}
       </section>
 
       {/* 2 — what */}
-      <section id="wholesale-options" tabIndex={-1} className="scroll-mt-24 outline-none">
+      <section id="wholesale-options" tabIndex={-1} className="scroll-mt-28 outline-none">
         <StepTitle n={2}>{t('What do you need?')}</StepTitle>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <TickCard checked={wantsQuote} onChange={setWantsQuote} title={t('A price quote')} desc={t('Trade prices for your venue.')} />
-          <TickCard checked={wantsSamples} onChange={setWantsSamples} title={t('Taste it first (free samples)')} desc={t('Try the drinks with your team. Up to {max} of each, for a flat ฿{fee} shipping fee.', { max: MAX_SAMPLES_PER_DRINK, fee: SAMPLE_SHIPPING_BAHT })} />
+          <TickCard checked={wantsSamples} onChange={setWantsSamples} title={t('Taste it first (free samples)')} desc={t('Try the drinks with your team. Up to {max} bottles in total, for a flat ฿{fee} shipping fee.', { max: MAX_SAMPLE_TOTAL, fee: SAMPLE_SHIPPING_BAHT })} />
         </div>
       </section>
 
@@ -312,28 +467,34 @@ function WholesaleForm() {
             {DRINKS.map((d) => (
               <Chip key={d.name} active={drinks.includes(d.name)} onClick={() => toggleDrink(d.name)}>{d.name}</Chip>
             ))}
-            <Chip active={sixPacks} onClick={() => setSixPacks((v) => !v)}>{t('6-packs for retail shelves')}</Chip>
           </div>
-          <p className="mt-4 mb-2 font-body text-[13px] text-cream/70">{t('Roughly how much per month?')}</p>
-          <div className="flex flex-wrap gap-2">
+          <p className="mt-5 mb-2 flex flex-wrap items-center font-body text-[13px] text-cream/70">
+            {t('Roughly how much per month?')}
+            <InfoHint label={t('What counts as a case?')}>
+              {t('One case holds {n} bottles of 330 ml. A venue selling about 3 bottles a day gets through roughly 4 cases a month.', { n: BOTTLES_PER_CASE })}
+            </InfoHint>
+          </p>
+          <div className="flex flex-wrap gap-2 pt-2">
             {VOLUMES.map((v) => (
-              <Chip key={v} active={volume === v} onClick={() => setVolume(volume === v ? '' : v)}>{t(v)}</Chip>
+              <Chip
+                key={v}
+                active={volume === v}
+                onClick={() => setVolume(volume === v ? '' : v)}
+                badge={v === RECOMMENDED_VOLUME ? t('Recommended') : undefined}
+              >
+                {t(v)}
+              </Chip>
             ))}
           </div>
-          <label htmlFor="wholesale-cold-chain" className="mt-4 flex cursor-pointer touch-manipulation select-none items-start gap-3 py-1">
-            <input id="wholesale-cold-chain" type="checkbox" checked={coldChain} onChange={(e) => setColdChain(e.target.checked)}
-              className="mt-1 h-5 w-5 shrink-0 accent-[#F2B632]" />
-            <span className="font-body text-[14px] text-cream">
-              {t('Cold-chain delivery')}
-              <span className="block text-[12px] text-cream/65">{t('Insulated box with ice packs (extra charge). Otherwise standard courier.')}</span>
-            </span>
-          </label>
+          <p className="mt-4 font-body text-[12px] text-cream/55">
+            {t('One case = {n} × 330 ml bottles.', { n: BOTTLES_PER_CASE })}
+          </p>
         </section>
       )}
 
       {/* 4 — samples (kept last so ticking it never shifts the fields above) */}
       {wantsSamples && (
-        <section id="wholesale-samples" tabIndex={-1} className="scroll-mt-24 rounded-2xl border border-cream/20 bg-cream/5 p-4 outline-none sm:p-5">
+        <section id="wholesale-samples" tabIndex={-1} className="scroll-mt-28 rounded-2xl border border-cream/20 bg-cream/5 p-4 outline-none sm:p-5">
           <StepTitle n={wantsQuote ? 4 : 3}>{t('How many sample bottles?')}</StepTitle>
           <ul className="divide-y divide-cream/15">
             {[
@@ -345,16 +506,33 @@ function WholesaleForm() {
                   <p className="font-body text-[15px] font-medium text-cream">{d.name}</p>
                   <p className="font-body text-[12px] text-cream/65">{t(d.note)}</p>
                 </div>
-                <Stepper label={d.name} value={d.value} onChange={d.set} />
+                <Stepper
+                  label={d.name}
+                  value={d.value}
+                  onChange={d.set}
+                  canIncrease={sampleTotal < MAX_SAMPLE_TOTAL}
+                />
               </li>
             ))}
           </ul>
           <p className="mt-2 font-body text-[13px] text-cream/75">
-            {sampleTotal === 0 ? t('Pick at least one bottle.') : t('{n} bottles in total (up to {max} of each). Samples are free; shipping is a flat ฿{fee}.', { n: sampleTotal, max: MAX_SAMPLES_PER_DRINK, fee: SAMPLE_SHIPPING_BAHT })}
+            {sampleTotal === 0
+              ? t('Pick at least one bottle.')
+              : t('{n} of {max} bottles chosen. Samples are free; shipping is a flat ฿{fee}.', { n: sampleTotal, max: MAX_SAMPLE_TOTAL, fee: SAMPLE_SHIPPING_BAHT })}
           </p>
           <label htmlFor="wholesale-address" className="mt-4 mb-1.5 block font-body text-[13px] text-cream/70">{t('Where should we send them? *')}</label>
-          <textarea id="wholesale-address" rows={2} value={address} onChange={(e) => setAddress(e.target.value)}
-            placeholder={t('Venue name, street, district, province, postcode')} className={`${INPUT} resize-none`} />
+          <AddressAutocomplete
+            id="wholesale-address"
+            value={address}
+            onChange={setAddress}
+            language={locale}
+            placeholder={t('Start typing your venue or street…')}
+            describedBy="wholesale-address-hint"
+            className={INPUT}
+          />
+          <p id="wholesale-address-hint" className="mt-1.5 font-body text-[12px] text-cream/55">
+            {t('Pick a suggestion and we will fill in the full address. You can edit it afterwards.')}
+          </p>
         </section>
       )}
 
@@ -368,22 +546,44 @@ function WholesaleForm() {
       {error && <p role="alert" className="font-body text-[14px] text-amber">{error}</p>}
       <button
         type="submit"
-        disabled={loading}
+        disabled={loading || redirecting}
         className="w-full inline-flex items-center justify-center gap-2 bg-amber text-deep-brown font-body font-medium text-sm uppercase tracking-[0.08em] px-8 py-3.5 rounded-full hover:bg-warm-gold active:scale-[0.98] transition-all duration-200 disabled:opacity-70"
       >
-        {loading ? (
+        {loading || redirecting ? (
           <span className="w-5 h-5 border-2 border-deep-brown/30 border-t-deep-brown rounded-full animate-spin" />
         ) : (
           <Mail className="w-5 h-5" />
         )}
-        {loading ? t('Sending…') : wantsQuote && wantsSamples ? t('Send quote + samples request') : wantsSamples ? t('Request free samples') : t('Request my quote')}
+        {redirecting
+          ? t('Taking you to secure payment…')
+          : loading
+            ? t('Sending…')
+            : wantsQuote && wantsSamples
+              ? t('Send quote + samples request')
+              : wantsSamples
+                ? t('Request free samples')
+                : t('Request my quote')}
       </button>
+      {(loading || redirecting) && (
+        <p className="text-center font-body text-[12px] text-cream/55">
+          {t('Payment is handled by Stripe. Card and PromptPay accepted.')}
+        </p>
+      )}
     </form>
   );
 }
 
 export default function WholesalePage() {
   const { t } = useI18n();
+
+  const navItems: PageNavItem[] = [
+    { id: 'programme', label: t('Signature Serve') },
+    { id: 'why', label: t('Why GingerBros') },
+    { id: 'pricing', label: t('Pricing tiers') },
+    { id: 'drinks', label: t('The drinks') },
+    { id: 'quote', label: t('Request a quote') },
+  ];
+
   const benefits = [
     {
       icon: <Store className="w-8 h-8 text-amber" />,
@@ -393,7 +593,7 @@ export default function WholesalePage() {
     {
       icon: <Truck className="w-8 h-8 text-amber" />,
       title: t('Reliable Delivery'),
-      description: t('Scheduled wholesale deliveries across Thailand by standard courier, with cold-chain delivery available as an option.'),
+      description: t('Scheduled wholesale deliveries across Thailand by standard courier, with tracking on every order.'),
     },
     {
       icon: <BadgeCheck className="w-8 h-8 text-amber" />,
@@ -470,8 +670,8 @@ export default function WholesalePage() {
       />
 
       <div className="pt-28 pb-20">
-        <div className="max-w-[900px] mx-auto px-6">
-          <div className="text-center mb-16">
+        <div className="max-w-[1180px] mx-auto px-6">
+          <div className="text-center mb-12 max-w-[820px] mx-auto">
             <span className="font-body font-medium text-[13px] uppercase tracking-[0.08em] text-rust mb-3 block">
               {t('FOR CAFÉS, BARS, RESTAURANTS & HOTELS')}
             </span>
@@ -489,93 +689,107 @@ export default function WholesalePage() {
             </a>
           </div>
 
-          {/* Signature Serve programme */}
-          <div className="bg-charcoal text-cream rounded-[28px] p-8 md:p-10 mb-16">
-            <span className="font-body text-[12px] font-bold uppercase tracking-[0.16em] text-ginger">{t('The Signature Serve programme')}</span>
-            <h2 className="font-poster text-[clamp(2rem,5vw,3.2rem)] mt-3 mb-6">{t('Everything you need to sell it.')}</h2>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {[
-                [t('Free samples'), t('Taste Fizz and Tea with your team before you commit. Up to 3 of each drink. Samples are free; shipping is a flat ฿50.')],
-                [t('Recipe card'), t('Three signature serves your staff can make in seconds.')],
-                [t('Menu copy'), t('Ready-to-use descriptions in Thai and English.')],
-                [t('Tabletop display'), t('A small branded stand so guests notice it.')],
-                [t('Wholesale pricing'), t('Trade rates that get better as you grow.')],
-                [t('Social collabs'), t('We feature our partner venues on our channels.')],
-              ].map(([title, desc]) => (
-                <li key={title} className="rounded-2xl bg-cream/[0.06] p-5">
-                  <h3 className="font-display text-[1.1rem] font-bold text-ginger">{title}</h3>
-                  <p className="mt-1 font-body text-[14px] text-cream/85">{desc}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* Benefits Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-16">
-            {benefits.map((benefit) => (
-              <div key={benefit.title} className="bg-cream rounded-xxl p-6">
-                <div className="mb-4">{benefit.icon}</div>
-                <h3 className="font-display font-semibold text-deep-brown text-[1.1rem] mb-2">
-                  {benefit.title}
-                </h3>
-                <p className="font-body text-[14px] text-earth leading-relaxed">
-                  {benefit.description}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {/* Volume Tiers */}
-          <div className="bg-cream rounded-xxl p-8 md:p-10 mb-12">
-            <h2 className="font-display font-semibold text-deep-brown text-[1.35rem] mb-6">
-              {t('Volume Pricing Tiers')}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {tiers.map((tier) => (
-                <div key={tier.name} className="bg-warm-white rounded-2xl p-5 text-center border-2 border-soft-peach/40 hover:border-amber transition-colors">
-                  <p className="font-display font-bold text-deep-brown text-lg">{tier.name}</p>
-                  <p className="font-body text-rust font-semibold text-[14px] mt-1">{tier.min}</p>
-                  <p className="font-body text-green-ink font-semibold text-[13px] mt-0.5">{tier.discount}</p>
-                  <p className="font-body text-earth text-[13px] mt-3 leading-relaxed">{tier.description}</p>
-                </div>
-              ))}
+          <div className="lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-12 xl:gap-16 lg:items-start">
+            {/* Jump links: sticky rail on desktop, chip row on mobile. */}
+            <div className="mb-8 lg:mb-0 lg:sticky lg:top-28 lg:self-start">
+              <PageNav
+                items={navItems}
+                label={t('On this page')}
+                heading={t('On this page')}
+              />
             </div>
-            <p className="font-body text-[13px] text-earth/80 mt-6 text-center">
-              {t('Exact trade pricing is customised based on your volume, frequency, and location. Request a quote below.')}
-            </p>
-          </div>
 
-          {/* Products */}
-          <div className="bg-cream rounded-xxl p-8 md:p-10 mb-12">
-            <h2 className="font-display font-semibold text-deep-brown text-[1.35rem] mb-2">
-              {t('Wholesale Products')}
-            </h2>
-            <p className="font-body text-[14px] text-earth mb-6">
-              {t('Two drinks. Both come in a 330ml bottle, 24 bottles to a case. Mix and match.')}
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {products.map((row) => (
-                <div key={row.product} className="bg-warm-white rounded-2xl p-5 border-2 border-soft-peach/40">
-                  <p className="font-display font-bold text-deep-brown text-lg">{row.product}</p>
-                  <p className="font-body text-rust font-semibold text-[13px] mt-1">{t('330ml bottle · 24 per case')}</p>
-                  <p className="font-body text-earth text-[14px] mt-3 leading-relaxed">{row.what}</p>
+            <div className="min-w-0 max-w-[900px]">
+              {/* Signature Serve programme */}
+              <section id="programme" className="scroll-mt-28">
+                <div className="bg-charcoal text-cream rounded-[28px] p-8 md:p-10 mb-12">
+                  <span className="font-body text-[12px] font-bold uppercase tracking-[0.16em] text-ginger">{t('The Signature Serve programme')}</span>
+                  <h2 className="font-poster text-[clamp(2rem,5vw,3.2rem)] mt-3 mb-6">{t('Everything you need to sell it.')}</h2>
+                  <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {[
+                      [t('Free samples'), t('Taste Fizz and Tea with your team before you commit. Up to 3 bottles in total. Samples are free; shipping is a flat ฿50.')],
+                      [t('Recipe card'), t('Three signature serves your staff can make in seconds.')],
+                      [t('Menu copy'), t('Ready-to-use descriptions in Thai and English.')],
+                      [t('Tabletop display'), t('A small branded stand so guests notice it.')],
+                      [t('Wholesale pricing'), t('Trade rates that get better as you grow.')],
+                      [t('Social collabs'), t('We feature our partner venues on our channels.')],
+                    ].map(([title, desc]) => (
+                      <li key={title} className="rounded-2xl bg-cream/[0.06] p-5">
+                        <h3 className="font-display text-[1.1rem] font-bold text-ginger">{title}</h3>
+                        <p className="mt-1 font-body text-[14px] text-cream/85">{desc}</p>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-              ))}
-            </div>
-            <p className="font-body text-[13px] text-earth/80 mt-5">
-              {t('Selling in a shop? Ask for 6-packs (6 × 330ml, 4 packs per case). Same bottles, just packed for shelves.')}
-            </p>
-          </div>
+              </section>
 
-          {/* How to Order */}
-          <div id="quote" className="scroll-mt-24 bg-deep-brown rounded-xxl p-8 md:p-10 text-cream">
-            <h2 className="font-display font-semibold text-[1.35rem] mb-4">
-              {t('Request a Quote')}
-            </h2>
-            <p className="font-body text-[15px] text-cream/80 leading-relaxed mb-6">
-              {t('Tell us about your business and the volume you need. We will respond with custom trade pricing and delivery options within 24 hours.')}
-            </p>
-            <WholesaleForm />
+              {/* Benefits Grid */}
+              <section id="why" className="scroll-mt-28">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+                  {benefits.map((benefit) => (
+                    <div key={benefit.title} className="bg-cream rounded-xxl p-6">
+                      <div className="mb-4">{benefit.icon}</div>
+                      <h3 className="font-display font-semibold text-deep-brown text-[1.1rem] mb-2">
+                        {benefit.title}
+                      </h3>
+                      <p className="font-body text-[14px] text-earth leading-relaxed">
+                        {benefit.description}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* Volume Tiers */}
+              <section id="pricing" className="scroll-mt-28">
+                <div className="bg-cream rounded-xxl p-8 md:p-10 mb-12">
+                  <h2 className="font-display font-semibold text-deep-brown text-[1.35rem] mb-6">
+                    {t('Volume Pricing Tiers')}
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    {tiers.map((tier) => (
+                      <div key={tier.name} className="bg-warm-white rounded-2xl p-5 text-center border-2 border-soft-peach/40 hover:border-amber transition-colors">
+                        <p className="font-display font-bold text-deep-brown text-lg">{tier.name}</p>
+                        <p className="font-body text-rust font-semibold text-[14px] mt-1">{tier.min}</p>
+                        <p className="font-body text-green-ink font-semibold text-[13px] mt-0.5">{tier.discount}</p>
+                        <p className="font-body text-earth text-[13px] mt-3 leading-relaxed">{tier.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="font-body text-[13px] text-earth/80 mt-6 text-center">
+                    {t('Exact trade pricing is customised based on your volume, frequency, and location. Request a quote below.')}
+                  </p>
+                </div>
+              </section>
+
+              {/* Products */}
+              <section id="drinks" className="scroll-mt-28">
+                <div className="bg-cream rounded-xxl p-8 md:p-10 mb-12">
+                  <h2 className="font-display font-semibold text-deep-brown text-[1.35rem] mb-2">
+                    {t('Wholesale Products')}
+                  </h2>
+                  <p className="font-body text-[14px] text-earth mb-6">
+                    {t('Two drinks. Both come in a 330ml bottle, {n} bottles to a case. Mix and match.', { n: BOTTLES_PER_CASE })}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {products.map((row) => (
+                      <div key={row.product} className="bg-warm-white rounded-2xl p-5 border-2 border-soft-peach/40">
+                        <p className="font-display font-bold text-deep-brown text-lg">{row.product}</p>
+                        <p className="font-body text-rust font-semibold text-[13px] mt-1">{t('330ml bottle · 24 per case')}</p>
+                        <p className="font-body text-earth text-[14px] mt-3 leading-relaxed">{row.what}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* How to Order */}
+              <section id="quote" className="scroll-mt-28">
+                <div className="bg-deep-brown rounded-xxl p-8 md:p-10 text-cream">
+                  <WholesaleForm />
+                </div>
+              </section>
+            </div>
           </div>
         </div>
       </div>

@@ -3,7 +3,7 @@ import type Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
 import { getStripe, type SessionWithShipping } from './_lib/stripe.js';
 import { saveOrder, type Order } from './_lib/orders.js';
-import { MAIL_FROM, MAIL_FROM_WEBSITE, SELLER_EMAIL, sellerNotificationHtml, backInStockHtml, sampleShippingPaidHtml } from './_lib/email.js';
+import { MAIL_FROM, FROM_EMAIL, MAIL_FROM_WEBSITE, SELLER_EMAIL, sellerNotificationHtml, backInStockHtml, sampleShippingPaidHtml, sampleReceiptHtml } from './_lib/email.js';
 import { getResend } from './_lib/email.js';
 import { getStockAlertSubscribers, removeStockAlertSubscriber } from './_lib/stockAlerts.js';
 import { sendOrQueue, withUnsubscribe } from './_lib/mailer.js';
@@ -180,6 +180,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return;
         }
       }
+      // The customer's own receipt. Stripe mails one too, but its footer points
+      // at the account's contact address, so this is the copy that carries the
+      // reference, the bottles and a number to call. Separate claim, so a Stripe
+      // redelivery cannot duplicate it and a failed send can still retry.
+      const buyerEmail = session.customer_details?.email ?? session.customer_email ?? null;
+      const receiptKey = `sample-receipt:${session.id}`;
+      if (getResend() && buyerEmail && (await claimOnce(receiptKey))) {
+        const receipt = await sendOrQueue(
+          {
+            from: MAIL_FROM,
+            to: buyerEmail,
+            replyTo: FROM_EMAIL,
+            subject: `Sample delivery paid #${ref}`,
+            html: sampleReceiptHtml({
+              ref,
+              samples: session.metadata.samples,
+              address: session.metadata.address,
+              amountMinor: session.amount_total ?? 0,
+            }),
+          },
+          { context: 'sample-receipt' },
+        );
+        if (receipt === 'lost') await releaseClaim(receiptKey);
+      }
+
       captureServerEventSoon(
         'wholesale_sample_shipping_paid',
         session.customer_details?.email ?? `session:${session.id}`,

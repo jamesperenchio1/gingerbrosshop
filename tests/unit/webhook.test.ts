@@ -52,6 +52,7 @@ vi.mock('../../api/_lib/carts.js', () => ({
 vi.mock('../../api/_lib/email.js', () => ({
   getResend: m.getResend,
   MAIL_FROM: 'orders@gingerbrosshop.com',
+  FROM_EMAIL: 'order@gingerbrosshop.com',
   MAIL_FROM_WEBSITE: 'website@gingerbrosshop.com',
   SELLER_EMAIL: 'seller@gingerbrosshop.com',
   SUPPORT_REPLY_TO: 'order@gingerbrosshop.com',
@@ -60,6 +61,7 @@ vi.mock('../../api/_lib/email.js', () => ({
   giftEmailHtml: () => '<p>gift email</p>',
   backInStockHtml: () => '<p>back in stock</p>',
   sampleShippingPaidHtml: () => '<p>sample shipping paid</p>',
+  sampleReceiptHtml: () => '<p>sample receipt</p>',
 }));
 
 vi.mock('../../api/_lib/mailer.js', () => ({
@@ -384,9 +386,14 @@ describe('sample delivery payment', () => {
     expect(m.saveOrder).not.toHaveBeenCalled();
     expect(m.addCredit).not.toHaveBeenCalled();
     expect(m.sendMetaPurchaseEvents).not.toHaveBeenCalled();
-    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(m.sendOrQueue).toHaveBeenCalledTimes(2);
     expect(m.sendOrQueue.mock.calls[0][0]).toMatchObject({
       to: 'seller@gingerbrosshop.com',
+      subject: 'Sample delivery paid #A1B2C3',
+    });
+    // The customer gets a branded receipt of their own, with no gmail address in it.
+    expect(m.sendOrQueue.mock.calls[1][0]).toMatchObject({
+      to: 'buyer@example.com',
       subject: 'Sample delivery paid #A1B2C3',
     });
     // The console only knows this request was paid because the webhook mirrored
@@ -444,7 +451,9 @@ describe('sample delivery payment', () => {
     await deliver('checkout.session.completed', paidSession());
     await deliver('checkout.session.async_payment_succeeded', paidSession());
 
-    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    // One mail to the shop and one receipt to the customer, however often Stripe retries.
+    expect(m.sendOrQueue).toHaveBeenCalledTimes(2);
     expect(m.claimOnce).toHaveBeenCalledWith('sample-shipping-paid:cs_test_123');
+    expect(m.claimOnce).toHaveBeenCalledWith('sample-receipt:cs_test_123');
   });
 });

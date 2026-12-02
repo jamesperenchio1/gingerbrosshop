@@ -117,7 +117,7 @@ export async function resendSamplePaymentLink(stripe: Stripe | null, ref: string
     to: sample.email,
     replyTo: FROM_EMAIL,
     subject: wholesaleSubject(ref, { quote: sample.wantsQuote, samples: true }),
-    html: wholesaleConfirmationHtml(ref, url),
+    html: wholesaleConfirmationHtml(ref, url, { fizz: sample.fizz, tea: sample.tea }),
   });
 
   return { url, to: sample.email };

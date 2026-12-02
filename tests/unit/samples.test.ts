@@ -218,7 +218,7 @@ describe('console actions', () => {
     const message = mocks.sendEmail.mock.calls[0][0] as unknown as { to: string; subject: string; html: string };
     expect(message.to).toBe('somchai@example.com');
     expect(message.subject).toContain('#A1B2C3');
-    expect(message.html).toContain('Pay ฿50 shipping');
+    expect(message.html).toContain('Pay ฿50 delivery');
   });
 
   it('finds the link at Stripe when the first email never stored one', async () => {

@@ -32,8 +32,11 @@ export const MAIL_FROM_NEWSLETTER = `GingerBros <${FROM_EMAIL_NEWSLETTER}>`;
 /**
  * Sender for mail to the owner. It must not be an address the owner sends from:
  * the mail app would then address a reply to the owner, not to Reply-To.
+ * The display name is plain "GingerBros": a Reply that quotes this notification
+ * into the customer's copy shows the display name in its "On <date>, <name>
+ * wrote:" line, and "GingerBros Website" reads like an internal robot.
  */
-export const MAIL_FROM_WEBSITE = 'GingerBros Website <website@gingerbrosshop.com>';
+export const MAIL_FROM_WEBSITE = 'GingerBros <website@gingerbrosshop.com>';
 
 /** Stands in for the per-recipient link until `withUnsubscribe` (mailer.ts) fills it. */
 export const UNSUBSCRIBE_PLACEHOLDER = '{{unsubscribe_url}}';
@@ -433,9 +436,12 @@ export function mailtoAddress(address: string): string {
   return encodeURIComponent(address).replace(/%40/g, '@');
 }
 
-export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wants?: { quote: boolean; samples: boolean }, payUrl?: string | null): string {
+export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wants?: { quote: boolean; samples: boolean }): string {
   const businessName = escapeHtml(inquiry.businessName);
 
+  // This body is quoted into the customer's copy whenever the owner replies
+  // (Reply or Reply-all), so it carries nothing that is not theirs to see: no
+  // payment URL to copy by hand and no admin navigation hints.
   return layout(
     `${heading(`Wholesale inquiry from ${businessName}`)}
     ${panel(
@@ -447,10 +453,8 @@ export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wan
     )}
     ${panel(`<span style="white-space:pre-wrap;">${escapeHtml(inquiry.message)}</span>`)}
     ${
-      payUrl
-        ? `${small('Sample delivery payment link sent to the requester. Shipping only once it is paid:')}
-    ${small(escapeHtml(payUrl))}
-    ${small(`Paid or not paid is kept up to date for you in <a href="${SITE_URL}/admin?tab=samples" style="color:${BRAND.muted};">Admin &rarr; Samples</a>.`)}`
+      wants?.samples
+        ? small('Sample pack requested. The ฿50 delivery is charged through the payment link in the confirmation email; pack and post once it is paid.')
         : ''
     }
     ${button('Reply', `mailto:${mailtoAddress(inquiry.email)}?subject=${encodeURIComponent(`Re: ${wholesaleSubject(ref, wants)}`)}`)}`,
@@ -460,22 +464,45 @@ export function wholesaleInquiryHtml(inquiry: WholesaleInquiry, ref: string, wan
   );
 }
 
-export function wholesaleConfirmationHtml(ref: string, payUrl: string | null = null): string {
+export function wholesaleConfirmationHtml(
+  ref: string,
+  payUrl: string | null = null,
+  samples?: { fizz: number; tea: number }
+): string {
   // Deliberately nothing the sender typed: this goes to an address nobody has
   // verified, from our own domain, and mail apps turn "evil.com" into a link.
   // `payUrl` is Stripe's own session URL, so it is safe to link.
+  const bottles = samples ? samples.fizz + samples.tea : 0;
+  const bottleLine = samples
+    ? [
+        samples.fizz ? `${samples.fizz} × Ginger Fizz` : '',
+        samples.tea ? `${samples.tea} × Ginger Tea` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : '';
+
   return layout(
     `${heading('We received your wholesale inquiry')}
-    ${body(`Thanks. We've got your enquiry and will reply with trade pricing and delivery options within one business day.`)}
+    ${body("Thanks — we've got your enquiry. We reply with trade pricing and delivery for your area within one business day.")}
     ${
-      payUrl
-        ? `${body('The sample bottles are free — only the flat ฿50 delivery is payable. Pay it here and we will pack and post them:')}
-    ${button('Pay ฿50 shipping', payUrl)}
-    ${small('If the button does not work, paste this link into your browser:')}
-    ${small(escapeHtml(payUrl))}`
-        : ''
+      payUrl && samples
+        ? `${panel(
+            details([
+              ['Reference', `<strong>#${escapeHtml(ref)}</strong>`],
+              ['Sample pack', escapeHtml(bottleLine)],
+              ['Bottles', `${bottles} free of charge`],
+              ['Delivery', '฿50 flat, paid below'],
+            ])
+          )}
+    ${body('Pay the ฿50 courier fee and we pack and post them straight away:')}
+    ${button('Pay ฿50 delivery', payUrl)}
+    ${small('Card, PromptPay and Apple Pay all work. If the button does not open, reply to this email and we will send a fresh link.')}`
+        : `${small(`Your reference is #${escapeHtml(ref)}.`)}`
     }
-    ${small(`Your reference is #${escapeHtml(ref)}. Want to add something? Just reply to this email and it comes straight to us, in the same conversation.`)}`,
+    ${rule()}
+    ${body(`<strong>What happens next</strong><br>1. We confirm trade pricing and how often we deliver to you.<br>2. Your samples leave by courier, usually the next working day after payment.<br>3. Any question, reply to this email — it comes straight back to us.`)}
+    ${small('Prefer to talk? Call +66 94 528 5166, Mon–Sat, 9am–6pm.')}`,
     'We will reply within one business day',
     'Wholesale inquiry received'
   );
@@ -510,6 +537,65 @@ export function sampleShippingPaidHtml(args: {
     `฿${money(args.amountMinor)} sample delivery paid`,
     `Sample delivery paid #${args.ref}`,
     { internal: true }
+  );
+}
+
+/**
+ * Reads the `samples` metadata the server wrote when it created the session
+ * ("2 fizz / 1 tea") into rows for the customer's receipt. Unknown labels are
+ * passed through rather than dropped, so a future drink still shows up.
+ */
+function sampleRows(samples: string | null | undefined): Row[] {
+  if (!samples) return [];
+  return samples
+    .split('/')
+    .map((part) => {
+      const match = part.trim().match(/^(\d+)\s+(.+)$/);
+      if (!match) return null;
+      const quantity = Number(match[1]);
+      if (!quantity) return null;
+      const slug = match[2].trim().toLowerCase();
+      const label = slug === 'fizz' ? 'Ginger Fizz' : slug === 'tea' ? 'Ginger Tea · Thai Spice' : match[2].trim();
+      return {
+        description: label,
+        quantity,
+        amount: '',
+        image: slug === 'tea' ? '/images/gen/bottle-tea.jpg' : '/images/gen/bottle-fizz.jpg',
+      } satisfies Row;
+    })
+    .filter((row): row is Row => row !== null);
+}
+
+/**
+ * The customer's own receipt for the ฿50 sample delivery.
+ *
+ * Stripe mails a receipt too, but its footer uses the account's support address
+ * rather than ours, so this is the copy that tells them how to reach the shop.
+ * Input is Stripe's session metadata, which only the server writes.
+ */
+export function sampleReceiptHtml(args: {
+  ref: string;
+  samples?: string | null;
+  address?: string | null;
+  amountMinor: number;
+}): string {
+  const rows = sampleRows(args.samples);
+  const count = rows.reduce((total, row) => total + row.quantity, 0);
+
+  return layout(
+    `${heading('Sample delivery paid')}
+    ${body(`Thanks — the ฿${money(args.amountMinor)} courier fee is paid and we are packing your ${count} ${count === 1 ? 'bottle' : 'bottles'} now.`)}
+    ${itemsTable(rows, `฿${money(args.amountMinor)}`)}
+    ${panel(
+      details([
+        ['Reference', `#${escapeHtml(args.ref)}`],
+        ['Deliver to', escapeHtml(args.address)],
+      ])
+    )}
+    ${body('Courier handover is usually the next working day, and delivery across Thailand is typically 1–3 working days. We email tracking as soon as it moves.')}
+    ${small('Need to change the address? Reply to this email or call +66 94 528 5166 before it ships.')}`,
+    `Samples on the way — ฿${money(args.amountMinor)} delivery paid`,
+    `Sample delivery paid #${args.ref}`
   );
 }
 

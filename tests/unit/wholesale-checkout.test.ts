@@ -123,7 +123,7 @@ describe('wholesale sample delivery', () => {
     await handler(mockReq(sampleBody), res);
 
     expect(res.statusCode).toBe(200);
-    expect(res._json).toEqual({ success: true, checkoutUrl: PAY_URL });
+    expect(res._json).toEqual({ success: true, checkoutUrl: PAY_URL, ref: expect.any(String) });
 
     const params = m.createSession.mock.calls[0][0];
     expect(params.mode).toBe('payment');
@@ -140,8 +140,8 @@ describe('wholesale sample delivery', () => {
       samples: '2 fizz / 2 tea',
     });
     expect(params.metadata.ref).toMatch(/^[0-9A-F]{6}$/);
-    expect(params.success_url).toBe('https://gingerbrosshop.com/wholesale?paid=1');
-    expect(params.cancel_url).toBe('https://gingerbrosshop.com/wholesale?unpaid=1');
+    expect(params.success_url).toMatch(/^https:\/\/gingerbrosshop\.com\/business\?paid=1&ref=[0-9A-F]{6}$/);
+    expect(params.cancel_url).toMatch(/^https:\/\/gingerbrosshop\.com\/business\?unpaid=1&ref=[0-9A-F]{6}$/);
   });
 
   it('stores the enquiry next to its Stripe session, so paid or not paid is visible', async () => {
@@ -183,22 +183,23 @@ describe('wholesale sample delivery', () => {
 
     const confirmation = m.sent.find((s) => s.to === 'somchai@example.com');
     expect(confirmation?.html).toContain('https://checkout.stripe.com/c/pay/cs_test_sample');
-    expect(confirmation?.html).toContain('Pay ฿50 shipping');
+    expect(confirmation?.html).toContain('Pay ฿50 delivery');
   });
 
-  it('sends the shop the link too, so an abandoned payment can be chased', async () => {
+  it('keeps the checkout link out of the shop copy, so a reply-all cannot leak it', async () => {
     await handler(mockReq(sampleBody), mockRes());
 
     const seller = m.sent.find((s) => s.to === 'seller@gingerbrosshop.com');
-    expect(seller?.html).toContain('https://checkout.stripe.com/c/pay/cs_test_sample');
+    expect(seller?.html).not.toContain('https://checkout.stripe.com');
+    expect(seller?.html).not.toContain('Admin → Samples');
   });
 
   it('asks for the fee in the reader’s language on the Thai page', async () => {
     await handler(mockReq({ ...sampleBody, locale: 'th' }), mockRes());
 
     const params = m.createSession.mock.calls[0][0];
-    expect(params.success_url).toBe('https://gingerbrosshop.com/th/wholesale?paid=1');
-    expect(params.line_items[0].price_data.product_data.name).toBe('ค่าส่งชุดตัวอย่าง');
+    expect(params.success_url).toMatch(/^https:\/\/gingerbrosshop\.com\/th\/business\?paid=1&ref=/);
+    expect(params.line_items[0].price_data.product_data.name).toMatch(/^ค่าส่งตัวอย่าง/);
   });
 
   it('creates no payment at all for a quote-only enquiry', async () => {
@@ -206,7 +207,7 @@ describe('wholesale sample delivery', () => {
     await handler(mockReq({ ...base, wantsQuote: true, wantsSamples: false }), res);
 
     expect(res.statusCode).toBe(200);
-    expect(res._json).toEqual({ success: true, checkoutUrl: null });
+    expect(res._json).toEqual({ success: true, checkoutUrl: null, ref: expect.any(String) });
     expect(m.createSession).not.toHaveBeenCalled();
   });
 
@@ -217,7 +218,7 @@ describe('wholesale sample delivery', () => {
 
     // The lead is the valuable thing, so nothing 500s over the ฿50.
     expect(res.statusCode).toBe(200);
-    expect(res._json).toEqual({ success: true, checkoutUrl: null });
+    expect(res._json).toEqual({ success: true, checkoutUrl: null, ref: expect.any(String) });
     expect(m.sent.map((s) => s.to)).toEqual(['seller@gingerbrosshop.com', 'somchai@example.com']);
   });
 

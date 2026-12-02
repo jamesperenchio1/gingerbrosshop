@@ -380,7 +380,7 @@ describe('wholesale form', () => {
   it('the owner can hit Reply on a lead: sent from a website-only address, answering the customer', async () => {
     await call(wholesale, { body });
     const alert = h.send.mock.calls.find((c) => c[0].to === 'owner@example.com')![0];
-    expect(alert.from).toBe('GingerBros Website <website@gingerbrosshop.com>');
+    expect(alert.from).toBe('GingerBros <website@gingerbrosshop.com>');
     expect(alert.replyTo).toBe('s@example.com');
   });
 
