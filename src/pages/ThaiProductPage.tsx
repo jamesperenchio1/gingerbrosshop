@@ -28,27 +28,27 @@ export default function ThaiProductPage() {
 
   if (loading) {
     return (
-      <main className="min-h-[60vh] flex items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <p className="font-body text-earth">{t('Loading…')}</p>
-      </main>
+      </div>
     );
   }
 
   if (!product) {
     return (
-      <main className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <h1 className="font-display text-3xl font-bold text-deep-brown">{t('Product not found.')}</h1>
         <Link to="/shop" className="font-body font-semibold text-rust underline underline-offset-4">
           {t('Back to shop')}
         </Link>
-      </main>
+      </div>
     );
   }
 
   // Equipment stays on the English page. Drinks get the Thai purchase view.
   if (!kind) {
     return (
-      <main className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <h1 className="font-display text-2xl font-bold text-deep-brown">{t('This item is available in English for now.')}</h1>
         <a href={`/product/${product.id}`} className="font-body font-semibold text-rust underline underline-offset-4">
           {t('View in English →')}
@@ -56,7 +56,7 @@ export default function ThaiProductPage() {
         <Link to="/shop" className="font-body text-earth underline underline-offset-4">
           {t('Back to shop')}
         </Link>
-      </main>
+      </div>
     );
   }
 
@@ -67,12 +67,12 @@ export default function ThaiProductPage() {
 
   if (!selected) {
     return (
-      <main className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
         <h1 className="font-display text-3xl font-bold text-deep-brown">{t('Product not found.')}</h1>
         <Link to="/shop" className="font-body font-semibold text-rust underline underline-offset-4">
           {t('Back to shop')}
         </Link>
-      </main>
+      </div>
     );
   }
 
@@ -118,7 +118,7 @@ export default function ThaiProductPage() {
         }}
       />
 
-      <main className="bg-warm-white min-h-screen">
+      <div className="bg-warm-white min-h-screen">
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-14">
           <nav className="mb-6 font-body text-sm text-earth" aria-label={t('Breadcrumb')}>
             <Link to="/" className="hover:text-rust">
@@ -194,7 +194,7 @@ export default function ThaiProductPage() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
     </>
   );
 }

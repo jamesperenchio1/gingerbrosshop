@@ -160,6 +160,26 @@ export function isBlockLive(block: LinkBlock, now: Date = new Date()): boolean {
   return true;
 }
 
+/**
+ * Content that once shipped in DEFAULT_LINKPAGE_CONFIG and was later withdrawn.
+ *
+ * The link page is served from storage, so editing the defaults alone only
+ * affects pages that have never been saved — a removed sticker kept rendering
+ * on the live page for weeks. Whenever something is taken out of the defaults,
+ * add its id here: stored configs are pruned on read, which is the only way a
+ * code-side removal reaches a page the owner has already saved.
+ */
+export const RETIRED_STICKER_IDS: ReadonlySet<string> = new Set(['st-cat']);
+export const RETIRED_BLOCK_IDS: ReadonlySet<string> = new Set<string>([]);
+
+/** Strip retired content from a stored config. */
+export function pruneRetired(config: LinkPageConfig): LinkPageConfig {
+  const stickers = config.stickers.filter((s) => !RETIRED_STICKER_IDS.has(s.id));
+  const blocks = config.blocks.filter((b) => !RETIRED_BLOCK_IDS.has(b.id));
+  if (stickers.length === config.stickers.length && blocks.length === config.blocks.length) return config;
+  return { ...config, blocks, stickers };
+}
+
 /** Strip hidden/scheduled-out blocks and any stickers anchored to them. */
 export function publicView(config: LinkPageConfig, now: Date = new Date()): LinkPageConfig {
   const blocks = config.blocks.filter((b) => isBlockLive(b, now));

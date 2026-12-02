@@ -1,5 +1,5 @@
 import { Redis } from '@upstash/redis';
-import { DEFAULT_LINKPAGE_CONFIG, linkPageConfigSchema, type LinkPageConfig } from './linkpageSchema.js';
+import { DEFAULT_LINKPAGE_CONFIG, linkPageConfigSchema, pruneRetired, type LinkPageConfig } from './linkpageSchema.js';
 
 const redis = Redis.fromEnv();
 
@@ -24,7 +24,9 @@ export async function getLinkPageConfig(): Promise<LinkPageConfig> {
     console.error('Stored linkpage config is invalid, serving default:', parsed.error.message);
     return DEFAULT_LINKPAGE_CONFIG;
   }
-  return parsed.data;
+  // The stored page outlives code changes, so anything withdrawn in code is
+  // dropped here rather than waiting for the owner to re-save the page.
+  return pruneRetired(parsed.data);
 }
 
 /** Save a new config, pushing the one it replaces onto the revert history. */

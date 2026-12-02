@@ -11,7 +11,7 @@ import ResponsiveImage from '@/components/ResponsiveImage';
  * hydration + 250ms.
  */
 export default function Hero() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const sectionRef = useRef<HTMLElement>(null);
   const bottlesRef = useRef<HTMLDivElement>(null);
 
@@ -31,13 +31,18 @@ export default function Hero() {
             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-ginger" />
             {t('heroBadge')}
           </p>
-          {/* Sized against both the text column (~45vw) and the viewport height,
-              so the four-line headline never pushes the CTAs below the fold.
-              `11vw` scaled with the screen instead of the column, which put the
-              buttons ~500px off-screen on a 1400x800 laptop. */}
+          {/* One ramp per language, sized against both the text column (~45vw)
+              and the viewport height so the headline never pushes the CTAs
+              below the fold. Thai needs its own, smaller maximum: the poster
+              face has no Thai cut, the fallback's glyphs are wider, and at the
+              Latin size `ดื่มให้แตกต่าง` broke mid-word and left an orphan. */}
           <h1
             id="hero-title"
-            className="font-poster text-[clamp(3.4rem,8.5vw,7.4rem)] text-[clamp(3.4rem,min(8.5vw,12.5svh),7.4rem)]"
+            className={`font-poster text-balance ${
+              locale === 'th'
+                ? 'text-[clamp(3.4rem,min(6.4vw,10svh),6rem)]'
+                : 'text-[clamp(3.4rem,min(8.5vw,12.5svh),7.4rem)]'
+            }`}
           >
             <span className="block">{t('heroHeadline1')}</span>
             <span className="block text-ginger">{t('heroHeadline2')}</span>

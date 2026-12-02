@@ -100,6 +100,9 @@ twins of server events — PostHog will show duplicates.
 | `newsletter_signup_started` | `components/Newsletter.tsx` | `verification_required` |
 | `article_viewed` | `pages/BlogPage.tsx` | `article_slug`, `article_title`, `article_category`, `article_author` |
 | `language_switched` | `sections/Navigation.tsx` | `from`, `to` |
+| `locale_prompt_shown` | `components/LocalePrompt.tsx` | `path`, `surface` (`locale_prompt`) |
+| `locale_prompt_accepted` | `components/LocalePrompt.tsx` | `surface` (`locale_prompt`) |
+| `locale_prompt_dismissed` | `components/LocalePrompt.tsx` | `surface` (`locale_prompt`) |
 | `linkpage_block_clicked` | `components/linkpage/LinkPageView.tsx` | `block_id`, `block_type`, `page` |
 | `linkpage_social_clicked` | `components/linkpage/LinkPageView.tsx` | `platform`, `page` |
 | `linkpage_share_clicked` | `components/linkpage/LinkPageView.tsx` | `link_title`, `link_url`, `method` |

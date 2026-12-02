@@ -14,6 +14,7 @@ import HomePage from '@/pages/HomePage';
 import { Toaster } from '@/components/ui/sonner';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import BackToTop from '@/components/BackToTop';
+import LocalePrompt from '@/components/LocalePrompt';
 import { REFERRAL_CODE_STORAGE_KEY } from '@/lib/checkout';
 import { isLinkHost } from '@/lib/linkhost';
 import { localeFromPath } from '@/lib/locale';
@@ -264,6 +265,7 @@ export default function App() {
           <CartDrawer />
           <AppToaster />
           <PromoNotice />
+          <LocalePrompt />
           <BackToTop />
           <Analytics />
           <SpeedInsights />

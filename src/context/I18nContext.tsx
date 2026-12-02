@@ -545,7 +545,9 @@ interface I18nContextType {
 
 const I18nContext = createContext<I18nContextType | null>(null);
 
-const LOCALE_KEY = 'gingerbros-locale';
+export const LOCALE_STORAGE_KEY = 'gingerbros-locale';
+/** Set once the visitor has answered the Thai offer bar; separate from a real choice. */
+export const LOCALE_PROMPT_KEY = 'gingerbros-locale-prompt';
 
 /**
  * Swap language in place: push the new URL in the shape React Router's history
@@ -561,39 +563,47 @@ function pushUrl(url: string) {
 /**
  * The locale comes from the URL (see src/lib/locale.ts), so server and client
  * always agree and Thai pages are crawlable. Switching language moves to the
- * other URL; the choice is remembered so a Thai visitor landing on an English
- * page that has a Thai version is sent there.
+ * other URL, and the choice is remembered so it survives the next visit.
+ *
+ * English is the default for everyone. We never auto-redirect a first-time
+ * visitor into Thai: the old build sent anyone whose browser said Thai *or*
+ * whose clock said Asia/Bangkok to /th, which hijacked ad and shared links and
+ * dropped people into a layout they did not ask for. Detection now only
+ * decides whether to *offer* Thai (see LocalePrompt), never where to send them.
  */
-function prefersThai(): boolean {
+export function browserPrefersThai(): boolean {
   try {
     const langs = navigator.languages?.length ? navigator.languages : [navigator.language];
-    if (langs.some((lang) => lang?.toLowerCase().startsWith('th'))) return true;
-    // Visitors in Thailand often run an English browser; the timezone is a
-    // second, equally cheap signal that they expect Thai.
-    return Intl.DateTimeFormat().resolvedOptions().timeZone === 'Asia/Bangkok';
+    return langs.some((lang) => lang?.toLowerCase().startsWith('th'));
   } catch {
     return false;
+  }
+}
+
+/** The language the visitor chose here, if they have chosen one. */
+export function savedLocale(): Locale | null {
+  try {
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    return saved === 'th' || saved === 'en' ? saved : null;
+  } catch {
+    return null;
   }
 }
 
 export function I18nProvider({ children, locale }: { children: ReactNode; locale: Locale }) {
   useEffect(() => {
     document.documentElement.lang = locale;
-    try {
-      const saved = localStorage.getItem(LOCALE_KEY);
-      const path = window.location.pathname.replace(/\/$/, '') || '/';
-      if (saved === 'th' && locale === 'en' && hasThai(path)) {
-        window.location.replace(localizedPath(path, 'th') + window.location.search + window.location.hash);
-      } else if (!saved && locale === 'en' && hasThai(path) && prefersThai()) {
-        // First visit from a Thai browser or a Thailand timezone: show Thai
-        // without making the visitor find the language toggle.
-        window.location.replace(localizedPath(path, 'th') + window.location.search + window.location.hash);
-      }
-    } catch { /* storage unavailable */ }
+    // Only an explicit choice of Thai moves a visitor off an English URL.
+    // Nothing is inferred, so an ad or a shared link always opens where it
+    // points; Thai is offered, not imposed (see LocalePrompt).
+    if (locale !== 'en' || savedLocale() !== 'th') return;
+    const path = window.location.pathname.replace(/\/$/, '') || '/';
+    if (!hasThai(path)) return;
+    window.location.replace(localizedPath(path, 'th') + window.location.search + window.location.hash);
   }, [locale]);
 
   const setLocale = useCallback((l: Locale) => {
-    try { localStorage.setItem(LOCALE_KEY, l); } catch { /* ignore */ }
+    try { localStorage.setItem(LOCALE_STORAGE_KEY, l); } catch { /* ignore */ }
     if (l === locale) return;
     const current = window.location.pathname;
     // Collapse leading slashes/backslashes so a path like "//evil.com" can

@@ -14,33 +14,19 @@ import path from 'node:path';
 
 const root = path.resolve(__dirname, '../..');
 
-const BANNED: RegExp[] = [
-  /ferment/i, /prebiotic/i, /probiotic/i, /ginger bug/i, /live[- ]cultures?/i, /living (brew|fizz|culture)/i,
-  /\bgut\b/i, /immun/i, /blood sugar/i, /inflammat/i, /detox/i, /naturally brewed/i,
-  /antioxidant/i, /remedy/i, /wellness/i, /\bhealth/i, /digest/i, /nausea/i, /vitamin/i,
-  /หมัก/, /พรีไบโอติก/, /โพรไบโอติก/, /จุลินทรีย์/, /ลำไส้/, /ภูมิคุ้มกัน/,
-];
+// The rules live in scripts/claims-rules.json so the live link-page audit
+// (scripts/audit-linkpage.mjs) can apply exactly the same ones to the copy that
+// is stored in Redis and never passes through this file.
+const RULES = JSON.parse(readFileSync(path.join(root, 'scripts/claims-rules.json'), 'utf8')) as {
+  banned: { source: string; flags: string }[];
+  allowed: { source: string; flags: string }[];
+};
+
+/** Words and phrases that must not appear. */
+const BANNED: RegExp[] = RULES.banned.map((r) => new RegExp(r.source, r.flags));
 
 /** Lines that may mention these words for a legitimate reason. */
-const ALLOWED: RegExp[] = [
-  /^\s*(\/\/|\*|\/\*)/, // code comments
-  /(are|is) not fermented/i, // saying so is the point
-  /Fermented ginger beer became hugely popular in 18th-century England/, // history post, about ginger beer in general
-  /\*\*Ginger beer\*\* stayed true to its roots: fermented/,
-  /ginger ale.*little or no fermentation/i,
-  // Prebiotic fibre is owner-confirmed for both drinks (Fizz: 3.5 g per bottle).
-  // Only these exact phrasings are allowed; any other use still fails.
-  /3\.5 g (per bottle|of prebiotic fibre|per 330ml bottle)/i,
-  /label: 'Prebiotic fibre'/,
-  /(contains|has) prebiotic fibre/i,
-  /Prebiotic fibre \(owner-confirmed\)/,
-  /not here to sell you a remedy|like a (home )?remedy/i, // saying we are NOT a remedy is the point
-  /healthcare professional for personal guidance/i, // disclaimer
-  /\.digest\('hex'\)/, // crypto hash, not a claim
-  /Gym \/ Wellness/, // wholesale venue type, not a claim
-  /not medical advice/i,
-  /\/blog\/(gut-health|probiotics-prebiotics|ginger-immunity|ginger-bug-at-home)/, // 301 redirects
-];
+const ALLOWED: RegExp[] = RULES.allowed.map((r) => new RegExp(r.source, r.flags));
 
 function files(dir: string, exts: string[]): string[] {
   return readdirSync(dir).flatMap((name) => {

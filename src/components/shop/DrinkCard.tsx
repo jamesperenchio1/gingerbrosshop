@@ -67,11 +67,14 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
     <article
       onMouseEnter={prefetchProductDetail}
       onFocus={prefetchProductDetail}
-      className={`group relative grid md:grid-cols-[1.05fr_1fr] rounded-[28px] overflow-hidden shadow-card ${theme.card}`}
+      className={`group relative grid min-w-0 md:grid-cols-[1.05fr_1fr] rounded-[28px] overflow-hidden shadow-card ${theme.card}`}
     >
       <Link
         to={`/product/${product.id}`}
-        className={`relative block aspect-[2/1] [@media(max-height:720px)]:aspect-[5/2] md:aspect-auto md:min-h-[520px] ${theme.panel}`}
+        // Fixed height range rather than an aspect ratio: an aspect ratio plus a
+        // min-height on a grid item lets the browser widen the column to satisfy
+        // both, which blew the panel out to 1800px on short (720px) laptops.
+        className={`relative block min-w-0 aspect-[2/1] md:aspect-auto md:h-[clamp(360px,58vh,560px)] md:min-h-0 ${theme.panel}`}
         // Same destination as the title link: keep it out of the tab order.
         tabIndex={-1}
         aria-hidden="true"
@@ -91,11 +94,11 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
         )}
       </Link>
 
-      <div className="flex flex-col p-4 sm:p-8 lg:p-10">
+      <div className="flex min-w-0 flex-col p-4 sm:p-8 lg:p-10">
         <span className={`font-body text-[12px] font-semibold uppercase tracking-[0.14em] ${kind === 'tea' ? 'text-ginger' : 'text-rust'}`}>
           {t(kind === 'fizz' ? 'fizzThai' : 'teaThai')}
         </span>
-        <Heading className={`font-poster mt-1.5 text-[clamp(2rem,5vw,3.6rem)] leading-[1.05] sm:mt-2 ${theme.ink}`}>
+        <Heading className={`font-poster mt-1.5 text-[clamp(2rem,5vw,3.6rem)] leading-[1.05] [@media(max-height:800px)]:text-[clamp(1.8rem,4.4vw,2.6rem)] sm:mt-2 ${theme.ink}`}>
           <Link
             to={`/product/${product.id}`}
             data-ph-capture-attribute-product-id={product.id}
@@ -114,11 +117,11 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
             {name}
           </Link>
         </Heading>
-        <p className={`mt-1.5 font-display text-[1.05rem] font-semibold sm:text-[1.15rem] [@media(max-height:720px)]:hidden ${theme.ink}`}>
+        <p className={`mt-1.5 font-display text-[1.05rem] font-semibold sm:text-[1.15rem] [@media(max-height:800px)]:hidden ${theme.ink}`}>
           {t(kind === 'fizz' ? 'fizzTagline' : 'teaTagline')}
         </p>
         {review && review.count > 0 && (
-          <div className="mt-1.5 flex items-center gap-1.5 [@media(max-height:720px)]:hidden">
+          <div className="mt-1.5 flex items-center gap-1.5 [@media(max-height:800px)]:hidden">
             <StarRating value={Math.round(review.average)} size={14} />
             <span className={`font-body text-[12px] ${theme.sub}`}>{t('reviewsCount').replace('{n}', String(review.count))}</span>
           </div>
@@ -128,7 +131,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
             screenful has to be shoppable, not just a bottle photo. */}
         <div className="relative z-10 mt-3 flex items-end justify-between gap-4 sm:mt-4">
           <div>
-            <div className={`font-display text-[1.9rem] font-extrabold leading-none [@media(max-height:720px)]:text-[1.7rem] sm:text-[2.2rem] ${theme.ink}`}>฿{selected.price}</div>
+            <div className={`font-display text-[1.9rem] font-extrabold leading-none [@media(max-height:800px)]:text-[1.7rem] sm:text-[2.2rem] ${theme.ink}`}>฿{selected.price}</div>
             <div className={`mt-1 font-body text-[13px] ${theme.sub}`}>
               ฿{selected.perBottle} {t('perBottle')}
               {selected.saving > 0 && (
@@ -143,7 +146,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           </Link>
         </div>
 
-        <div className="relative z-10 mt-3 [@media(max-height:720px)]:mt-2 sm:mt-4">
+        <div className="relative z-10 mt-3 [@media(max-height:800px)]:mt-2 sm:mt-4">
           <PackPicker options={options} value={index} onChange={setIndex} tone={kind === 'tea' ? 'dark' : 'light'} label={`${name}: ${t('packSize')}`} />
         </div>
 
@@ -152,7 +155,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           onClick={onAdd}
           disabled={out}
           data-testid={kind === 'fizz' ? 'add-to-cart' : 'add-to-cart-tea'}
-          className={`relative z-10 mt-3 w-full rounded-full py-3.5 font-body [@media(max-height:720px)]:py-3 sm:mt-4 sm:py-4 text-[14px] font-bold uppercase tracking-[0.1em] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${added ? 'bg-green-ink text-white' : theme.button}`}
+          className={`relative z-10 mt-3 w-full rounded-full py-3.5 font-body [@media(max-height:800px)]:py-3 sm:mt-4 sm:py-4 text-[14px] font-bold uppercase tracking-[0.1em] transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 ${added ? 'bg-green-ink text-white' : theme.button}`}
         >
           {out ? t('outOfStock') : added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${selected.price}`}
         </button>
