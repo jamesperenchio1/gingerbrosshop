@@ -477,7 +477,7 @@ function WholesaleForm() {
           <p className="mt-5 mb-2 flex flex-wrap items-center font-body text-[13px] text-cream/70">
             {t('Roughly how much per month?')}
             <InfoHint label={t('What counts as a case?')}>
-              {t('A case is {n} × 330 ml bottles. Order in whole cases — the price per case drops as the monthly volume goes up.', { n: BOTTLES_PER_CASE })}
+              {t('A case is {n} × 330 ml bottles.', { n: BOTTLES_PER_CASE })}
             </InfoHint>
           </p>
           <div className="flex flex-wrap gap-2 pt-2">
