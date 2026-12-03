@@ -53,7 +53,7 @@ vi.mock('../../api/_lib/email.js', () => ({
   getResend: m.getResend,
   MAIL_FROM: 'orders@gingerbrosshop.com',
   FROM_EMAIL: 'order@gingerbrosshop.com',
-  MAIL_FROM_WEBSITE: 'website@gingerbrosshop.com',
+  MAIL_FROM_WEBSITE: 'GingerBros <order@gingerbrosshop.com>',
   SELLER_EMAIL: 'seller@gingerbrosshop.com',
   SUPPORT_REPLY_TO: 'order@gingerbrosshop.com',
   money: (minor: number) => String(Math.round(minor / 100)),

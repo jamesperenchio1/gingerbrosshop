@@ -30,13 +30,12 @@ export function getResend(): Resend | null {
 export const MAIL_FROM = `GingerBros <${FROM_EMAIL}>`;
 export const MAIL_FROM_NEWSLETTER = `GingerBros <${FROM_EMAIL_NEWSLETTER}>`;
 /**
- * Sender for mail to the owner. It must not be an address the owner sends from:
- * the mail app would then address a reply to the owner, not to Reply-To.
- * The display name is plain "GingerBros": a Reply that quotes this notification
- * into the customer's copy shows the display name in its "On <date>, <name>
- * wrote:" line, and "GingerBros Website" reads like an internal robot.
+ * Sender for mail to the owner (order alerts, wholesale and subscribe notices).
+ * It shows as coming from the order address, same as customer mail. Reply-To is
+ * still set to the customer on each send. The display name is plain "GingerBros"
+ * so a quoted reply reads "On <date>, GingerBros wrote:", not an internal robot.
  */
-export const MAIL_FROM_WEBSITE = 'GingerBros <website@gingerbrosshop.com>';
+export const MAIL_FROM_WEBSITE = MAIL_FROM;
 
 /** Stands in for the per-recipient link until `withUnsubscribe` (mailer.ts) fills it. */
 export const UNSUBSCRIBE_PLACEHOLDER = '{{unsubscribe_url}}';
