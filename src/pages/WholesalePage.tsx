@@ -214,6 +214,7 @@ function WholesaleForm() {
   const [sampleFizz, setSampleFizz] = useState(0);
   const [sampleTea, setSampleTea] = useState(0);
   const [address, setAddress] = useState('');
+  const [addressDetails, setAddressDetails] = useState('');
 
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -284,6 +285,11 @@ function WholesaleForm() {
       ? (businessTypeOther.trim() ? `Other — ${businessTypeOther.trim()}` : 'Other')
       : businessType;
 
+    // Google fills the street, city and postcode. The floor, unit and gate
+    // directions are what actually gets a courier to the door, so they ride
+    // along with the address everywhere it is stored or emailed.
+    const fullAddress = [address.trim(), addressDetails.trim()].filter(Boolean).join(' · ');
+
     const lines: string[] = [];
     lines.push(`Request: ${[wantsQuote && 'Price quote', wantsSamples && 'Free samples'].filter(Boolean).join(' + ')}`);
     if (typeLabel) lines.push(`Business type: ${typeLabel}`);
@@ -298,7 +304,7 @@ function WholesaleForm() {
       lines.push(`Ginger Tea · Thai Spice: ${sampleTea} bottle${sampleTea === 1 ? '' : 's'}`);
       lines.push(`Total: ${sampleTotal} bottles`);
       lines.push(`Shipping: flat ฿${SAMPLE_SHIPPING_BAHT}, paid by the requester through Stripe before dispatch`);
-      lines.push(`Send to: ${address.trim()}`);
+      lines.push(`Send to: ${fullAddress}`);
     }
     if (message.trim()) lines.push('', 'Notes:', message.trim());
 
@@ -313,7 +319,7 @@ function WholesaleForm() {
           message: lines.join('\n'),
           // Used to build the sample-delivery payment link, and to send them
           // back to the page in the language they were reading.
-          sampleAddress: address.trim(),
+          sampleAddress: fullAddress,
           sampleFizz,
           sampleTea,
           locale,
@@ -471,7 +477,7 @@ function WholesaleForm() {
           <p className="mt-5 mb-2 flex flex-wrap items-center font-body text-[13px] text-cream/70">
             {t('Roughly how much per month?')}
             <InfoHint label={t('What counts as a case?')}>
-              {t('One case holds {n} bottles of 330 ml. A venue selling about 3 bottles a day gets through roughly 4 cases a month.', { n: BOTTLES_PER_CASE })}
+              {t('A case is {n} × 330 ml bottles. Order in whole cases — the price per case drops as the monthly volume goes up.', { n: BOTTLES_PER_CASE })}
             </InfoHint>
           </p>
           <div className="flex flex-wrap gap-2 pt-2">
@@ -531,7 +537,23 @@ function WholesaleForm() {
             className={INPUT}
           />
           <p id="wholesale-address-hint" className="mt-1.5 font-body text-[12px] text-cream/55">
-            {t('Pick a suggestion and we will fill in the full address. You can edit it afterwards.')}
+            {t('Search the building or street, pick a suggestion, then edit it freely.')}
+          </p>
+          <label htmlFor="wholesale-address-details" className="mt-3 mb-1.5 block font-body text-[13px] text-cream/70">
+            {t('Floor, room or gate (optional)')}
+          </label>
+          <input
+            id="wholesale-address-details"
+            type="text"
+            maxLength={160}
+            value={addressDetails}
+            onChange={(event) => setAddressDetails(event.target.value)}
+            placeholder={t('e.g. 12th floor, room 1204, loading dock at the rear')}
+            className={INPUT}
+            aria-describedby="wholesale-address-details-hint"
+          />
+          <p id="wholesale-address-details-hint" className="mt-1.5 font-body text-[12px] text-cream/55">
+            {t('Anything the courier needs past the street address: floor, unit, gate code, who to ask for.')}
           </p>
         </section>
       )}

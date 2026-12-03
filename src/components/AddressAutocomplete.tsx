@@ -160,7 +160,7 @@ export default function AddressAutocomplete({
     setActiveIndex(-1);
   };
 
-  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!open || !suggestions.length) {
       if (event.key === 'Escape') setOpen(false);
       return;
@@ -199,9 +199,9 @@ export default function AddressAutocomplete({
 
   return (
     <div ref={wrapRef} className="relative">
-      <input
+      <textarea
         id={id}
-        type="text"
+        rows={2}
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}
@@ -218,7 +218,7 @@ export default function AddressAutocomplete({
         onKeyDown={onKeyDown}
         onBlur={onBlur}
         placeholder={placeholder}
-        className={className}
+        className={`${className ?? ''} resize-none`}
       />
       {loading && (
         <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 font-body text-[11px] text-deep-brown/40">
