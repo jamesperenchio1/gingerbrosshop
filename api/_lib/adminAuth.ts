@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { Redis } from '@upstash/redis';
 
@@ -77,11 +77,30 @@ export async function destroySession(req: VercelRequest, res: VercelResponse): P
 }
 
 /**
- * Gate for admin API handlers. Requires a valid session cookie, and for
- * state-changing requests a same-origin Origin header (defence in depth on top
- * of SameSite=Strict).
+ * Machine access for trusted agents and scripts: `Authorization: Bearer <ADMIN_API_KEY>`.
+ * The key lives in the server env (never in the client bundle) and grants the same
+ * admin API the browser session does, so agents can create QR codes, read orders,
+ * etc. without a magic-link login. A key shorter than 24 chars is ignored.
+ */
+function hasValidApiKey(req: VercelRequest): boolean {
+  const expected = (process.env.ADMIN_API_KEY ?? '').trim();
+  if (expected.length < 24) return false;
+  const header = req.headers.authorization;
+  const raw = Array.isArray(header) ? header[0] : header;
+  const match = /^Bearer\s+(.+)$/i.exec(raw ?? '');
+  if (!match) return false;
+  const given = Buffer.from(match[1].trim());
+  const want = Buffer.from(expected);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+
+/**
+ * Gate for admin API handlers. Accepts either a valid session cookie or the
+ * server-side admin API key. State-changing cookie requests must also be
+ * same-origin (defence in depth on top of SameSite=Strict).
  */
 export async function isAdminAuthorized(req: VercelRequest): Promise<boolean> {
+  if (hasValidApiKey(req)) return true;
   if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
     const origin = req.headers.origin;
     const host = req.headers.host;
