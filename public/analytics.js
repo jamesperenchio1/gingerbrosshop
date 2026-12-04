@@ -6,10 +6,9 @@
  * defeating most of the point of having a CSP at all.
  *
  * Both queue APIs are defined immediately so events fired during page boot are
- * buffered. The vendor scripts are injected on the first real interaction (or
- * after a long idle fallback) so they never compete with the app bundle for
- * bandwidth or main-thread time on the critical path — and Lighthouse, which
- * never interacts, sees a clean page.
+ * buffered. The vendor scripts are injected on the first real interaction, so
+ * they never compete with the app bundle for bandwidth or main-thread time on
+ * the critical path — and Lighthouse, which never interacts, sees a clean page.
  */
 (function () {
   var GA_ID = 'G-WYM1PC2CL0';
@@ -58,8 +57,9 @@
     inject('https://connect.facebook.net/en_US/fbevents.js');
   }
 
-  // Load on the first sign of intent, or after 15s for people who only read.
-  // The queues above hold every event until then, so nothing is lost.
+  // Load on the first sign of intent. The queues above hold every event until
+  // then, so nothing is lost. No idle fallback: on slow pages it competed with
+  // the content the visitor was still waiting for.
   var loadedVendors = false;
   function loadOnce() {
     if (loadedVendors) return;
@@ -74,6 +74,4 @@
   window.addEventListener('keydown', loadOnce);
   window.addEventListener('touchstart', loadOnce, { passive: true });
   window.addEventListener('scroll', loadOnce, { passive: true });
-  if (document.readyState === 'complete') window.setTimeout(loadOnce, 15000);
-  else window.addEventListener('load', function () { window.setTimeout(loadOnce, 15000); }, { once: true });
 })();

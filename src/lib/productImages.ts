@@ -11,5 +11,11 @@ export function manifestJpg(name: string): string | null {
 /** Small image URL for thumbnails (cart lines, emails) with a fallback. */
 export function thumbUrl(appId: string | null | undefined, fallback: string): string {
   const e = appId ? IMAGE_MANIFEST[appId] : undefined;
-  return e ? `${GEN_BASE}/${appId}-${e.widths[0]}.webp` : fallback;
+  if (e) return `${GEN_BASE}/${appId}-${e.widths[0]}.webp`;
+  // Equipment photos are raw Cloudinary originals. A 44px thumbnail must not
+  // download the full 1200px JPEG, so ask Cloudinary for a square 128px crop.
+  if (/\/image\/upload\/v\d+\//.test(fallback)) {
+    return fallback.replace('/image/upload/', '/image/upload/w_128,h_128,c_fill,f_auto,q_auto/');
+  }
+  return fallback;
 }
