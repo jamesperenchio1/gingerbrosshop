@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import Hero from '@/sections/Hero';
 import Ticker from '@/sections/home/Ticker';
 import Shop from '@/sections/Shop';
@@ -12,14 +11,12 @@ import BusinessTeaser from '@/sections/home/BusinessTeaser';
 import Newsletter from '@/components/Newsletter';
 import LineWidget from '@/components/LineWidget';
 import SEO from '@/components/SEO';
-import { prefetchProductDetailWhenIdle } from '@/lib/prefetch';
 import { useCatalog } from '@/lib/catalog';
 import { SITE_URL } from '@/constants/site';
 import { siteGraph } from '@/seo/schema';
 import { useI18n } from '@/context/I18nContext';
 
 export default function HomePage() {
-  useEffect(() => prefetchProductDetailWhenIdle(), []);
   const { products } = useCatalog();
   const { locale } = useI18n();
   const drinks = products.filter((p) => p.category === 'drinks');

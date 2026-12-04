@@ -1205,7 +1205,7 @@ export default function ProductDetail() {
         {showStickyAtc && (
           <div className="fixed bottom-0 left-0 right-0 z-40 bg-warm-white/95 backdrop-blur-xl border-t border-soft-peach/50 px-4 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))] md:hidden">
             <div className="flex items-center gap-3 max-w-[1280px] mx-auto">
-              <img src={thumbUrl(heroName ?? product.id, product.images[0] ?? '')} alt="" className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5" />
+              <img src={thumbUrl(heroName ?? product.id, product.images[0] ?? '')} alt="" loading="lazy" decoding="async" className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5" />
               <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold text-deep-brown">{product.name}</span>
               <div className="flex items-center gap-3 border-2 border-soft-peach rounded-full py-2 px-3 flex-shrink-0">
                 <button

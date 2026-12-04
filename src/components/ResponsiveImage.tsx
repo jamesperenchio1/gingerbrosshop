@@ -26,9 +26,19 @@ export default function ResponsiveImage({ name, src, alt, sizes = '100vw', prior
   const fetchPriority = priority ? 'high' : undefined;
 
   if (!entry || !name) {
+    // Cloudinary fallbacks (equipment) can serve responsive widths too. Only
+    // build a srcset for raw upload URLs; an already-transformed URL would get
+    // a second transform segment and 404.
+    const cloudinary = src?.includes('res.cloudinary.com') && src.includes('/image/upload/');
+    const cloudinarySrcSet = cloudinary
+      ? [400, 600, 800, 1200].map((w) => `${optimizedImageUrl(src!, w)} ${w}w`).join(', ')
+      : undefined;
+
     return (
       <img
         src={src ? optimizedImageUrl(src, 1200) : ''}
+        srcSet={cloudinarySrcSet}
+        sizes={cloudinarySrcSet ? sizes : undefined}
         alt={alt}
         loading={loading}
         fetchPriority={fetchPriority}
