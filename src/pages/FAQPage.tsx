@@ -274,10 +274,10 @@ export default function FAQPage() {
                     className="group bg-cream rounded-2xl p-6 cursor-pointer open:bg-cream/80 transition-colors"
                   >
                     <summary className="flex items-start gap-4 list-none">
-                      <div className="flex-shrink-0 mt-0.5">{faq.icon}</div>
-                      <h3 className="font-body font-semibold text-deep-brown text-[1.05rem] flex-grow">
+                      <span className="flex-shrink-0 mt-0.5">{faq.icon}</span>
+                      <span role="heading" aria-level={3} className="font-body font-semibold text-deep-brown text-[1.05rem] flex-grow">
                         {faq.q}
-                      </h3>
+                      </span>
                       <span className="text-rust text-xl leading-none group-open:rotate-180 transition-transform">
                         <ChevronDown className="w-5 h-5" />
                       </span>

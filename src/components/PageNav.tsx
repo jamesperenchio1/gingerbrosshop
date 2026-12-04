@@ -75,7 +75,7 @@ export default function PageNav({ items, label, heading }: PageNavProps) {
           className={`group flex items-start gap-2.5 border-l-2 py-1.5 pl-3.5 font-body text-[13px] leading-snug transition-colors ${
             isActive
               ? 'border-amber text-deep-brown'
-              : 'border-deep-brown/12 text-deep-brown/60 hover:border-deep-brown/30 hover:text-deep-brown/90'
+              : 'border-deep-brown/12 text-deep-brown/80 hover:border-deep-brown/30 hover:text-deep-brown/90'
           }`}
         >
           <span className={isActive ? 'font-medium' : undefined}>{item.label}</span>
@@ -95,7 +95,7 @@ export default function PageNav({ items, label, heading }: PageNavProps) {
 
       {/* Desktop: sticky rail. */}
       <nav aria-label={label} className="hidden lg:block">
-        <p className="mb-3 pl-3.5 font-body text-[11px] font-semibold uppercase tracking-[0.18em] text-deep-brown/45">
+        <p className="mb-3 pl-3.5 font-body text-[11px] font-semibold uppercase tracking-[0.18em] text-deep-brown/75">
           {heading}
         </p>
         <ul className="space-y-0.5">{items.map((item) => link(item, false))}</ul>

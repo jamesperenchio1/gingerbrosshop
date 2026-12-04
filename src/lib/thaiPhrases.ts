@@ -105,7 +105,7 @@ export const THAI_PHRASES: Record<string, string> = {
     'ราคาขายส่งและโปรแกรม Signature Serve สำหรับคาเฟ่ ร้านอาหาร บาร์ และโรงแรมในประเทศไทย',
   'FOR CAFÉS, BARS, RESTAURANTS & HOTELS': 'สำหรับคาเฟ่ บาร์ ร้านอาหาร และโรงแรม',
   'Put GingerBros on your menu.': 'วาง GingerBros ไว้บนเมนูของคุณ',
-  "Modern ginger drinks your guests haven't seen before. Great margins, reliable supply, and a drink people ask about by name.":
+  "Real ginger drinks your guests haven't seen before. Great margins, reliable supply, and a drink people ask about by name.":
     'เครื่องดื่มขิงสมัยใหม่ที่แขกของคุณยังไม่เคยเห็น กำไรดี จัดส่งมั่นคง และเป็นเครื่องดื่มที่คนเรียกชื่อ',
   'Request a quote →': 'ขอใบเสนอราคา →',
   'The Signature Serve programme': 'โปรแกรม Signature Serve',

@@ -34,11 +34,17 @@ const ALLOW_ANY_HOST = import.meta.env.VITE_POSTHOG_ALLOW_ANY_HOST === 'true';
 let client: PostHogClient | null = null;
 let loading: Promise<PostHogClient | null> | null = null;
 let ready = false;
+/** Set by the first real interaction, before or after the SDK finishes loading. */
+let interacted = false;
+let interactionArmed = false;
 /**
  * True on hosts that must never write to the production project. Evaluated
  * once at import time so nothing is even queued on localhost/preview.
  */
 const suppressed = shouldSuppress();
+// Arm before the lazy SDK import: someone can click during the load window,
+// and that interaction must still be the trigger for session replay.
+armInteraction();
 function shouldSuppress(): boolean {
   if (ALLOW_ANY_HOST) return false;
   if (!isBrowser()) return true;
@@ -52,6 +58,22 @@ let pendingIdentify: { distinctId: string; properties: EventProperties } | null 
 
 function isBrowser(): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined';
+}
+
+/**
+ * Remember whether the visitor has interacted yet. Session replay starts on
+ * the first interaction instead of on load: rrweb is the single most expensive
+ * thing posthog-js does, and replaying a page nobody touched is wasted CPU.
+ */
+function armInteraction(): void {
+  if (interactionArmed || !isBrowser()) return;
+  interactionArmed = true;
+  const mark = () => {
+    interacted = true;
+  };
+  for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
+    window.addEventListener(event, mark, { once: true, passive: true });
+  }
 }
 
 /** True once the SDK is initialised and able to accept events. */
@@ -90,6 +112,7 @@ export function isBrowserNoise(message: string): boolean {
 export function initPostHog(): void {
   if (suppressed || !isBrowser() || ready || loading) return;
   if (!KEY || KEY.includes('phc_your')) return;
+  armInteraction();
 
   loading = import('posthog-js')
     .then(({ default: posthog }) => {
@@ -128,16 +151,18 @@ export function initPostHog(): void {
         enable_recording_console_log: true,
         // Session replay, with form fields and anything marked [data-ph-mask]
         // redacted. Card data never touches this site (Stripe Checkout is a
-        // redirect), but emails/names still get masked.
-        disable_session_recording: false,
+        // redirect), but emails/names still get masked. Recording starts on the
+        // first interaction (see armInteraction) so a passive page load costs
+        // nothing; that is the difference between a 100 and ~80 on mobile TBT.
+        disable_session_recording: true,
         session_recording: {
           maskAllInputs: true,
           maskTextSelector: '[data-ph-mask], .ph-mask',
         },
-        enable_heatmaps: true,
-        // Surveys power the post-purchase and shop-feedback prompts (free tier:
-        // 1,500 responses). The toolbar stays off in production.
-        disable_surveys: false,
+        // Heatmaps and surveys are off: both add main-thread work on every
+        // pageview and neither is used. Session replay stays on deliberately.
+        enable_heatmaps: false,
+        disable_surveys: true,
         loaded: (ph) => {
           client = ph;
           ready = true;
@@ -146,6 +171,18 @@ export function initPostHog(): void {
             pendingIdentify = null;
           }
           for (const item of pending.splice(0)) ph.capture(item.event, item.properties);
+          let replayStarted = false;
+          const startReplay = () => {
+            if (replayStarted) return;
+            replayStarted = true;
+            ph.startSessionRecording();
+          };
+          if (interacted) startReplay();
+          else {
+            for (const event of ['pointerdown', 'keydown', 'touchstart'] as const) {
+              window.addEventListener(event, startReplay, { once: true, passive: true });
+            }
+          }
         },
       });
       return posthog as PostHogClient;

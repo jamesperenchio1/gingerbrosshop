@@ -11,6 +11,7 @@ export { ROUTE_SEO, PRERENDER_PATHS, SITEMAP_PATHS, THAI_PATHS } from '@/seo/rou
 
 export { BLOG_SLUGS, BLOG_SEO_META } from '@/lib/blogSeoMeta';
 export { getProductContent } from '@/lib/productContent';
+export { htmlToMarkdown } from '@/seo/htmlToMarkdown';
 
 export interface RenderResult {
   html: string;

@@ -19,7 +19,7 @@ export function organizationNode() {
     logo: { '@type': 'ImageObject', url: LOGO_URL, width: 512, height: 512 },
     image: LOGO_URL,
     slogan: TAGLINE,
-    description: 'GingerBros makes modern ginger drinks in Thailand: Ginger Fizz and Ginger Tea, made with fresh Thai ginger.',
+    description: 'GingerBros makes real ginger drinks in Thailand: Ginger Fizz and Ginger Tea, made with fresh Thai ginger.',
     areaServed: { '@type': 'Country', name: 'Thailand' },
     // City-level only: there is no public street address to publish, and an
     // invented one would be worse than none.

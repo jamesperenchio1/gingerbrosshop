@@ -48,15 +48,23 @@ export default function ThaiProductPage() {
   // Equipment stays on the English page. Drinks get the Thai purchase view.
   if (!kind) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
-        <h1 className="font-display text-2xl font-bold text-deep-brown">{t('This item is available in English for now.')}</h1>
-        <a href={`/product/${product.id}`} className="font-body font-semibold text-rust underline underline-offset-4">
-          {t('View in English →')}
-        </a>
-        <Link to="/shop" className="font-body text-earth underline underline-offset-4">
-          {t('Back to shop')}
-        </Link>
-      </div>
+      <>
+        <SEO
+          title={product.name}
+          description={t('This item is available in English for now.')}
+          path={`/product/${product.id}`}
+          noindex
+        />
+        <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-6 text-center">
+          <h1 className="font-display text-2xl font-bold text-deep-brown">{t('This item is available in English for now.')}</h1>
+          <a href={`/product/${product.id}`} className="font-body font-semibold text-rust underline underline-offset-4">
+            {t('View in English →')}
+          </a>
+          <Link to="/shop" className="font-body text-earth underline underline-offset-4">
+            {t('Back to shop')}
+          </Link>
+        </div>
+      </>
     );
   }
 
@@ -79,12 +87,13 @@ export default function ThaiProductPage() {
   const stock = stockStatus(selected.product);
   const out = stock === 'out_of_stock';
   const name = t(selected.product.name);
-  const description =
+  const description = `${name} — ${
     kind === 'fizz'
       ? t('fizzDesc')
       : kind === 'tea'
         ? t('teaDesc')
-        : t('A bottle of each, so you can try both.');
+        : t('A bottle of each, so you can try both.')
+  }`;
   const image = selected.product.images?.[0];
 
   const onAdd = () => {

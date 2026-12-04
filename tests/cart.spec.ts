@@ -25,12 +25,18 @@ test('add to cart from product page opens global drawer', async ({ page }) => {
   await expect(page.getByTestId('cart-items')).toContainText('Ginger Fizz');
 });
 
-test('cart can be opened and closed via nav button and overlay', async ({ page }) => {
+test('cart can be opened and closed via nav button and overlay or close button', async ({ page }) => {
   await page.getByTestId('add-to-cart').click();
   await expect(page.getByTestId('cart-drawer')).toBeVisible();
 
-  // Close via overlay
-  await page.getByTestId('cart-overlay').click();
+  // On desktop the drawer only covers the right edge, so the overlay is
+  // clickable. Below sm it is full-width and covers the overlay entirely.
+  const viewport = page.viewportSize();
+  if ((viewport?.width ?? 1280) >= 640) {
+    await page.getByTestId('cart-overlay').click();
+  } else {
+    await page.getByTestId('cart-close').click();
+  }
   await expect(page.getByTestId('cart-drawer')).not.toBeVisible();
 
   // Reopen via nav
@@ -84,18 +90,18 @@ test('cart drawer does not show payment method selector', async ({ page }) => {
   await expect(page.getByText(/Cash on Delivery/i)).not.toBeVisible();
 });
 
-test('cart stays open when navigating to a product page', async ({ page }) => {
+test('cart closes when navigating to a product page', async ({ page }) => {
   await page.getByTestId('add-to-cart').click();
   await expect(page.getByTestId('cart-drawer')).toBeVisible();
 
   // Click the product image in the cart to navigate via client-side routing
   await page.getByTestId(/^cart-item-/).first().locator('img').first().click();
 
+  await expect(page).toHaveURL(/\/product\//);
   await expect(page.locator('h1')).toContainText('Ginger Fizz');
-  // Client-side navigation can be slower when the whole suite runs in parallel;
-  // the drawer must still be open once the new page has rendered.
-  await expect(page.getByTestId('cart-drawer')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('cart-overlay')).toBeAttached();
+  // Viewing a product intentionally dismisses the drawer so the PDP is usable.
+  await expect(page.getByTestId('cart-drawer')).toBeHidden();
+  await expect(page.getByTestId('cart-overlay')).toBeHidden();
 });
 
 test('mobile viewport: add to cart and view drawer', async ({ page }) => {

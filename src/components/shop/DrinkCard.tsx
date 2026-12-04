@@ -86,7 +86,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           src={product.images[0]}
           alt={name}
           priority={priority}
-          sizes="(min-width: 1024px) 560px, (min-width: 768px) 50vw, 100vw"
+          sizes={selected.bottles === 1 ? '(min-width: 768px) 140px, 80px' : '(min-width: 1024px) 560px, (min-width: 768px) 50vw, 100vw'}
           className={`absolute inset-0 h-full w-full object-contain transition-transform duration-500 hover:scale-[1.03] ${selected.bottles === 1 ? 'px-6 py-8 md:py-12' : 'p-6 md:p-10'}`}
         />
         {product.badge && (

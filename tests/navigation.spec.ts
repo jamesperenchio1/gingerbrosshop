@@ -14,12 +14,19 @@ test('logo from product page returns home', async ({ page }) => {
 
 test('main nav Shop link opens the shop page', async ({ page }) => {
   await page.goto('/product/ginger-fizz');
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Shop$/i }).click();
+  const menu = page.getByRole('button', { name: /menu/i });
+  if (await menu.isVisible()) {
+    await menu.click();
+    await page.getByRole('dialog').getByRole('link', { name: /^Shop$/i }).click();
+  } else {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Shop$/i }).click();
+  }
   await expect(page).toHaveURL(/\/shop$/);
   await expect(page.locator('#shop')).toBeVisible();
 });
 
-test('every page has the footer and a skip link', async ({ page }) => {
+test('every page has the footer and a skip link', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'macOS WebKit only tabs to links with Option+Tab by default');
   await page.goto('/faq');
   await expect(page.locator('footer#footer')).toBeVisible();
   await page.keyboard.press('Tab');

@@ -151,7 +151,7 @@
       "destination": "/api/links?qr=:slug"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|.*\\..*|\\.well-known/).*)",
       "destination": "/shell.html"
     }
   ],

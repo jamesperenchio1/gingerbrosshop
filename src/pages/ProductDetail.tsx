@@ -8,7 +8,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import SEO from '@/components/SEO';
 import NotFound from '@/pages/NotFound';
 import { useCatalog, defaultPrice, bottleCounts, intervalLabel, oneTimePrice, savingsPercent, stockStatus, hasVariantPrices, type CatalogProduct } from '@/lib/catalog';
-import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, SUBSCRIPTION_DELIVERY_FEE } from '@/constants/store';
+import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, SUBSCRIPTION_DELIVERY_FEE } from '@/constants/store';
 import { startCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
@@ -584,19 +584,14 @@ export default function ProductDetail() {
       seller: { '@type': 'Organization', name: 'GingerBros' },
       shippingDetails: {
         '@type': 'OfferShippingDetails',
-        shippingRate: { '@type': 'MonetaryAmount', value: 100, currency: 'THB' },
+        shippingRate: { '@type': 'MonetaryAmount', value: STANDARD_SHIPPING_FEE, currency: 'THB' },
         shippingDestination: { '@type': 'DefinedRegion', addressCountry: 'TH' },
+        shippingSettingsLink: `${SITE_URL}/shipping`,
         deliveryTime: {
           '@type': 'ShippingDeliveryTime',
           handlingTime: { '@type': 'QuantitativeValue', minValue: 0, maxValue: 2, unitCode: 'DAY' },
           transitTime: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 4, unitCode: 'DAY' },
         },
-      },
-      hasMerchantReturnPolicy: {
-        '@type': 'MerchantReturnPolicy',
-        applicableCountry: 'TH',
-        returnPolicyCategory: 'https://schema.org/MerchantReturnFiniteReturnWindow',
-        merchantReturnDays: 1,
       },
     },
   };
@@ -622,6 +617,7 @@ export default function ProductDetail() {
         imageWidth={ogCard ? 1200 : undefined}
         imageHeight={ogCard ? 630 : undefined}
         type="product"
+        thai={product.category === 'drinks'}
         jsonLd={[productJsonLd, breadcrumbJsonLd]}
       />
 
@@ -719,7 +715,7 @@ export default function ProductDetail() {
 
             {/* Brand (equipment) or Badge (drinks) */}
             {isEquipment && (
-              <span className="inline-flex items-center font-body font-semibold text-[11px] uppercase tracking-[0.1em] text-rust/70 mb-3">
+              <span className="inline-flex items-center font-body font-semibold text-[11px] uppercase tracking-[0.1em] text-rust mb-3">
                 KegLand · Duotight
               </span>
             )}
@@ -845,7 +841,7 @@ export default function ProductDetail() {
                               price shown on this card is exactly what the shopper
                               is charged — nothing reappears at checkout. */}
                           {p.recurring && (
-                            <span className="font-body text-[11px] text-earth/70 mt-0.5">
+                            <span className="font-body text-[11px] text-earth mt-0.5">
                               {SUBSCRIPTION_DELIVERY_FEE > 0
                                 ? `+ ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('chilledDelivery')}`
                                 : t('freeChilledDelivery')}
@@ -906,7 +902,7 @@ export default function ProductDetail() {
                   disabled={stock === 'out_of_stock'}
                   className={`font-body font-medium text-sm uppercase tracking-[0.08em] px-10 py-3.5 rounded-full transition-all duration-200 active:scale-[0.98] ${
                     added
-                      ? 'bg-accent-green text-white'
+                      ? 'bg-green-ink text-white'
                       : stock === 'out_of_stock'
                       ? 'bg-soft-peach text-earth/80 cursor-not-allowed active:scale-100'
                       : 'bg-amber text-deep-brown hover:bg-warm-gold'
@@ -1011,6 +1007,7 @@ export default function ProductDetail() {
         {/* ── Equipment: Scrolling Sections ── */}
         {isEquipment && (
           <div className="mt-20 space-y-16 border-t border-soft-peach/50 pt-14">
+            <h2 className="sr-only">Product details</h2>
 
             {/* Overview */}
             {content.longDescription && (
@@ -1129,7 +1126,7 @@ export default function ProductDetail() {
             <div
               role="tablist"
               aria-label="Product information"
-              className="flex gap-4 mb-8 border-b border-soft-peach/50 overflow-x-auto -mx-6 px-6 md:mx-0 md:px-0 scrollbar-none"
+              className="flex gap-4 mb-8 border-b border-soft-peach/50 overflow-x-auto scrollbar-none"
             >
               {(['details', 'nutrition', 'specs'] as const)
                 .filter((tab) => tab === 'details' ? !!content.longDescription || hasFeatures : tab === 'nutrition' ? hasNutrition : hasSpecs)

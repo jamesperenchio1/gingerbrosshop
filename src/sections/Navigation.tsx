@@ -102,7 +102,7 @@ export default function Navigation() {
             type="button"
             onClick={toggleCart}
             data-testid="cart-button"
-            aria-label={totalItems > 0 ? `Cart, ${totalItems} item${totalItems === 1 ? '' : 's'}` : 'Cart'}
+            aria-label={t('cart')}
             className={`relative flex items-center gap-2 rounded-full px-3 py-2 font-body text-[13px] font-semibold uppercase tracking-[0.1em] ${dark ? 'bg-cream/10 text-cream hover:bg-cream/20' : 'bg-charcoal text-cream hover:bg-deep-brown'}`}
           >
             <CartIcon className="h-5 w-5" />
@@ -112,10 +112,10 @@ export default function Navigation() {
                 {totalItems}
               </span>
             )}
-            <span aria-live="polite" className="sr-only">
-              {totalItems > 0 ? `${totalItems} item${totalItems === 1 ? '' : 's'} in cart` : ''}
-            </span>
           </button>
+          <span aria-live="polite" className="sr-only">
+            {totalItems > 0 ? `${totalItems} item${totalItems === 1 ? '' : 's'} in cart` : ''}
+          </span>
 
           <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
             <Dialog.Trigger asChild>

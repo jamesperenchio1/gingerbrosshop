@@ -23,6 +23,8 @@ interface SEOProps {
   image?: string;
   type?: 'website' | 'article' | 'product';
   noindex?: boolean;
+  /** Override the Thai-version check (equipment has no Thai page). */
+  thai?: boolean;
   jsonLd?: object | object[];
   /** Only set these when the image really is that size. */
   imageWidth?: number;
@@ -37,6 +39,7 @@ export default function SEO({
   image: imageProp,
   type = 'website',
   noindex: noindexProp,
+  thai: thaiProp,
   jsonLd,
   imageWidth,
   imageHeight,
@@ -49,11 +52,11 @@ export default function SEO({
   const image = imageProp ?? registry?.image ?? DEFAULT_OG_IMAGE;
   const noindex = noindexProp ?? (registry ? !registry.indexable : false);
   const routePath = pathProp || route || '/';
-  // Pages with a real Thai version get a /th canonical. Product pages have a
-  // Thai version too, but they're dynamic and not prerendered, so they skip
-  // hreflang alternates (there is no sitemap entry to point at).
-  const canonical = `${SITE_URL}${localizedPath(routePath, hasThai(routePath) ? locale : 'en')}`.replace(/\/$/, '') || SITE_URL;
-  const alternates = hasThai(routePath) && !routePath.startsWith('/product/')
+  // Pages with a real Thai version get a /th canonical. Product pages are
+  // prerendered in both languages too, so they get the same alternates.
+  const hasThaiVersion = thaiProp ?? hasThai(routePath);
+  const canonical = `${SITE_URL}${localizedPath(routePath, hasThaiVersion ? locale : 'en')}`.replace(/\/$/, '') || SITE_URL;
+  const alternates = hasThaiVersion
     ? [
         { lang: 'en', href: `${SITE_URL}${routePath === '/' ? '' : routePath}` },
         { lang: 'th', href: `${SITE_URL}${localizedPath(routePath, 'th')}` },

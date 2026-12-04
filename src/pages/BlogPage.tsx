@@ -1371,7 +1371,7 @@ export default function BlogPage() {
                       : 'bg-warm-white text-earth border-soft-peach hover:border-amber hover:text-deep-brown'
                   }`}
                 >
-                  {t(`cat${cat}`)} <span className="opacity-60" aria-hidden="true">({counts[cat]})</span>
+                  {t(`cat${cat}`)} <span aria-hidden="true">({counts[cat]})</span>
                 </button>
               ))}
             </div>
@@ -1486,7 +1486,7 @@ export default function BlogPage() {
                 className="hidden lg:block"
               >
                 <div className="sticky top-32 max-h-[calc(100svh-10rem)] overflow-y-auto pb-4">
-                  <p className="mb-3 font-body text-[11px] font-semibold uppercase tracking-[0.14em] text-earth/60">
+                  <p className="mb-3 font-body text-[11px] font-semibold uppercase tracking-[0.14em] text-earth">
                     {th ? 'ในหน้านี้' : 'On this page'}
                   </p>
                   <ArticleToc entries={articleToc} />

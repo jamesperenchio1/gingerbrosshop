@@ -14,12 +14,15 @@ test('guide lists serving guides and recipes', async ({ page }) => {
 test('category filters work', async ({ page }) => {
   await page.getByTestId('blog-filter-Recipe').click();
   await expect(page.getByTestId('blog-post-moscow-mule')).toBeVisible();
+  await expect(page.getByTestId('blog-post-ginger-and-thai-food')).not.toBeVisible();
 
   await page.getByTestId('blog-filter-Guide').click();
   await expect(page.getByTestId('blog-post-ginger-and-thai-food')).toBeVisible();
+  await expect(page.getByTestId('blog-post-moscow-mule')).not.toBeVisible();
 
   await page.getByTestId('blog-filter-Drinks').click();
   await expect(page.getByTestId('blog-post-ginger-fizz-bar-menu')).toBeVisible();
+  await expect(page.getByTestId('blog-post-ginger-and-thai-food')).not.toBeVisible();
 });
 
 test('clicking a post opens the article view', async ({ page }) => {

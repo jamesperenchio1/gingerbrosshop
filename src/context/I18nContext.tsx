@@ -154,7 +154,7 @@ const translations: Record<Locale, Record<string, string>> = {
     orderShipped: 'Your Order Has Shipped',
 
     // Hero
-    heroBadge: 'Modern ginger drinks · Made in Thailand',
+    heroBadge: 'Real ginger · Made in Thailand',
     heroHeadline1: 'Think Ginger.',
     heroHeadline2: 'Drink Different.',
     heroSub: 'A new way to enjoy ginger. Bold flavour, real ingredients, made in Thailand. Ginger with character, refreshment with a kick.',
@@ -261,7 +261,7 @@ const translations: Record<Locale, Record<string, string>> = {
     newsletterCodeSub: 'We couldn\'t email it, so copy it now. It\'s applied at checkout and valid for 24 hours.',
 
     // Footer
-    footerBrandBlurb: 'Modern ginger drinks, made in Thailand. Fresh Thai ginger, real lime, low sugar. Think ginger. Drink different.',
+    footerBrandBlurb: 'Real ginger drinks, made in Thailand. Fresh Thai ginger, real lime, low sugar. Think ginger. Drink different.',
     footerCopyright: 'All rights reserved.',
   },
 
@@ -416,7 +416,7 @@ const translations: Record<Locale, Record<string, string>> = {
     orderShipped: 'คำสั่งซื้อของคุณจัดส่งแล้ว',
 
     // Hero
-    heroBadge: 'เครื่องดื่มขิงยุคใหม่ · ผลิตในประเทศไทย',
+    heroBadge: 'ขิงแท้ · ผลิตในประเทศไทย',
     heroHeadline1: 'คิดแบบขิง',
     heroHeadline2: 'ดื่มให้แตกต่าง',
     heroSub: 'ขิงในแบบที่คุณไม่เคยดื่ม รสชาติจัดจ้าน วัตถุดิบจริง ผลิตในประเทศไทย ขิงที่มีคาแรกเตอร์ สดชื่นแบบเผ็ดซ่าถึงใจ',

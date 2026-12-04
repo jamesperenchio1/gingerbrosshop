@@ -196,10 +196,12 @@ function llmsTxt(catalog, posts) {
   const lines = [
     '# GingerBros',
     '',
-    `> GingerBros makes modern ginger drinks in Thailand. Tagline: "Think Ginger. Drink Different." Two drinks: Ginger Fizz (sparkling, fresh Thai ginger and real lime, low sugar${fizz ? `, ${baht(fizz)} per 330ml bottle` : ''}) and Ginger Tea · Thai Spice (still, real ginger slowly simmered with lemongrass, lime and spices, no artificial colours or flavours${tea ? `, ${baht(tea)} per 330ml bottle` : ''}). The drinks are not fermented. Sold online at gingerbrosshop.com with delivery across Thailand, plus LINE and Shopee.`,
+    `> GingerBros makes real ginger drinks in Thailand. Tagline: "Think Ginger. Drink Different." Two drinks: Ginger Fizz (sparkling, fresh Thai ginger and real lime, low sugar${fizz ? `, ${baht(fizz)} per 330ml bottle` : ''}) and Ginger Tea · Thai Spice (still, real ginger slowly simmered with lemongrass, lime and spices, no artificial colours or flavours${tea ? `, ${baht(tea)} per 330ml bottle` : ''}). The drinks are not fermented. Sold online at gingerbrosshop.com with delivery across Thailand, plus LINE and Shopee.`,
     '',
     '## Shop',
     `- [Shop all drinks](${SITE}/shop): singles, 2/3/6-packs, Fizz & Tea mixed bundles, subscriptions. Multi-buy deals apply automatically in the cart.`,
+    `- [ภาษาไทย](${SITE}/th): the whole shop in Thai.`,
+    `- [Full site as Markdown](${SITE}/llms-full.txt): every prerendered page in one file for agents that cannot crawl.`,
     ...drinks.map((p) => {
       const price = oneTimePrice(p);
       return `- [${p.name}](${SITE}/product/${p.id})${price ? `: ${baht(price)}` : ''}${p.description ? `. ${p.description.replace(/\s+/g, ' ').trim()}` : ''}`;
@@ -221,7 +223,7 @@ function llmsTxt(catalog, posts) {
 async function main() {
   const template = await readFile(path.join(dist, 'index.html'), 'utf8');
   const ssr = await import(pathToFileURL(path.join(root, 'dist-ssr', 'entry-server.js')).href);
-  const { render, BLOG_SLUGS, BLOG_SEO_META, TH_PATHS, PRERENDER_PATHS, SITEMAP_PATHS, getProductContent } = ssr;
+  const { render, htmlToMarkdown, BLOG_SLUGS, BLOG_SEO_META, TH_PATHS, PRERENDER_PATHS, SITEMAP_PATHS, getProductContent } = ssr;
   // Untouched copy of the SPA shell: served for every route that isn't
   // prerendered (see the rewrite in vercel.json and middleware.ts).
   await writeFile(path.join(dist, 'shell.html'), template);
@@ -234,9 +236,13 @@ async function main() {
   if (catalog) routes.push(...catalog.map((p) => `/product/${p.id}`));
   const thRoutes = TH_PATHS.map((p) => (p === '/' ? '/th' : `/th${p}`));
   routes.push(...thRoutes);
+  // Thai product pages were SPA-only: no prerendered HTML, no sitemap entry and
+  // empty markdown for agents. They now render through ThaiProductPage.
+  if (catalog) routes.push(...catalog.filter((p) => p.category === 'drinks').map((p) => `/th/product/${p.id}`));
 
   const catalogTag = catalog ? `<script id="__catalog__" type="application/json">${escapeJson(catalog)}</script>` : '';
   const failures = [];
+  const renderedPages = [];
   let ok = 0;
   for (const route of routes) {
     try {
@@ -252,6 +258,7 @@ async function main() {
       const out = route === '/' ? path.join(dist, 'index.html') : path.join(dist, route, 'index.html');
       await mkdir(path.dirname(out), { recursive: true });
       await writeFile(out, page);
+      renderedPages.push({ route, page });
       ok++;
     } catch (e) {
       failures.push(route);
@@ -268,14 +275,14 @@ async function main() {
     .filter((r) => !r.startsWith('/th') && (indexable.has(r) || r.startsWith('/guide/') || r.startsWith('/product/')))
     .map((r) => {
       const loc = r === '/' ? SITE : `${SITE}${r}`;
-      const th = TH_PATHS.includes(r);
-      const alternates = th
-        ? [{ lang: 'en', href: loc }, { lang: 'th', href: `${SITE}/th${r === '/' ? '' : r}` }, { lang: 'x-default', href: loc }]
-        : [];
       const slug = r.match(/^\/guide\/(.+)$/)?.[1];
       const lastmod = slug ? BLOG_SEO_META.find((p) => p.slug === slug)?.date : undefined;
       const id = r.match(/^\/product\/(.+)$/)?.[1];
       const product = id && catalog?.find((p) => p.id === id);
+      const th = TH_PATHS.includes(r) || product?.category === 'drinks';
+      const alternates = th
+        ? [{ lang: 'en', href: loc }, { lang: 'th', href: `${SITE}/th${r === '/' ? '' : r}` }, { lang: 'x-default', href: loc }]
+        : [];
       const gallery = product?.category === 'drinks' ? (getProductContent(id).gallery ?? []) : [];
       const images = product ? (product.category === 'drinks' ? [genImage(id), ...gallery.map(genImage)] : product.images.slice(0, 1)) : [];
       const pageImages = r === '/story' ? ['life-stoop', 'life-ice-stool'].map(genImage) : r === '/' ? ['life-booth-park-silom', 'life-hand-fizz'].map(genImage) : [];
@@ -286,11 +293,30 @@ async function main() {
     const loc = `${SITE}/th${r === '/' ? '' : r}`;
     entries.push({ loc, alternates: [{ lang: 'en', href: en }, { lang: 'th', href: loc }, { lang: 'x-default', href: en }] });
   }
+  if (catalog) {
+    for (const p of catalog.filter((x) => x.category === 'drinks')) {
+      const en = `${SITE}/product/${p.id}`;
+      const loc = `${SITE}/th/product/${p.id}`;
+      entries.push({ loc, alternates: [{ lang: 'en', href: en }, { lang: 'th', href: loc }, { lang: 'x-default', href: en }] });
+    }
+  }
   await writeFile(path.join(dist, 'sitemap.xml'), sitemapXml(entries));
   console.log(`[prerender] sitemap.xml: ${entries.length} urls`);
 
   await writeFile(path.join(dist, 'llms.txt'), llmsTxt(catalog, BLOG_SEO_META));
   console.log('[prerender] llms.txt generated from the catalog');
+
+  // One-file corpus for LLM crawlers that fetch llms.txt once and then want
+  // the content without following 70 links. Uses the same HTML -> Markdown
+  // converter as the edge content negotiation, so both stay consistent.
+  const fullMarkdown = renderedPages
+    .map(({ route, page }) => htmlToMarkdown(page, `${SITE}${route === '/' ? '' : route}`))
+    .join('\n\n---\n\n');
+  await writeFile(
+    path.join(dist, 'llms-full.txt'),
+    `# GingerBros — full site\n\nEvery prerendered English and Thai page in one Markdown file. Source: ${SITE}\n\n${fullMarkdown}\n`,
+  );
+  console.log(`[prerender] llms-full.txt: ${renderedPages.length} pages`);
 }
 
 main().catch((e) => {

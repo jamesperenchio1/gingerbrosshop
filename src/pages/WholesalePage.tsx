@@ -492,7 +492,7 @@ function WholesaleForm() {
               </Chip>
             ))}
           </div>
-          <p className="mt-4 font-body text-[12px] text-cream/55">
+          <p className="mt-4 font-body text-[12px] text-cream/75">
             {t('One case = {n} × 330 ml bottles.', { n: BOTTLES_PER_CASE })}
           </p>
         </section>
@@ -536,7 +536,7 @@ function WholesaleForm() {
             describedBy="wholesale-address-hint"
             className={INPUT}
           />
-          <p id="wholesale-address-hint" className="mt-1.5 font-body text-[12px] text-cream/55">
+          <p id="wholesale-address-hint" className="mt-1.5 font-body text-[12px] text-cream/75">
             {t('Search the building or street, pick a suggestion, then edit it freely.')}
           </p>
           <label htmlFor="wholesale-address-details" className="mt-3 mb-1.5 block font-body text-[13px] text-cream/70">
@@ -552,7 +552,7 @@ function WholesaleForm() {
             className={INPUT}
             aria-describedby="wholesale-address-details-hint"
           />
-          <p id="wholesale-address-details-hint" className="mt-1.5 font-body text-[12px] text-cream/55">
+          <p id="wholesale-address-details-hint" className="mt-1.5 font-body text-[12px] text-cream/75">
             {t('Anything the courier needs past the street address: floor, unit, gate code, who to ask for.')}
           </p>
         </section>
@@ -587,7 +587,7 @@ function WholesaleForm() {
                 : t('Request my quote')}
       </button>
       {(loading || redirecting) && (
-        <p className="text-center font-body text-[12px] text-cream/55">
+        <p className="text-center font-body text-[12px] text-cream/75">
           {t('Payment is handled by Stripe. Card and PromptPay accepted.')}
         </p>
       )}
@@ -701,7 +701,7 @@ export default function WholesalePage() {
               {t('Put GingerBros on your menu.')}
             </h1>
             <p className="font-body text-earth text-lg max-w-[600px] mx-auto leading-relaxed">
-              {t("Modern ginger drinks your guests haven't seen before. Great margins, reliable supply, and a drink people ask about by name.")}
+              {t("Real ginger drinks your guests haven't seen before. Great margins, reliable supply, and a drink people ask about by name.")}
             </p>
             <a
               href="#quote"

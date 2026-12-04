@@ -31,7 +31,7 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
   '/': {
     title: 'GingerBros | Ginger Fizz & Ginger Tea from Thailand',
     description:
-      'Modern ginger drinks made in Thailand. Ginger Fizz and Ginger Tea with fresh Thai ginger, real lime and low sugar. Order online, delivered nationwide.',
+      'Real ginger drinks made in Thailand. Ginger Fizz and Ginger Tea with fresh Thai ginger, real lime and low sugar. Order online, delivered nationwide.',
     titleTh: 'GingerBros | น้ำขิงซ่าและชาขิง ผลิตในไทย',
     descriptionTh: 'คิดแบบขิง ดื่มให้แตกต่าง น้ำขิงซ่าและชาขิงจากขิงไทยสด มะนาวแท้ หวานน้อย สั่งออนไลน์ส่งทั่วไทย',
   },
