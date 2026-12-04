@@ -46,7 +46,9 @@ jobs:
         run: npm run test:unit
 
   e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 does not support Ubuntu 26.04 yet; pin the runner until
+    # the dependency supports the newer image. ubuntu-latest moved to 26.04.
+    runs-on: ubuntu-24.04
     needs: check
     steps:
       - uses: actions/checkout@v4
