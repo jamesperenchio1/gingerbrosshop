@@ -166,7 +166,6 @@ const translations: Record<Locale, Record<string, string>> = {
     heroPerks: 'Free shipping over ฿500 · Cards & PromptPay · Delivered across Thailand',
     tickerExtra1: 'Made in Thailand',
     tickerExtra2: 'Best served ice cold',
-    tickerExtra3: "Not your grandma's ginger drink",
 
     // Lineup
     lineupLabel: 'MEET THE LINEUP',
@@ -428,7 +427,6 @@ const translations: Record<Locale, Record<string, string>> = {
     heroPerks: 'จัดส่งฟรีเมื่อซื้อเกิน ฿500 · รับบัตรและพร้อมเพย์ · ส่งทั่วไทย',
     tickerExtra1: 'ผลิตในประเทศไทย',
     tickerExtra2: 'อร่อยสุดตอนเย็นจัด',
-    tickerExtra3: 'ไม่ใช่น้ำขิงแบบที่บ้านยาย',
 
     // Lineup
     lineupLabel: 'ทำความรู้จัก',
