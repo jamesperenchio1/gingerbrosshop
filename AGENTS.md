@@ -26,6 +26,7 @@ Build gotchas:
 - **No hardcoded catalog.** Products, prices and images live in Stripe and are read via `/api/products`. Add/edit products in the Stripe Dashboard (`metadata.app_id`, `metadata.category` = `drinks` | `brewing-equipment`), then add editorial copy in `src/lib/productContent.ts`. Prices in docs rot — read them from Stripe, don't trust tables.
 - **No health claims.** Never write fermented/probiotic/gut/immunity. `tests/unit/brand-claims.test.ts` enforces it. Fizz = fresh Thai ginger, real lime, low sugar. Tea = the label's wording.
 - **Prebiotic fibre is the one allowed claim (owner-confirmed; both drinks come from the same batch).** Fizz: "3.5 g of prebiotic fibre per bottle". Tea: only "contains prebiotic fibre" (no figure) until its number is confirmed. Use those exact phrasings; the claims test allows nothing else and still blocks the word anywhere else (including meta/SEO text and Thai copy).
+- **Buying UI is shared, never forked by locale.** Thai and English product pages must both take prices, plans (`?plan=weekly|2week|monthly`) and cart lines from `resolvePlanPrice` + `buildCartItem` + `PlanPicker`. A page that adds to cart without plans is how Thai shoppers were shown a one-time ฿780 6-pack when they asked for a weekly subscription (Nov 2026, visitor #3). `tests/unit/plan-parity.test.ts` enforces it.
 - Never read `localStorage`/`window`/`Date` during render — prerendered HTML must equal the first client render, or hydration breaks. Restore in an effect (see `CartContext`, `I18nContext`, `Shop`).
 
 ## Architecture

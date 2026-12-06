@@ -8,7 +8,7 @@ import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, HAND_DELIVERED_FEE, CUR
 import { useI18n } from '@/context/I18nContext';
 import { optimizedImageUrl } from '@/lib/image';
 import { thumbUrl } from '@/lib/productImages';
-import { useCatalog, stockStatus } from '@/lib/catalog';
+import { useCatalog, stockStatus, planKeyFromIntervalLabel } from '@/lib/catalog';
 import { useAddProduct } from '@/components/shop/useAddProduct';
 import InAppBrowserHint from '@/components/InAppBrowserHint';
 import type { CartItem } from '@/types/cart';
@@ -367,7 +367,7 @@ export default function CartDrawer() {
                         </button>
                         {item.isSubscription && (
                           <span className="inline-block mt-1 font-body font-semibold text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-deep-brown text-cream">
-                            {item.interval}
+                            {(() => { const key = planKeyFromIntervalLabel(item.interval); return key ? t(key) : item.interval; })()}
                           </span>
                         )}
                       </div>

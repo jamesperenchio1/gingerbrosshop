@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import SEO from '@/components/SEO';
 import ResponsiveImage from '@/components/ResponsiveImage';
 import PackPicker from '@/components/shop/PackPicker';
-import { useAddProduct } from '@/components/shop/useAddProduct';
+import PlanPicker from '@/components/shop/PlanPicker';
+import { useCart } from '@/context/CartContext';
 import { useI18n } from '@/context/I18nContext';
-import { stockStatus, useCatalog } from '@/lib/catalog';
+import { defaultPrice, planName, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
+import { buildCartItem } from '@/lib/cartItem';
 import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drinks';
 
 /**
@@ -13,14 +15,21 @@ import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drink
  *
  * The full ProductDetail page is English-only editorial content. Rather than
  * showing Thai shoppers an English page, this renders the parts that matter for
- * buying: photo, Thai name, Thai description, pack choice, price and add to cart.
+ * buying: photo, Thai name, Thai description, purchase options, pack choice,
+ * price and add to cart.
+ *
+ * Commerce is NOT forked: plans come from PlanPicker and cart lines from
+ * buildCartItem, exactly as on ProductDetail. A Thai shopper clicking "set up a
+ * subscription" must be able to buy that subscription, not a one-time bottle.
  */
 export default function ThaiProductPage() {
   const { id = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const { t } = useI18n();
   const { products, loading } = useCatalog();
-  const add = useAddProduct();
+  const { addItem } = useCart();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
 
   const product = products.find((p) => p.id === id);
@@ -84,6 +93,12 @@ export default function ThaiProductPage() {
     );
   }
 
+  const pickedPrice = selectedPriceId
+    ? selected.product.prices.find((p) => p.priceId === selectedPriceId)
+    : undefined;
+  const price: CatalogPrice | undefined =
+    pickedPrice ?? resolvePlanPrice(selected.product, searchParams.get('plan')) ?? defaultPrice(selected.product);
+
   const stock = stockStatus(selected.product);
   const out = stock === 'out_of_stock';
   const name = t(selected.product.name);
@@ -97,10 +112,10 @@ export default function ThaiProductPage() {
   const image = selected.product.images?.[0];
 
   const onAdd = () => {
-    if (add(selected.product)) {
-      setAdded(true);
-      window.setTimeout(() => setAdded(false), 1200);
-    }
+    if (!price || out) return;
+    addItem(buildCartItem({ product: selected.product, price, variant: selected.product.id }));
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 1200);
   };
 
   return (
@@ -120,7 +135,7 @@ export default function ThaiProductPage() {
           brand: { '@type': 'Brand', name: 'GingerBros' },
           offers: {
             '@type': 'Offer',
-            price: selected.price,
+            price: price?.unitAmount,
             priceCurrency: 'THB',
             availability: out ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
           },
@@ -164,18 +179,30 @@ export default function ThaiProductPage() {
               </div>
 
               <div className="flex items-end gap-3">
-                <p className="font-display text-3xl font-bold text-deep-brown">฿{selected.price}</p>
+                <p className="font-display text-3xl font-bold text-deep-brown">฿{price?.unitAmount}</p>
                 <p className="pb-1 font-body text-sm text-earth">
-                  {selected.bottles} × 330ml · ฿{selected.perBottle.toFixed(0)} {t('perBottle')}
+                  {price?.recurring ? planName(price, t) : `${selected.bottles} × 330ml · ฿${selected.perBottle.toFixed(0)} ${t('perBottle')}`}
                 </p>
               </div>
 
-              <PackPicker
-                options={options}
-                value={index}
-                onChange={(next) => setSelectedId(options[next]?.product.id ?? null)}
-                label={`${name}: ${t('packSize')}`}
+              <PlanPicker
+                product={selected.product}
+                selectedPriceId={price?.priceId ?? ''}
+                onSelect={setSelectedPriceId}
               />
+
+              {/* Each pack is its own product, so a pack choice is one-time only. */}
+              {!price?.recurring && (
+                <PackPicker
+                  options={options}
+                  value={index}
+                  onChange={(next) => {
+                    setSelectedId(options[next]?.product.id ?? null);
+                    setSelectedPriceId(null);
+                  }}
+                  label={`${name}: ${t('packSize')}`}
+                />
+              )}
 
               <button
                 type="button"

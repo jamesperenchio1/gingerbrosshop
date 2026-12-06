@@ -114,7 +114,7 @@ export default function Navigation() {
             )}
           </button>
           <span aria-live="polite" className="sr-only">
-            {totalItems > 0 ? `${totalItems} item${totalItems === 1 ? '' : 's'} in cart` : ''}
+            {totalItems > 0 ? t(totalItems === 1 ? 'cartCountOne' : 'cartCountMany', { count: totalItems }) : ''}
           </span>
 
           <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
