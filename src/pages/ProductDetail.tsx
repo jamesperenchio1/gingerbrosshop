@@ -1,13 +1,14 @@
 import { drinkSeo } from '@/lib/seoMeta';
 import { useState, useRef, useEffect, useMemo } from 'react';
-import { useParams, useSearchParams, useNavigate, useLocation, Link } from 'react-router';
+import { useParams, useNavigate, useLocation, Link } from 'react-router';
 import { useCart } from '@/context/CartContext';
 import { toast } from 'sonner';
 import { PlusIcon, MinusIcon } from '@/components/Icons';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import SEO from '@/components/SEO';
 import NotFound from '@/pages/NotFound';
-import { useCatalog, defaultPrice, bottleCounts, intervalLabel, oneTimePrice, planName, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
+import { useCatalog, defaultPrice, bottleCounts, intervalLabel, oneTimePrice, planName, planParam, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
+import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
@@ -216,7 +217,7 @@ function MixStrip({ products, currentId }: { products: CatalogProduct[]; current
 
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
+  const { plan, setPlanParam } = usePlanQuery();
   const { addItem } = useCart();
   // Depends on the visitor's clock, so it can't be part of the prerendered HTML.
   const [deliveryEstimate, setDeliveryEstimate] = useState('');
@@ -282,7 +283,7 @@ export default function ProductDetail() {
   const oneTimeForProduct = product ? oneTimePrice(product) : undefined;
   const selectedPrice = (() => {
     if (!product) return undefined;
-    const planPrice = resolvePlanPrice(product, searchParams.get('plan'));
+    const planPrice = resolvePlanPrice(product, plan);
     if (!selectedPriceId) return planPrice;
     return product.prices.find((p) => p.priceId === selectedPriceId) ?? planPrice;
   })();
@@ -808,7 +809,11 @@ export default function ProductDetail() {
               <PlanPicker
                 product={product}
                 selectedPriceId={selectedPrice.priceId}
-                onSelect={setSelectedPriceId}
+                onSelect={(priceId) => {
+                  setSelectedPriceId(priceId);
+                  const price = product.prices.find((p) => p.priceId === priceId);
+                  setPlanParam(price ? planParam(price) : null);
+                }}
                 className="mb-8"
               />
             )}

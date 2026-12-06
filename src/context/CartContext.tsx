@@ -60,13 +60,23 @@ export function clearPersistedCart(keep?: (item: CartItem) => boolean): CartItem
 export function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
     case 'ADD_ITEM': {
-      const existing = state.items.find(item => item.id === action.payload.id);
+      const incoming = action.payload;
+      // One subscription per product. Switching a drink from weekly to monthly
+      // replaces the line instead of stacking a second cadence: Stripe rejects
+      // mixed recurring intervals in a single subscription session, so a cart
+      // with both could never check out.
+      const items = incoming.isSubscription && incoming.productId
+        ? state.items.filter(item =>
+            !(item.isSubscription && item.productId === incoming.productId && item.id !== incoming.id)
+          )
+        : state.items;
+      const existing = items.find(item => item.id === incoming.id);
       if (existing) {
         return {
           ...state,
-          items: state.items.map(item =>
-            item.id === action.payload.id
-              ? { ...item, quantity: item.quantity + action.payload.quantity }
+          items: items.map(item =>
+            item.id === incoming.id
+              ? { ...item, quantity: item.quantity + incoming.quantity }
               : item
           ),
           isOpen: true,
@@ -74,7 +84,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       }
       return {
         ...state,
-        items: [...state.items, action.payload],
+        items: [...items, incoming],
         isOpen: true,
       };
     }

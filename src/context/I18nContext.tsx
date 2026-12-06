@@ -112,6 +112,18 @@ const translations: Record<Locale, Record<string, string>> = {
     undo: 'Undo',
     genericError: 'Something went wrong. Please try again.',
     inAppBrowserHint: 'Trouble checking out? Tap ••• and choose "Open in browser".',
+    checkoutErrorMixedIntervals: 'Those subscriptions bill on different schedules. Please check out one schedule at a time.',
+    checkoutErrorMixedTypes: 'One-time items and subscriptions have to be paid for separately.',
+    checkoutErrorCod: 'Subscriptions need card payment. Cash on delivery is only for one-time orders.',
+    checkoutErrorUnavailable: 'Something in your cart is no longer available. Please remove it and try again.',
+    checkoutErrorRateLimited: 'Too many attempts. Please wait a minute and try again.',
+    giftToggle: 'This is a gift',
+    giftRecipientName: 'Recipient name',
+    giftRecipientEmail: 'Recipient email',
+    giftMessage: 'Gift message',
+    giftMessageOptional: 'Gift message (optional)',
+    giftEmailInvalid: "That recipient email doesn't look right. Please check it.",
+    quantityLabel: 'Quantity',
 
     // Delivery estimate. `{date}` is formatted per locale, so Thai gets Thai
     // weekdays and months rather than an English date inside Thai copy.
@@ -386,6 +398,18 @@ const translations: Record<Locale, Record<string, string>> = {
     undo: 'เลิกทำ',
     genericError: 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง',
     inAppBrowserHint: 'ชำระเงินไม่สำเร็จ? แตะ ••• แล้วเลือก "เปิดในเบราว์เซอร์"',
+    checkoutErrorMixedIntervals: 'การสมัครรับในตะกร้าคิดเงินคนละรอบ กรุณาชำระแยกรอบ',
+    checkoutErrorMixedTypes: 'สินค้าซื้อครั้งเดียวและการสมัครรับต้องชำระแยกกัน',
+    checkoutErrorCod: 'การสมัครรับต้องชำระด้วยบัตรเท่านั้น เก็บเงินปลายทางใช้ได้กับสินค้าซื้อครั้งเดียว',
+    checkoutErrorUnavailable: 'มีสินค้าในตะกร้าที่ไม่พร้อมขายแล้ว กรุณาลบออกแล้วลองใหม่',
+    checkoutErrorRateLimited: 'ทำรายการบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+    giftToggle: 'นี่คือของขวัญ',
+    giftRecipientName: 'ชื่อผู้รับ',
+    giftRecipientEmail: 'อีเมลผู้รับ',
+    giftMessage: 'ข้อความของขวัญ',
+    giftMessageOptional: 'ข้อความของขวัญ (ไม่บังคับ)',
+    giftEmailInvalid: 'อีเมลผู้รับไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง',
+    quantityLabel: 'จำนวน',
 
     // Delivery estimate (Thai)
     deliverByNow: 'สั่งเลย รับของภายใน {date}',
