@@ -43,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       localOrder = await getOrderBySessionId(sessionId);
     } catch (err) {
-      captureServerException(err instanceof Error ? err : new Error(String(err)), 'system:order-details', {
+      await captureServerException(err instanceof Error ? err : new Error(String(err)), 'system:order-details', {
         context: 'localOrderLookup',
         session_id: sessionId,
       });
@@ -119,7 +119,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
     console.error('[order-details]', err);
-    captureServerException(err instanceof Error ? err : new Error(String(err)), 'system:order-details', {
+    await captureServerException(err instanceof Error ? err : new Error(String(err)), 'system:order-details', {
       context: 'retrieveSession',
       session_id: sessionId,
     });

@@ -48,15 +48,6 @@ export async function captureServerEvent(
   ]);
 }
 
-/** Fire-and-forget variant for non-critical paths. */
-export function captureServerEventSoon(
-  event: string,
-  distinctId: string,
-  properties: ServerEventProperties = {},
-): void {
-  void captureServerEvent(event, distinctId, properties);
-}
-
 /**
  * Build a stable anonymous id from the request when no email is known yet.
  * Hashed so raw IPs never reach PostHog.
@@ -72,14 +63,15 @@ export function anonymousId(req: { headers?: Record<string, string | string[] | 
 }
 
 /**
- * Report a server-side exception to PostHog Error Tracking. Fire-and-forget:
- * a failing analytics call must never mask the real error.
+ * Report a server-side exception to PostHog Error Tracking. Awaited by
+ * handlers so the event survives the function freeze; it can never throw, so
+ * a failing analytics call cannot mask the real error.
  */
-export function captureServerException(
+export async function captureServerException(
   error: unknown,
   distinctId: string,
   properties: ServerEventProperties = {},
-): void {
+): Promise<void> {
   if (!KEY) return;
   const err = error instanceof Error ? error : new Error(String(error));
   const frames = (err.stack ?? '')
@@ -87,7 +79,7 @@ export function captureServerException(
     .slice(1, 25)
     .map((line) => ({ platform: 'custom', raw: line.trim() }));
 
-  captureServerEventSoon('$exception', distinctId || 'server', {
+  await captureServerEvent('$exception', distinctId || 'server', {
     ...properties,
     $exception_level: 'error',
     $exception_list: [

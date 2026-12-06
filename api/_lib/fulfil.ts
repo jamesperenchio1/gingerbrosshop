@@ -14,7 +14,7 @@ import {
 } from './email.js';
 import { sendOrQueue } from './mailer.js';
 import { sendMetaPurchaseEvents } from './handlers/metaCapi.js';
-import { captureServerEventSoon, captureServerException } from './posthog.js';
+import { captureServerEvent, captureServerException } from './posthog.js';
 import { claimOnce, releaseClaim } from './idempotency.js';
 
 /** Stripe considers these fully settled: `paid`, or no money owed (100% off). */
@@ -25,10 +25,10 @@ export function isSettled(session: { payment_status?: string | null }): boolean 
 }
 
 /** One server-side error report, so a silent catch never stays silent. */
-export function report(source: string, context: string, err: unknown): void {
+export async function report(source: string, context: string, err: unknown): Promise<void> {
   console.error(`[${source}] ${context}:`, err);
   try {
-    captureServerException(err instanceof Error ? err : new Error(String(err)), `system:${source}`, {
+    await captureServerException(err instanceof Error ? err : new Error(String(err)), `system:${source}`, {
       context,
     });
   } catch {
@@ -41,7 +41,7 @@ export async function loadLineItems(stripe: Stripe, sessionId: string): Promise<
     const items = await stripe.checkout.sessions.listLineItems(sessionId, { limit: 100 });
     return items.data;
   } catch (err) {
-    report('fulfil', 'listLineItems', err);
+    await report('fulfil', 'listLineItems', err);
     return [];
   }
 }
@@ -107,14 +107,14 @@ export async function fulfilPaidOrder(
     try {
       await markCartRecovered(order.customerEmail);
     } catch (err) {
-      report('fulfil', 'markCartRecovered', err);
+      await report('fulfil', 'markCartRecovered', err);
     }
   }
 
   // 2. Authoritative purchase analytics. `$insert_id` dedupes against the
   //    client-side event on the success page and against Stripe redeliveries.
   const analyticsDistinctId = order.customerEmail || `session:${sid}`;
-  captureServerEventSoon('purchase', analyticsDistinctId, {
+  await captureServerEvent('purchase', analyticsDistinctId, {
     $insert_id: `${sid}-purchase`,
     order_id: sid,
     session_id: sid,
@@ -137,7 +137,7 @@ export async function fulfilPaidOrder(
     payment_method: session.payment_method_types?.[0] ?? null,
   });
   if (order.mode === 'subscription') {
-    captureServerEventSoon('subscription_created', analyticsDistinctId, {
+    await captureServerEvent('subscription_created', analyticsDistinctId, {
       $insert_id: `${sid}-subscription`,
       subscription_id: order.subscriptionId ?? sid,
       order_id: sid,
@@ -172,7 +172,7 @@ export async function fulfilPaidOrder(
         await consumeCredit(creditEmail, creditApplied);
       } catch (err) {
         await releaseClaim(key);
-        report('fulfil', 'consumeCredit', err);
+        await report('fulfil', 'consumeCredit', err);
         failures.push('consumeCredit');
       }
     }
@@ -197,12 +197,12 @@ export async function fulfilPaidOrder(
       );
       if (outcome === 'lost') {
         await releaseClaim(key);
-        report('fulfil', 'sellerNotification', new Error('Seller notification could neither be sent nor queued'));
+        await report('fulfil', 'sellerNotification', new Error('Seller notification could neither be sent nor queued'));
         failures.push('sellerNotification');
       }
     }
   } else {
-    report(
+    await report(
       'fulfil',
       'sellerNotification',
       new Error('RESEND_API_KEY or SELLER_EMAIL is not configured; no one was told about this order'),
@@ -232,7 +232,7 @@ export async function fulfilPaidOrder(
       );
       if (outcome === 'lost') {
         await releaseClaim(key);
-        report('fulfil', 'giftEmail', new Error('Gift email could neither be sent nor queued'));
+        await report('fulfil', 'giftEmail', new Error('Gift email could neither be sent nor queued'));
         failures.push('giftEmail');
       }
     }
@@ -257,7 +257,7 @@ export async function fulfilPaidOrder(
         }
       } catch (err) {
         await releaseClaim(key);
-        report('fulfil', 'referralReward', err);
+        await report('fulfil', 'referralReward', err);
         failures.push('referralReward');
       }
     }

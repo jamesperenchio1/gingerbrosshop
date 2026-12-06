@@ -116,7 +116,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const owner = (SELLER_EMAIL || 'gingerbros.brew@gmail.com').toLowerCase();
   // Alerting the owner about mail that could not reach the owner would loop.
   if (recipients.some((r) => r.toLowerCase() === owner) || data.subject?.startsWith(ALERT_PREFIX)) {
-    captureServerException(new Error(`${problem}: owner alert address`), 'email', { subject: data.subject });
+    await captureServerException(new Error(`${problem}: owner alert address`), 'email', { subject: data.subject });
     console.error(`${problem} on mail to the alert address:`, data.subject);
     res.status(200).json({ logged: true });
     return;
@@ -142,7 +142,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Forget that we saw it, and fail the request so Resend delivers it again.
     await redis.del(seenKey);
     console.error('Delivery alert failed:', err);
-    captureServerException(err, 'email', { context: 'delivery-alert' });
+    await captureServerException(err, 'email', { context: 'delivery-alert' });
     res.status(500).json({ error: 'Alert not sent' });
     return;
   }

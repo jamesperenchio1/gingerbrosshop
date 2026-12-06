@@ -1,6 +1,6 @@
 # GingerBros Shop — Developer Reference
 
-> Last updated: 2026-08-10  
+> Last updated: 2026-12-06  
 > This file documents the Stripe setup, product catalog, checkout logic, and key integration points. **Read this before making commerce changes.**
 
 ---
@@ -24,10 +24,17 @@ All products live in Stripe. The `/api/products` endpoint fetches active prices 
 | Product | Stripe Product ID | Price ID | Price | app_id | Category |
 |---------|-------------------|----------|-------|--------|----------|
 | Ginger Fizz (single) | `prod_Ui5xhllgZN1b7a` | `price_1Tj1Gj4xTvnGlHCDPTwOQhDd` | ฿140 | `ginger-fizz` | drinks |
-| Ginger Fizz 6-Pack | `prod_V2i9wXUip8ceFL` | `price_1U2clC4xTvnGlHCDTrZDeuLU` | **฿750** | `ginger-fizz-6pack` | drinks |
 | — Weekly Sub | same product | `price_1TjER74xTvnGlHCDel4GYtWi` | ฿119/wk | `unpasteurized-sub-week` | drinks |
 | — 2-Week Sub | same product | `price_1TjERe4xTvnGlHCDjakpfS8d` | ฿126/2wk | `unpasteurized-sub-2week` | drinks |
 | — Monthly Sub | same product | `price_1TjES84xTvnGlHCDwm6JEuer` | ฿133/mo | `unpasteurized-sub-month` | drinks |
+| Ginger Fizz 6-Pack | `prod_V2i9wXUip8ceFL` | `price_1UXM544xTvnGlHCDpNA5r549` | ฿780 | `ginger-fizz-6pack` | drinks |
+| — Weekly Sub | same product | `price_1UACQg4xTvnGlHCDv0ijdOPx` | ฿680/wk | — | drinks |
+| — 2-Week Sub | same product | `price_1UACQn4xTvnGlHCD4PPtcuJK` | ฿720/2wk | — | drinks |
+| — Monthly Sub | same product | `price_1UACQw4xTvnGlHCDtS2HGpJW` | ฿760/mo | — | drinks |
+
+Ginger Tea and Ginger Tea 6-Pack carry the same four shapes (one-time, weekly,
+2-weekly, monthly). Read the live `/api/products` for current ids and amounts —
+this table rots, the API does not.
 
 ### Delivery Fee Prices (Subscriptions only)
 
@@ -103,12 +110,30 @@ hidden:            "true"   ← Set to hide from catalog (e.g. delivery fees)
 
 ### Key Rules
 
-- **No mixing one-time + subscription items** — Stripe Checkout limitation
-- **COD not available for subscriptions**
-- **Free shipping** at ฿500 subtotal (standard delivery)
+- **No mixing one-time + subscription items** — Stripe Checkout limitation. The
+  drawer splits the cart into two sessions (`splitCheckout: true` on the first,
+  success URL carries `&pending_subscription=1`); `/order/success` offers
+  "Continue to Subscription Checkout" for the second leg.
+- **One billing cadence per session** — Stripe cannot put two recurring
+  intervals in one subscription. `cartReducer` replaces a drink's existing
+  subscription line when another plan is added, and the API still refuses a
+  mixed-cadence cart with `400 code: MIXED_SUBSCRIPTION_INTERVALS`. Same-cadence
+  multi-item carts (weekly fizz + weekly tea) are fine.
+- **COD not available for subscriptions** (`COD_SUBSCRIPTION`) and not for
+  hand-delivery of a subscription.
+- **Free shipping** at ฿500 subtotal (standard delivery).
+- **Standard delivery is free on subscriptions.** `SUBSCRIPTION_DELIVERY_FEE`
+  is `0` and no recurring delivery line is added. Only the premium
+  hand-delivered upgrade bills, as an inline recurring `price_data` line of
+  ฿5,000.
 - **Cold-chain delivery** available when cart contains ginger fizz products (`ginger-fizz` or `ginger-fizz-6pack`)
-- **Subscription delivery fee** auto-added as recurring line item (Stripe doesn't support `shipping_options` in subscription mode)
+- **Gifts + subscriptions** are supported: `giftInfo` (recipient email/name/message)
+  is accepted on either mode; the recipient gets the delivery email.
 - **Store credit** (box-return) auto-applied via dynamic coupon if customer email has credit balance
+- **Error codes** returned as `{ error, code }` so the client can translate:
+  `CART_EMPTY`, `CART_TOO_LARGE`, `GIFT_EMAIL_INVALID`, `ITEM_UNAVAILABLE`,
+  `MIXED_ONE_TIME_AND_SUBSCRIPTION`, `MIXED_SUBSCRIPTION_INTERVALS`,
+  `COD_SUBSCRIPTION`, `RATE_LIMITED`, `SERVER`.
 
 ### Shipping Rates
 
@@ -127,8 +152,7 @@ If the new product needs special checkout behavior (shipping, subscriptions, etc
 // For cold-chain shipping eligibility
 const hasGingerFizz = items.some(i => i.productId === 'ginger-fizz' || i.productId === 'your-new-id');
 
-// For subscription delivery fee
-const hasGingerFizzSub = recurringCount > 0 && items.some(i => i.productId === 'ginger-fizz' || i.productId === 'your-new-id');
+// For a subscription-only shipping rule (currently none: delivery is free)
 ```
 
 ---
@@ -293,6 +317,6 @@ Set `metadata.hidden = "true"` on the Stripe Product.
 ## Notes
 
 - The site uses **Thai Baht (THB)** with amounts in **satang** (1 THB = 100 satang) for Stripe
-- Subscription products are attached to the **single bottle product** (`prod_Ui5xhllgZN1b7a`) — the 6-pack is one-time only
+- Every drink (single bottle and 6-pack) has one-time, weekly, 2-weekly and monthly prices; the English and Thai product pages share `PlanPicker` + `buildCartItem` + `resolvePlanPrice`
 - The `app_id` on the single bottle is `ginger-fizz` but its prices use `unpasteurized` / `unpasteurized-sub-*` for historical reasons
 - All checkout sessions redirect to `/order/success?session_id={CHECKOUT_SESSION_ID}`

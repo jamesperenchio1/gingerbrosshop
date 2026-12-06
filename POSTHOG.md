@@ -61,9 +61,11 @@ Imports: `captureEvent`, `capturePageView`, `identifyUser`, `resetUser` from
 Vercel freezes a function once the response is sent, so background flushing is
 unreliable. `captureServerEvent()` creates a short-lived `posthog-node` client
 with `flushAt: 1`, sends, shuts down, and races a 1.5 s timeout — analytics can
-never fail or noticeably slow a request. `captureServerEventSoon()` is the
-fire-and-forget variant (webhook only). `anonymousId(req)` hashes the client IP
-so pre-login events still have a stable distinct id without storing raw IPs.
+never fail or noticeably slow a request. Every server capture is **awaited**
+before the handler responds: a fire-and-forget call is frozen with the function
+and silently lost, which is exactly how `purchase` went missing. There is no
+`captureServerEventSoon()` any more. `anonymousId(req)` hashes the client IP so
+pre-login events still have a stable distinct id without storing raw IPs.
 
 ## Event catalogue
 
@@ -78,6 +80,7 @@ twins of server events — PostHog will show duplicates.
 | `product_list_viewed` | `sections/Shop.tsx` | `variant`, `product_count`, `product_ids`, `categories` |
 | `shop_tab_changed` | `sections/Shop.tsx` | `tab` |
 | `product_viewed` | `pages/ProductDetail.tsx` | `product_id`, `product_name`, `category`, `price`, `stock_status`, `badge` |
+| `product_card_clicked` | `components/shop/DrinkCard.tsx`, `CompactCard.tsx` | `product_id`, `product_name`, `value`, `pack_bottles` (DrinkCard), `surface` (`shop_page`/`home`/`bundle_grid`/`compact_grid`) |
 | `product_option_selected` | `pages/ProductDetail.tsx` | `product_id`, `price_id`, `nickname`, `price`, `is_subscription`, `subscription_interval` |
 | `buy_now_clicked` | `pages/ProductDetail.tsx` | `product_id`, `price_id`, `quantity`, `value`, `is_subscription`, `is_gift` |
 | `add_to_cart` | `CartContext.tsx` | `product_id`, `price_id`, `quantity`, `price`, `value`, `is_subscription`, `is_gift` |
@@ -99,6 +102,8 @@ twins of server events — PostHog will show duplicates.
 | `promo_notice_viewed` | `components/PromoNotice.tsx` | `promo_code`, `percent_off`, `amount_off` |
 | `newsletter_signup_started` | `components/Newsletter.tsx` | `verification_required` |
 | `article_viewed` | `pages/BlogPage.tsx` | `article_slug`, `article_title`, `article_category`, `article_author` |
+| `banner_viewed` | `components/AnnouncementBar.tsx` | `banner` (`site-banner`), `locale` |
+| `banner_dismissed` | `components/AnnouncementBar.tsx` | `banner` (`site-banner`), `locale` |
 | `language_switched` | `sections/Navigation.tsx` | `from`, `to` |
 | `locale_prompt_shown` | `components/LocalePrompt.tsx` | `path`, `surface` (`locale_prompt`) |
 | `locale_prompt_accepted` | `components/LocalePrompt.tsx` | `surface` (`locale_prompt`) |
@@ -116,11 +121,12 @@ and link-page signups.
 
 | Event | Handler | Distinct id | Key properties |
 |---|---|---|---|
-| `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | `session_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `delivery_method`, `contents`, `value`, `is_prefetch` |
+| `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | `session_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `delivery_method`, `contents`, `value`, `has_gift`, `has_subscription`, `split_checkout`, `is_prefetch` |
 | `purchase` | `api/webhook.ts` (Stripe) | email, else `session:<id>` | `$insert_id "<session>-purchase"`, `order_id`, `revenue`, `currency`, `contents`, `mode`, `is_subscription`, `is_gift` |
 | `subscription_created` | `api/webhook.ts` | same | `$insert_id "<session>-subscription"`, `subscription_id`, `revenue`, `currency` |
 | `newsletter_subscribed` | `handlers/subscribe.ts` | email | `verification_required` |
 | `newsletter_verified` | `handlers/verify-email.ts` | email | `promo_code_sent` |
+| `newsletter_unsubscribed` | `handlers/unsubscribe.ts` | email | — |
 | `wholesale_inquiry_submitted` | `handlers/wholesale.ts` | email | `business_name`, `has_phone`, `sample_pack`, `payment_link` |
 | `wholesale_sample_shipping_paid` | `api/webhook.ts` | email | `$insert_id "<session>-sample-shipping-paid"`, `ref`, `value`, `currency` |
 | `stock_alert_signup` | `handlers/stock-alert.ts` | email | `product_id` |
@@ -158,6 +164,11 @@ They only deduplicate if the two share a `distinct_id` as well, which is why
 ## Useful insights to create
 
 - Funnel: `product_viewed` → `add_to_cart` → `checkout_started` → `purchase`
+- Subscription funnel: `add_to_cart` filtered to `is_subscription: true` →
+  `checkout_session_created` (`mode: subscription`, `is_prefetch` false) →
+  `subscription_created`. A mixed cart pays in two sessions, so a
+  `checkout_session_created` with `split_checkout: true` is the one-time leg —
+  do not read it as the whole order.
   (break down by `product_id`, `source`, `referral_code`).
 - Revenue trend from `purchase` (`revenue` property), split by
   `is_subscription`.

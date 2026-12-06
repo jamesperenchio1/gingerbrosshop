@@ -22,7 +22,7 @@ const m = vi.hoisted(() => {
     sendOrQueue: vi.fn(async () => 'sent'),
     getResend: vi.fn(() => ({ emails: { send: vi.fn() } })),
     sendMetaPurchaseEvents: vi.fn(async () => {}),
-    captureServerEventSoon: vi.fn(),
+    captureServerEvent: vi.fn(async () => {}),
     captureServerException: vi.fn(),
     addCredit: vi.fn(async () => {}),
     consumeCredit: vi.fn(async () => {}),
@@ -79,7 +79,7 @@ vi.mock('../../api/_lib/handlers/metaCapi.js', () => ({
 }));
 
 vi.mock('../../api/_lib/posthog.js', () => ({
-  captureServerEventSoon: m.captureServerEventSoon,
+  captureServerEvent: m.captureServerEvent,
   captureServerException: m.captureServerException,
 }));
 
@@ -217,7 +217,7 @@ beforeEach(() => {
   m.getReferralOwner.mockResolvedValue('owner@example.com');
   m.recordReferralUsage.mockReset();
   m.recordReferralUsage.mockResolvedValue(true);
-  m.captureServerEventSoon.mockClear();
+  m.captureServerEvent.mockClear();
   m.captureServerException.mockClear();
   m.sendMetaPurchaseEvents.mockClear();
 });
@@ -269,7 +269,7 @@ describe('webhook handler', () => {
     expect(m.sendOrQueue).not.toHaveBeenCalled();
     expect(m.addCredit).not.toHaveBeenCalled();
     expect(m.sendMetaPurchaseEvents).not.toHaveBeenCalled();
-    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+    expect(m.captureServerEvent).toHaveBeenCalledWith(
       'order_pending_payment',
       expect.any(String),
       expect.objectContaining({ order_id: 'cs_test_123' }),
@@ -287,7 +287,7 @@ describe('webhook handler', () => {
     expect(m.sendOrQueue.mock.calls[0][0]).toMatchObject({
       to: 'seller@gingerbrosshop.com',
     });
-    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+    expect(m.captureServerEvent).toHaveBeenCalledWith(
       'purchase',
       'buyer@example.com',
       expect.objectContaining({ $insert_id: 'cs_test_123-purchase' }),
@@ -356,7 +356,7 @@ describe('webhook handler', () => {
     expect((m.saveOrder.mock.calls[0][0] as Record<string, unknown>).status).toBe('failed');
     expect(m.sendOrQueue).toHaveBeenCalledOnce();
     expect(m.sendOrQueue.mock.calls[0][0].subject).toMatch(/Payment failed/i);
-    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+    expect(m.captureServerEvent).toHaveBeenCalledWith(
       'order_payment_failed',
       expect.any(String),
       expect.objectContaining({ order_id: 'cs_test_123' }),
@@ -401,7 +401,7 @@ describe('sample delivery payment', () => {
     expect(m.recordSamplePayment).toHaveBeenCalledWith(
       expect.objectContaining({ ref: 'A1B2C3', sessionId: 'cs_test_123', status: 'paid', amountMinor: 5000 }),
     );
-    expect(m.captureServerEventSoon).toHaveBeenCalledWith(
+    expect(m.captureServerEvent).toHaveBeenCalledWith(
       'wholesale_sample_shipping_paid',
       'buyer@example.com',
       expect.objectContaining({ ref: 'A1B2C3', value: 50 }),

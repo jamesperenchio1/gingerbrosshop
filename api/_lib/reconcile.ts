@@ -33,7 +33,7 @@ export interface ReconcileResult {
 export async function reconcilePayments(): Promise<ReconcileResult> {
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {
-    reportCronProblem('payment-reconcile', 'STRIPE_SECRET_KEY is not configured, so no payment can be checked');
+    await reportCronProblem('payment-reconcile', 'STRIPE_SECRET_KEY is not configured, so no payment can be checked');
     throw new Error('Stripe is not configured');
   }
 
@@ -43,7 +43,7 @@ export async function reconcilePayments(): Promise<ReconcileResult> {
   try {
     orders = await getOrders();
   } catch (err) {
-    reportCronProblem('payment-reconcile', 'Could not read the order store', {
+    await reportCronProblem('payment-reconcile', 'Could not read the order store', {
       error: err instanceof Error ? err.message : String(err),
     });
     throw new Error('Could not read orders');
@@ -82,10 +82,10 @@ export async function reconcilePayments(): Promise<ReconcileResult> {
   }
 
   if (problems.length > 0) {
-    reportCronProblem('payment-reconcile', `${problems.length} order(s) could not be reconciled`, { problems });
+    await reportCronProblem('payment-reconcile', `${problems.length} order(s) could not be reconciled`, { problems });
   }
   if (failed.length > 0) {
-    reportCronProblem('payment-reconcile', `${failed.length} paid order(s) failed fulfilment`, { failed });
+    await reportCronProblem('payment-reconcile', `${failed.length} paid order(s) failed fulfilment`, { failed });
   }
 
   return { checked, settled, failed, problems };
@@ -99,7 +99,7 @@ export async function reconcileQuietly(): Promise<ReconcileResult | null> {
   try {
     return await reconcilePayments();
   } catch (err) {
-    reportCronProblem('payment-reconcile', 'Reconciliation run failed', {
+    await reportCronProblem('payment-reconcile', 'Reconciliation run failed', {
       error: err instanceof Error ? err.message : String(err),
     });
     return null;

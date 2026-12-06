@@ -57,9 +57,9 @@ interface QueuedEmail {
   queuedAt: string;
 }
 
-function report(error: unknown, context: string, stage: string): void {
+async function report(error: unknown, context: string, stage: string): Promise<void> {
   console.error(`email ${stage} (${context}):`, error);
-  captureServerException(error, 'email', { context, stage });
+  await captureServerException(error, 'email', { context, stage });
 }
 
 /**
@@ -74,13 +74,13 @@ export async function sendOrQueue(
     await sendEmail(message);
     return 'sent';
   } catch (err) {
-    report(err, context, 'send failed');
+    await report(err, context, 'send failed');
     try {
       const item: QueuedEmail = { message, context, marketing, tries: 1, queuedAt: new Date().toISOString() };
       await Redis.fromEnv().rpush(OUTBOX_KEY, item);
       return 'queued';
     } catch (queueError) {
-      report(queueError, context, 'queue failed');
+      await report(queueError, context, 'queue failed');
       return 'lost';
     }
   }
@@ -108,7 +108,7 @@ export async function flushOutbox(max = 25): Promise<{ sent: number; requeued: n
         await redis.rpush(OUTBOX_KEY, { ...item, tries });
         result.requeued++;
       } else {
-        report(err, item.context, 'gave up');
+        await report(err, item.context, 'gave up');
         result.dropped++;
       }
       if (accountLimit) break;
@@ -127,7 +127,7 @@ export async function withUnsubscribe(message: Message): Promise<Message> {
   try {
     url = await unsubscribeUrl(message.to);
   } catch (err) {
-    report(err, 'unsubscribe-link', 'link failed');
+    await report(err, 'unsubscribe-link', 'link failed');
   }
   return {
     ...message,

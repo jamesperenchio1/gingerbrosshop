@@ -16,13 +16,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(405).json({ error: 'Method not allowed' });
     return;
   }
-  if (!requireCronAuth('payment-reconcile', req, res)) return;
+  if (!(await requireCronAuth('payment-reconcile', req, res))) return;
 
   try {
     const result = await reconcilePayments();
     res.status(result.failed.length > 0 ? 500 : 200).json(result);
   } catch (err) {
-    reportCronProblem('payment-reconcile', 'Reconciliation run failed', {
+    await reportCronProblem('payment-reconcile', 'Reconciliation run failed', {
       error: err instanceof Error ? err.message : String(err),
     });
     res.status(500).json({ error: 'Reconciliation failed' });
