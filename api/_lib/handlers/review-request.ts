@@ -51,8 +51,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Only Vercel Cron (Bearer CRON_SECRET) may trigger this.
-  if (!requireCronAuth('review-request', req, res)) return;
-  if (!requireEmail('review-request', res)) return;
+  if (!(await requireCronAuth('review-request', req, res))) return;
+  if (!(await requireEmail('review-request', res))) return;
 
   // Self-heal any order the webhook never settled. Non-fatal by design.
   await reconcileQuietly();
@@ -137,7 +137,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (failed > 0) {
-    reportCronProblem('review-request', `${failed} review request(s) failed`, { checked: orders.length, due: due.length, sent, failed });
+    await reportCronProblem('review-request', `${failed} review request(s) failed`, { checked: orders.length, due: due.length, sent, failed });
   }
 
   res.status(200).json({ checked: orders.length, due: due.length, sent, failed, outbox });

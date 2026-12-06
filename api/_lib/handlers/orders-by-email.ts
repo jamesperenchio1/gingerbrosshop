@@ -76,7 +76,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (err) {
     console.error('[orders-by-email]', err);
     try {
-      captureServerException(err, 'system:orders-by-email', { email });
+      await captureServerException(err, 'system:orders-by-email', { email });
     } catch {
       /* analytics must never mask the real error */
     }

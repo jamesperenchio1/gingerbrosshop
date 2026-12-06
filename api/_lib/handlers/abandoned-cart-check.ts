@@ -33,8 +33,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   // Only Vercel Cron (Bearer CRON_SECRET) may trigger this.
-  if (!requireCronAuth('abandoned-cart-check', req, res)) return;
-  if (!requireEmail('abandoned-cart-check', res)) return;
+  if (!(await requireCronAuth('abandoned-cart-check', req, res))) return;
+  if (!(await requireEmail('abandoned-cart-check', res))) return;
 
   // Stripe is the source of truth for payment status, so reconcile any order
   // still marked unpaid before doing the marketing work. Never fatal: a payment
@@ -50,7 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     carts = await getAllAbandonedCarts();
   } catch (err) {
-    reportCronProblem('abandoned-cart-check', 'Could not list abandoned carts', { error: String(err) });
+    await reportCronProblem('abandoned-cart-check', 'Could not list abandoned carts', { error: String(err) });
     res.status(500).json({ error: 'Could not list abandoned carts' });
     return;
   }
@@ -68,7 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       catalog = await priceCatalog();
     } catch (err) {
-      reportCronProblem('abandoned-cart-check', 'Could not load the Stripe catalog', { error: String(err) });
+      await reportCronProblem('abandoned-cart-check', 'Could not load the Stripe catalog', { error: String(err) });
       res.status(500).json({ error: 'Could not load the product catalog' });
       return;
     }
@@ -110,7 +110,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   if (failed > 0) {
-    reportCronProblem('abandoned-cart-check', `${failed} abandoned-cart email(s) failed`, { checked: carts.length, sent, failed });
+    await reportCronProblem('abandoned-cart-check', `${failed} abandoned-cart email(s) failed`, { checked: carts.length, sent, failed });
   }
 
   res.status(200).json({ checked: carts.length, sent, failed, outbox });

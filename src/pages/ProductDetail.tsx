@@ -723,7 +723,7 @@ export default function ProductDetail() {
 
             {/* Price + Stock */}
             <div className="flex items-center gap-4 mb-6">
-              <span className="font-display font-semibold text-deep-brown text-3xl">฿{selectedPrice.unitAmount}</span>
+              <span data-testid="product-price" className="font-display font-semibold text-deep-brown text-3xl">฿{selectedPrice.unitAmount}</span>
               {selectedPrice.recurring && (
                 <span className="font-body font-medium text-[15px] text-rust">{planName(selectedPrice, t)}</span>
               )}

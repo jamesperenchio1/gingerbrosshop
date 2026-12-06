@@ -72,9 +72,15 @@ Next.js+Stripe app); both have been deleted from disk.
 
 ## Out of scope
 
-- Checkout flow itself (`src/lib/checkout.ts`, `api/_lib/handlers/checkout.ts`) — already
-  solid: rate-limited, server-revalidates every price, guest checkout, gift + subscription
-  split handled well. No changes needed.
+- ~~Checkout flow itself — already solid, no changes needed.~~ **Retracted Dec 2026.**
+  The December audit found the opposite: the Thai product page could not sell a
+  subscription at all (a shopper asking for weekly was offered a one-time 6-pack),
+  two different billing cadences produced a 500 at `/api/checkout`, a pack switch
+  silently re-applied `?plan=`, plan URLs failed hydration, and `purchase` was
+  never captured because server events were fired without awaiting. All fixed —
+  see `GingerBros — Engineering Kanban` in the Obsidian vault and
+  `tests/unit/plan-parity.test.ts`, `tests/unit/checkout-cadence.test.ts`,
+  `tests/unit/posthog-server.test.ts`.
 - Shop listing has no search/sort/pagination, but the catalog is small enough that this
   isn't yet a real gap — noted for later if the catalog grows.
 

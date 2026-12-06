@@ -2,6 +2,7 @@ import { SUBSCRIPTION_DELIVERY_FEE } from '@/constants/store';
 import {
   oneTimePrice,
   planName,
+  planParam,
   savingsPercent,
   type CatalogProduct,
 } from '@/lib/catalog';
@@ -54,6 +55,7 @@ export default function PlanPicker({ product, selectedPriceId, onSelect, classNa
             <button
               key={p.priceId}
               type="button"
+              data-testid={`plan-${planParam(p) ?? 'one-time'}`}
               onClick={() => onSelect(p.priceId)}
               aria-pressed={isActive}
               className={`relative flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition-all ${isActive ? 'border-amber bg-amber/10' : 'border-soft-peach hover:border-amber/50'}`}

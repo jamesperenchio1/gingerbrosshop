@@ -14,10 +14,10 @@ import { captureServerException } from './posthog.js';
  */
 
 /** Log + report a cron configuration or run failure. Never throws. */
-export function reportCronProblem(name: string, message: string, properties: Record<string, unknown> = {}): void {
+export async function reportCronProblem(name: string, message: string, properties: Record<string, unknown> = {}): Promise<void> {
   console.error(`[cron:${name}] ${message}`);
   try {
-    captureServerException(new Error(message), `system:cron:${name}`, { cron: name, ...properties });
+    await captureServerException(new Error(message), `system:cron:${name}`, { cron: name, ...properties });
   } catch {
     // Reporting must never mask the original problem.
   }
@@ -27,10 +27,10 @@ export function reportCronProblem(name: string, message: string, properties: Rec
  * Returns true when the request really came from Vercel Cron. When the secret
  * is missing the run is impossible, so answer 500 (not 401) and report it.
  */
-export function requireCronAuth(name: string, req: VercelRequest, res: VercelResponse): boolean {
+export async function requireCronAuth(name: string, req: VercelRequest, res: VercelResponse): Promise<boolean> {
   const cronToken = process.env.CRON_SECRET;
   if (!cronToken) {
-    reportCronProblem(name, 'CRON_SECRET is not configured, so this schedule can never run');
+    await reportCronProblem(name, 'CRON_SECRET is not configured, so this schedule can never run');
     res.status(500).json({ error: 'Scheduled job is not configured' });
     return false;
   }
@@ -42,9 +42,9 @@ export function requireCronAuth(name: string, req: VercelRequest, res: VercelRes
 }
 
 /** Returns true when email can actually be sent; otherwise reports why not. */
-export function requireEmail(name: string, res: VercelResponse): boolean {
+export async function requireEmail(name: string, res: VercelResponse): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) {
-    reportCronProblem(name, 'RESEND_API_KEY is not configured, so no email can be sent');
+    await reportCronProblem(name, 'RESEND_API_KEY is not configured, so no email can be sent');
     res.status(500).json({ error: 'Email is not configured' });
     return false;
   }

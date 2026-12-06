@@ -80,7 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Feed PostHog Error Tracking from the one place every JSON endpoint funnels
     // through, then rethrow so Vercel still logs and returns its normal 500.
     const { captureServerException, anonymousId } = await import('./_lib/posthog.js');
-    captureServerException(error, anonymousId(req, 'api'), {
+    await captureServerException(error, anonymousId(req, 'api'), {
       route: `/api/${route}`,
       method: req.method,
     });

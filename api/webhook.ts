@@ -7,7 +7,7 @@ import { MAIL_FROM, FROM_EMAIL, MAIL_FROM_WEBSITE, SELLER_EMAIL, sellerNotificat
 import { getResend } from './_lib/email.js';
 import { getStockAlertSubscribers, removeStockAlertSubscriber } from './_lib/stockAlerts.js';
 import { sendOrQueue, withUnsubscribe } from './_lib/mailer.js';
-import { captureServerEventSoon } from './_lib/posthog.js';
+import { captureServerEvent } from './_lib/posthog.js';
 import { claimOnce, releaseClaim } from './_lib/idempotency.js';
 import { buildOrder, fulfilPaidOrder, isSettled, loadLineItems, report } from './_lib/fulfil.js';
 import { recordSamplePayment, type SampleStatus } from './_lib/samples.js';
@@ -62,7 +62,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const first = await Redis.fromEnv().set('rebuild-debounce', '1', { nx: true, ex: 120 });
       if (first) await fetch(process.env.VERCEL_DEPLOY_HOOK_URL, { method: 'POST', signal: AbortSignal.timeout(5000) });
     } catch (err) {
-      report('webhook', 'rebuildTrigger', err);
+      await report('webhook', 'rebuildTrigger', err);
     }
   }
 
@@ -89,7 +89,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
     } catch (err) {
-      report('webhook', 'backInStock', err);
+      await report('webhook', 'backInStock', err);
     }
   }
 
@@ -205,7 +205,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (receipt === 'lost') await releaseClaim(receiptKey);
       }
 
-      captureServerEventSoon(
+      await captureServerEvent(
         'wholesale_sample_shipping_paid',
         session.customer_details?.email ?? `session:${session.id}`,
         {
@@ -230,7 +230,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (err) {
       // The order store is the source of truth. Without it nothing downstream
       // can be trusted, so fail and let Stripe redeliver.
-      report('webhook', 'saveOrder', err);
+      await report('webhook', 'saveOrder', err);
       res.status(500).json({ error: 'Failed to persist order' });
       return;
     }
@@ -240,7 +240,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // settles. Record the order, but do not notify, grant credit or count a
       // purchase until `async_payment_succeeded` arrives (or the reconciliation
       // cron sees it settled).
-      captureServerEventSoon(
+      await captureServerEvent(
         event.type === 'checkout.session.async_payment_failed' ? 'order_payment_failed' : 'order_pending_payment',
         order.customerEmail || `session:${order.sessionId}`,
         {
