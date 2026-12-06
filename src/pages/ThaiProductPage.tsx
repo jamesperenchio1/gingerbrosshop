@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router';
 import SEO from '@/components/SEO';
 import ResponsiveImage from '@/components/ResponsiveImage';
 import PackPicker from '@/components/shop/PackPicker';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { useCart } from '@/context/CartContext';
 import { useI18n } from '@/context/I18nContext';
-import { defaultPrice, planName, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
+import { defaultPrice, planName, planParam, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
+import { usePlanQuery } from '@/lib/usePlanQuery';
+import { getDeliveryEstimate } from '@/constants/store';
+import { useProductReviews } from '@/lib/reviews';
 import { buildCartItem } from '@/lib/cartItem';
 import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drinks';
 
@@ -24,13 +27,40 @@ import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drink
  */
 export default function ThaiProductPage() {
   const { id = '' } = useParams();
-  const [searchParams] = useSearchParams();
+  const { plan, setPlanParam } = usePlanQuery();
   const { t } = useI18n();
   const { products, loading } = useCatalog();
   const { addItem } = useCart();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
+  const [quantity, setQuantity] = useState(1);
+  const [isGift, setIsGift] = useState(false);
+  const [giftName, setGiftName] = useState('');
+  const [giftEmail, setGiftEmail] = useState('');
+  const [giftMessage, setGiftMessage] = useState('');
+  const [deliveryEstimate, setDeliveryEstimate] = useState('');
+  const { reviews, average, count } = useProductReviews(id);
+
+  // Depends on the visitor's clock, so it is filled in after mount instead of
+  // during render (the prerendered HTML has no delivery date).
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const est = getDeliveryEstimate();
+      const date = est.date.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' });
+      setDeliveryEstimate(
+        est.afterCutoff
+          ? t('deliverByNow', { date })
+          : t('deliverByWithin', {
+              n: est.hours > 0
+                ? t('durationHours', { h: est.hours, m: est.minutes })
+                : t('durationMinutes', { m: est.minutes }),
+              date,
+            }),
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [t]);
 
   const product = products.find((p) => p.id === id);
   const kind = product ? drinkKind(product) : null;
@@ -97,7 +127,7 @@ export default function ThaiProductPage() {
     ? selected.product.prices.find((p) => p.priceId === selectedPriceId)
     : undefined;
   const price: CatalogPrice | undefined =
-    pickedPrice ?? resolvePlanPrice(selected.product, searchParams.get('plan')) ?? defaultPrice(selected.product);
+    pickedPrice ?? resolvePlanPrice(selected.product, plan) ?? defaultPrice(selected.product);
 
   const stock = stockStatus(selected.product);
   const out = stock === 'out_of_stock';
@@ -113,7 +143,18 @@ export default function ThaiProductPage() {
 
   const onAdd = () => {
     if (!price || out) return;
-    addItem(buildCartItem({ product: selected.product, price, variant: selected.product.id }));
+    addItem(buildCartItem({
+      product: selected.product,
+      price,
+      quantity,
+      variant: selected.product.id,
+      gift: {
+        isGift,
+        recipientName: giftName,
+        recipientEmail: giftEmail,
+        message: giftMessage,
+      },
+    }));
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1200);
   };
@@ -178,17 +219,28 @@ export default function ThaiProductPage() {
                 <p className="mt-3 font-body text-base leading-relaxed text-earth">{description}</p>
               </div>
 
-              <div className="flex items-end gap-3">
+              <div className="flex flex-wrap items-end gap-3">
                 <p className="font-display text-3xl font-bold text-deep-brown">฿{price?.unitAmount}</p>
                 <p className="pb-1 font-body text-sm text-earth">
                   {price?.recurring ? planName(price, t) : `${selected.bottles} × 330ml · ฿${selected.perBottle.toFixed(0)} ${t('perBottle')}`}
                 </p>
+                <span
+                  className={`mb-1 rounded-full px-2.5 py-1 font-body text-[11px] font-semibold ${
+                    out ? 'bg-rust/10 text-rust' : stock === 'low_stock' ? 'bg-amber/20 text-deep-brown' : 'bg-accent-green/10 text-green-ink'
+                  }`}
+                >
+                  {t(stock === 'out_of_stock' ? 'outOfStock' : stock === 'low_stock' ? 'lowStock' : 'inStock')}
+                </span>
               </div>
 
               <PlanPicker
                 product={selected.product}
                 selectedPriceId={price?.priceId ?? ''}
-                onSelect={setSelectedPriceId}
+                onSelect={(priceId) => {
+                  setSelectedPriceId(priceId);
+                  const price = selected.product.prices.find((p) => p.priceId === priceId);
+                  setPlanParam(price ? planParam(price) : null);
+                }}
               />
 
               {/* Each pack is its own product, so a pack choice is one-time only. */}
@@ -199,10 +251,38 @@ export default function ThaiProductPage() {
                   onChange={(next) => {
                     setSelectedId(options[next]?.product.id ?? null);
                     setSelectedPriceId(null);
+                    // Picking a pack means one-time: the plan in the URL must
+                    // not reappear and silently re-subscribe the new product.
+                    setPlanParam(null);
                   }}
                   label={`${name}: ${t('packSize')}`}
                 />
               )}
+
+              <div className="flex items-center gap-4">
+                <span className="font-body text-sm text-earth">{t('quantityLabel')}</span>
+                <div className="inline-flex items-center rounded-full border border-soft-peach">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    disabled={quantity <= 1}
+                    aria-label={t('decreaseQty', { name })}
+                    className="h-10 w-10 rounded-l-full font-body text-lg text-deep-brown disabled:text-earth/40"
+                  >
+                    −
+                  </button>
+                  <span aria-live="polite" className="w-8 text-center font-body font-semibold text-deep-brown">{quantity}</span>
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.min(24, q + 1))}
+                    disabled={quantity >= 24}
+                    aria-label={t('increaseQty', { name })}
+                    className="h-10 w-10 rounded-r-full font-body text-lg text-deep-brown disabled:text-earth/40"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
 
               <button
                 type="button"
@@ -214,6 +294,57 @@ export default function ThaiProductPage() {
               </button>
 
               <p className="font-body text-sm leading-relaxed text-earth">{t('shippingAtCheckout')}</p>
+              {deliveryEstimate && (
+                <p className="font-body text-[13px] text-green-ink">{deliveryEstimate}</p>
+              )}
+
+              {/* Gift option — same fields as the English page. */}
+              <div className="border-t border-soft-peach/50 pt-4">
+                <label className="flex cursor-pointer items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={isGift}
+                    onChange={(e) => setIsGift(e.target.checked)}
+                    data-testid="gift-toggle"
+                    className="h-5 w-5 rounded accent-deep-brown"
+                  />
+                  <span className="font-body text-[14px] font-medium text-deep-brown">{t('giftToggle')}</span>
+                </label>
+                {isGift && (
+                  <div className="mt-3 space-y-3">
+                    <label htmlFor="th-gift-name" className="sr-only">{t('giftRecipientName')}</label>
+                    <input
+                      id="th-gift-name"
+                      type="text"
+                      value={giftName}
+                      onChange={(e) => setGiftName(e.target.value)}
+                      placeholder={t('giftRecipientName')}
+                      data-testid="gift-name"
+                      className="w-full rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                    />
+                    <label htmlFor="th-gift-email" className="sr-only">{t('giftRecipientEmail')}</label>
+                    <input
+                      id="th-gift-email"
+                      type="email"
+                      value={giftEmail}
+                      onChange={(e) => setGiftEmail(e.target.value)}
+                      placeholder={t('giftRecipientEmail')}
+                      data-testid="gift-email"
+                      className="w-full rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                    />
+                    <label htmlFor="th-gift-message" className="sr-only">{t('giftMessage')}</label>
+                    <textarea
+                      id="th-gift-message"
+                      value={giftMessage}
+                      onChange={(e) => setGiftMessage(e.target.value)}
+                      placeholder={t('giftMessageOptional')}
+                      rows={3}
+                      data-testid="gift-message"
+                      className="w-full resize-none rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                    />
+                  </div>
+                )}
+              </div>
 
               <div className="mt-2 border-t border-soft-peach/60 pt-5">
                 <Link
@@ -229,6 +360,27 @@ export default function ThaiProductPage() {
               </Link>
             </div>
           </div>
+
+          {count > 0 && (
+            <section className="mt-12 border-t border-soft-peach/60 pt-8" aria-labelledby="th-reviews">
+              <p className="font-body text-xs font-semibold uppercase tracking-[0.2em] text-rust">{t('reviewsLabel')}</p>
+              <h2 id="th-reviews" className="mt-2 font-display text-2xl font-bold text-deep-brown">{t('reviewsTitle')}</h2>
+              <p className="mt-1 font-body text-sm text-earth">
+                {average.toFixed(1)} · {t('reviewsCount', { n: count })}
+              </p>
+              <ul className="mt-5 grid gap-4 sm:grid-cols-2">
+                {reviews.slice(0, 4).map((review) => (
+                  <li key={review.id} className="rounded-2xl bg-white p-5">
+                    <p className="font-body text-amber" aria-hidden="true">
+                      {'★'.repeat(review.rating)}{'☆'.repeat(Math.max(0, 5 - review.rating))}
+                    </p>
+                    <p className="mt-2 font-body text-[14px] leading-relaxed text-deep-brown">{review.text}</p>
+                    <p className="mt-2 font-body text-[12px] text-earth">{review.name}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </div>
       </div>
     </>

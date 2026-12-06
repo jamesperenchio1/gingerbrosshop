@@ -17,12 +17,18 @@ interface CheckoutLine {
   productId?: string;
 }
 
-/** An error that should be shown to the shopper with this status code. */
+/**
+ * An error that should be shown to the shopper with this status code. `code`
+ * is a stable machine-readable reason the client can translate; the message
+ * stays a readable English fallback.
+ */
 class CheckoutError extends Error {
   status: number;
-  constructor(message: string, status = 400) {
+  code?: string;
+  constructor(message: string, status = 400, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -34,7 +40,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { allowed } = await rateLimit({ key: `checkout:${getClientIp(req)}`, limit: 10, windowSeconds: 60 });
   if (!allowed) {
-    res.status(429).json({ error: 'Too many requests. Please try again in a minute.' });
+    res.status(429).json({ error: 'Too many requests. Please try again in a minute.', code: 'RATE_LIMITED' });
     return;
   }
 
@@ -46,11 +52,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const items = (req.body?.items ?? []) as CheckoutLine[];
   if (!Array.isArray(items) || items.length === 0) {
-    res.status(400).json({ error: 'Cart is empty' });
+    res.status(400).json({ error: 'Cart is empty', code: 'CART_EMPTY' });
     return;
   }
   if (items.length > 50) {
-    res.status(400).json({ error: 'Too many items in cart' });
+    res.status(400).json({ error: 'Too many items in cart', code: 'CART_TOO_LARGE' });
     return;
   }
 
@@ -73,7 +79,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     : null;
   if (giftInfo?.recipientEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftInfo.recipientEmail)) {
-    res.status(400).json({ error: "That recipient email doesn't look right. Please check it." });
+    res.status(400).json({ error: "That recipient email doesn't look right. Please check it.", code: 'GIFT_EMAIL_INVALID' });
     return;
   }
   // Chosen in the cart drawer. Only meaningful for subscriptions, where Stripe
@@ -106,7 +112,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   for (const item of items) {
     const priceId = item.priceId ?? item.id;
     if (!priceId) {
-      res.status(400).json({ error: 'Missing price in cart item' });
+      res.status(400).json({ error: 'Missing price in cart item', code: 'ITEM_UNAVAILABLE' });
       return;
     }
     const qty = Math.max(1, Math.min(24, Math.floor(Number(item.quantity) || 1)));
@@ -117,6 +123,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let recurringCount = 0;
   let subtotalMinor = 0;
   let subInterval: { interval: string; intervalCount: number } | null = null;
+  // Stripe allows only one billing cadence per subscription session. Track each
+  // distinct cadence so a cart mixing weekly and monthly is refused with a
+  // readable error instead of a 500 from Stripe's API.
+  const recurringCadences = new Set<string>();
   // One-time lines with their bottle counts, for multi-buy deal pricing.
   const bottleLines: BottleLine[] = [];
   const analyticsItems: Array<{ id: string; name: string; price: number; quantity: number }> = [];
@@ -128,10 +138,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         try {
           price = await stripe.prices.retrieve(priceId, { expand: ['product'] });
         } catch {
-          throw new CheckoutError('That item is no longer available. Please refresh and try again.', 400);
+          throw new CheckoutError('That item is no longer available. Please refresh and try again.', 400, 'ITEM_UNAVAILABLE');
         }
         if (!price.active) {
-          throw new CheckoutError('That item is no longer available. Please refresh and try again.', 400);
+          throw new CheckoutError('That item is no longer available. Please refresh and try again.', 400, 'ITEM_UNAVAILABLE');
         }
         return { price, qty };
       }),
@@ -140,6 +150,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     for (const { price, qty } of resolved) {
       if (price.recurring) {
         recurringCount++;
+        const cadence = `${price.recurring.interval_count} ${price.recurring.interval}`;
+        recurringCadences.add(cadence);
         if (!subInterval) {
           subInterval = { interval: price.recurring.interval, intervalCount: price.recurring.interval_count };
         }
@@ -167,11 +179,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   } catch (err) {
     if (err instanceof CheckoutError) {
-      res.status(err.status).json({ error: err.message });
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       return;
     }
     console.error('[checkout] price resolution failed', err);
     res.status(400).json({ error: 'Unable to verify your cart right now. Please try again in a moment.' });
+    return;
+  }
+
+  if (recurringCadences.size > 1) {
+    res.status(400).json({
+      error: 'Those subscriptions bill on different schedules. Please check out one schedule at a time.',
+      code: 'MIXED_SUBSCRIPTION_INTERVALS',
+    });
     return;
   }
 
@@ -203,13 +223,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const hasOneTime = recurringCount < lineItems.length;
 
   if (hasSubscription && hasOneTime) {
-    res.status(400).json({ error: 'Cannot mix one-time and subscription items. Please checkout separately.' });
+    res.status(400).json({
+      error: 'Cannot mix one-time and subscription items. Please checkout separately.',
+      code: 'MIXED_ONE_TIME_AND_SUBSCRIPTION',
+    });
     return;
   }
 
   // COD not available for subscriptions
   if (hasSubscription && paymentMethod === 'cod') {
-    res.status(400).json({ error: 'Cash on Delivery is not available for subscriptions. Please use card payment.' });
+    res.status(400).json({
+      error: 'Cash on Delivery is not available for subscriptions. Please use card payment.',
+      code: 'COD_SUBSCRIPTION',
+    });
     return;
   }
 
@@ -359,17 +385,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       source: source || null,
       delivery_method: deliveryMethod,
       has_gift: Boolean(giftInfo?.isGift),
+      split_checkout: splitCheckout,
       is_prefetch: isPrefetch,
     });
     res.status(200).json({ url: session.url });
   } catch (err) {
     if (err instanceof CheckoutError) {
-      res.status(err.status).json({ error: err.message });
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       return;
     }
     // Never surface Stripe's message: it leaks account/price internals and is
     // meaningless to a shopper.
     console.error('[checkout]', err);
-    res.status(500).json({ error: 'We could not start checkout. Please try again in a moment.' });
+    res.status(500).json({ error: 'We could not start checkout. Please try again in a moment.', code: 'SERVER' });
   }
 }

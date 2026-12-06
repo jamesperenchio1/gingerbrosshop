@@ -6,6 +6,19 @@ import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } 
 import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, type DeliveryMethod } from '@/lib/checkout';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, HAND_DELIVERED_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
+import { ApiError } from '@/lib/http';
+
+/** Server `code` → i18n key, so checkout failures speak the shopper's language. */
+const CHECKOUT_ERROR_KEYS: Record<string, string> = {
+  MIXED_SUBSCRIPTION_INTERVALS: 'checkoutErrorMixedIntervals',
+  MIXED_ONE_TIME_AND_SUBSCRIPTION: 'checkoutErrorMixedTypes',
+  COD_SUBSCRIPTION: 'checkoutErrorCod',
+  ITEM_UNAVAILABLE: 'checkoutErrorUnavailable',
+  GIFT_EMAIL_INVALID: 'giftEmailInvalid',
+  RATE_LIMITED: 'checkoutErrorRateLimited',
+  CART_EMPTY: 'cartEmpty',
+  SERVER: 'genericError',
+};
 import { optimizedImageUrl } from '@/lib/image';
 import { thumbUrl } from '@/lib/productImages';
 import { useCatalog, stockStatus, planKeyFromIntervalLabel } from '@/lib/catalog';
@@ -278,9 +291,22 @@ export default function CartDrawer() {
       window.location.href = await startCheckout(state.items, { email: email.trim() || undefined, referralCode, orderNote, deliveryMethod });
     } catch (err) {
       submittingRef.current = false;
-      setCheckoutError(err instanceof Error ? err.message : t('genericError'));
+      setCheckoutError(checkoutErrorMessage(err));
       setIsCheckingOut(false);
     }
+  };
+
+  /**
+   * Server errors arrive with a stable `code`. Translate the ones a shopper can
+   * actually hit; anything else keeps the English server message on the English
+   * site and falls back to the generic Thai line on the Thai site.
+   */
+  const checkoutErrorMessage = (err: unknown): string => {
+    const code = err instanceof ApiError ? err.code : undefined;
+    const key = code ? CHECKOUT_ERROR_KEYS[code] : undefined;
+    if (key) return t(key);
+    if (err instanceof Error && err.message && locale !== 'th') return err.message;
+    return t('genericError');
   };
 
   const handleRemove = (item: CartItem) => {
@@ -495,8 +521,9 @@ export default function CartDrawer() {
               {deliveryMessage}
             </p>
 
-            {/* Free shipping progress */}
-            {dealSubtotal < FREE_SHIPPING_THRESHOLD && (
+            {/* Free shipping progress — subscriptions already deliver free, so
+                the nudge would contradict the free delivery shown above. */}
+            {!hasSubscription && dealSubtotal < FREE_SHIPPING_THRESHOLD && (
               <div className="bg-cream rounded-xl px-4 py-3">
                 <p className="font-body text-[13px] text-earth mb-2">
                   {t('freeShippingAddMore').split('{n}').flatMap((part, i) => i === 0
@@ -511,7 +538,7 @@ export default function CartDrawer() {
                 </div>
               </div>
             )}
-            {dealSubtotal >= FREE_SHIPPING_THRESHOLD && (
+            {!hasSubscription && dealSubtotal >= FREE_SHIPPING_THRESHOLD && (
               <div className="bg-accent-green/10 rounded-xl px-4 py-3">
                 <p className="font-body text-[13px] text-green-ink font-medium">
  {t('freeShippingUnlocked')}

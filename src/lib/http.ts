@@ -17,12 +17,15 @@ export class ApiError extends Error {
   status: number;
   /** True when retrying the same request could plausibly work. */
   retryable: boolean;
+  /** Stable server reason (e.g. MIXED_SUBSCRIPTION_INTERVALS), when one was sent. */
+  code?: string;
 
-  constructor(message: string, status: number, retryable?: boolean) {
+  constructor(message: string, status: number, retryable?: boolean, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.retryable = retryable ?? (status === 0 || status >= 500 || status === 429);
+    this.code = code;
   }
 }
 
@@ -77,9 +80,13 @@ async function request<T>(
       payload && typeof payload === 'object' && typeof (payload as { error?: unknown }).error === 'string'
         ? (payload as { error: string }).error
         : '';
+    const serverCode =
+      payload && typeof payload === 'object' && typeof (payload as { code?: unknown }).code === 'string'
+        ? (payload as { code: string }).code
+        : undefined;
     // 4xx messages are written for customers; 5xx text may name internals.
     const message = res.status < 500 && serverMessage ? serverMessage : SERVER_MESSAGE;
-    throw new ApiError(message, res.status);
+    throw new ApiError(message, res.status, undefined, serverCode);
   }
 
   if (payload === undefined) {
