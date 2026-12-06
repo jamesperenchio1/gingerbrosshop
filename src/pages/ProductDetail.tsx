@@ -7,8 +7,10 @@ import { PlusIcon, MinusIcon } from '@/components/Icons';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import SEO from '@/components/SEO';
 import NotFound from '@/pages/NotFound';
-import { useCatalog, defaultPrice, bottleCounts, intervalLabel, oneTimePrice, savingsPercent, stockStatus, hasVariantPrices, type CatalogProduct } from '@/lib/catalog';
-import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, SUBSCRIPTION_DELIVERY_FEE } from '@/constants/store';
+import { useCatalog, defaultPrice, bottleCounts, intervalLabel, oneTimePrice, planName, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
+import { buildCartItem } from '@/lib/cartItem';
+import PlanPicker from '@/components/shop/PlanPicker';
+import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
 import { startCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
@@ -280,23 +282,10 @@ export default function ProductDetail() {
   const oneTimeForProduct = product ? oneTimePrice(product) : undefined;
   const selectedPrice = (() => {
     if (!product) return undefined;
-    if (selectedPriceId) {
-      return product.prices.find((p) => p.priceId === selectedPriceId) ?? defaultPrice(product);
-    }
-    if (searchParams.get('plan') === 'weekly') {
-      const weekly = product.prices.find(
-        (p) => p.recurring?.interval === 'week' && p.recurring.intervalCount === 1,
-      );
-      if (weekly) return weekly;
-    }
-    return defaultPrice(product);
+    const planPrice = resolvePlanPrice(product, searchParams.get('plan'));
+    if (!selectedPriceId) return planPrice;
+    return product.prices.find((p) => p.priceId === selectedPriceId) ?? planPrice;
   })();
-  const maxSavings = product
-    ? product.prices.reduce(
-        (acc, p) => (p.recurring ? Math.max(acc, savingsPercent(p, oneTimeForProduct)) : acc),
-        0,
-      )
-    : 0;
 
   const isEquipment = product?.category === 'brewing-equipment';
 
@@ -460,31 +449,24 @@ export default function ProductDetail() {
   const stock = stockStatus(product);
   const lineTotal = (selectedPrice.unitAmount ?? 0) * quantity;
 
-  const buildCartItem = (): CartItem => ({
-      id: selectedPrice.priceId,
-      priceId: selectedPrice.priceId,
-      productId: product.id,
-      name: product.name,
-      variant: isVariantProduct && selectedSize && selectedType
-        ? `${selectedSize} · ${selectedType}`
-        : product.id,
-      price: selectedPrice.unitAmount ?? 0,
-      quantity,
-      image: thumbUrl(product.id, product.images[0] ?? ''),
-      badge: product.badge ?? '',
-      badgeColor: product.badgeColor ?? 'bg-sky-500',
-      isSubscription: !!selectedPrice.recurring,
-      interval: selectedPrice.recurring ? intervalLabel(selectedPrice.recurring) : undefined,
-      ...bottleCounts(product),
+  const buildItem = (): CartItem => buildCartItem({
+    product,
+    price: selectedPrice,
+    quantity,
+    variant: isVariantProduct && selectedSize && selectedType
+      ? `${selectedSize} · ${selectedType}`
+      : product.id,
+    gift: {
       isGift,
-      recipientEmail: isGift ? giftEmail : undefined,
-      recipientName: isGift ? giftName : undefined,
-      giftMessage: isGift ? giftMessage : undefined,
+      recipientEmail: giftEmail,
+      recipientName: giftName,
+      message: giftMessage,
+    },
   });
 
   const handleAdd = () => {
     if (stock === 'out_of_stock') return;
-    addItem(buildCartItem());
+    addItem(buildItem());
     setAdded(true);
     toast.success(`${product.name} added to cart`);
     setTimeout(() => setAdded(false), 800);
@@ -495,7 +477,7 @@ export default function ProductDetail() {
   /** Start creating the checkout session early; safe to call repeatedly. */
   const prefetchBuyNow = () => {
     if (stock === 'out_of_stock' || buyNowSession.current?.key === buyNowKey) return;
-    const promise = startCheckout([buildCartItem()], { prefetch: true });
+    const promise = startCheckout([buildItem()], { prefetch: true });
     promise.catch(() => { if (buyNowSession.current?.promise === promise) buyNowSession.current = null; });
     buyNowSession.current = { key: buyNowKey, promise };
   };
@@ -518,7 +500,7 @@ export default function ProductDetail() {
       is_gift: isGift,
     });
     try {
-      const item = buildCartItem();
+      const item = buildItem();
       trackInitiateCheckout([item]);
       const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
       let url: string;
@@ -742,7 +724,7 @@ export default function ProductDetail() {
             <div className="flex items-center gap-4 mb-6">
               <span className="font-display font-semibold text-deep-brown text-3xl">฿{selectedPrice.unitAmount}</span>
               {selectedPrice.recurring && (
-                <span className="font-body font-medium text-[15px] text-rust">{intervalLabel(selectedPrice.recurring)}</span>
+                <span className="font-body font-medium text-[15px] text-rust">{planName(selectedPrice, t)}</span>
               )}
               <span className={`flex items-center gap-1.5 font-body font-medium text-[13px] ${stock === 'out_of_stock' ? 'text-earth/80' : stock === 'low_stock' ? 'text-amber-ink' : 'text-green-ink'}`}>
                 <span className={`w-2 h-2 rounded-full ${stock === 'out_of_stock' ? 'bg-earth/40' : stock === 'low_stock' ? 'bg-amber' : 'bg-accent-green'}`} />
@@ -819,67 +801,16 @@ export default function ProductDetail() {
               </div>
             )}
 
-            {/* ── Purchase options (drinks subscriptions) ── */}
-            {!isVariantProduct && !isEquipment && product.prices.length > 1 && (
-              <div className="mb-8">
-                <span className="font-body font-semibold text-[12px] uppercase tracking-[0.08em] text-rust mb-2 block">Purchase Options</span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {product.prices.map((p) => {
-                    const isActive = p.priceId === selectedPrice.priceId;
-                    const label = p.recurring ? intervalLabel(p.recurring) : 'One-time';
-                    const save = savingsPercent(p, oneTimeForProduct);
-                    return (
-                      <button key={p.priceId} onClick={() => setSelectedPriceId(p.priceId)} aria-pressed={isActive}
-                        className={`relative flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition-all ${isActive ? 'border-amber bg-amber/10' : 'border-soft-peach hover:border-amber/50'}`}>
-                        <span className={`flex-shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${isActive ? 'border-amber' : 'border-soft-peach'}`}>
-                          {isActive && <span className="w-2 h-2 rounded-full bg-amber" />}
-                        </span>
-                        <span className="flex-1 flex flex-col">
-                          <span className="font-body font-medium text-[14px] text-deep-brown capitalize">{label}</span>
-                          {save > 0 && <span className="font-body font-semibold text-[11px] text-green-ink">Save {save}%</span>}
-                          {/* Delivery is free on every subscription plan, so the
-                              price shown on this card is exactly what the shopper
-                              is charged — nothing reappears at checkout. */}
-                          {p.recurring && (
-                            <span className="font-body text-[11px] text-earth mt-0.5">
-                              {SUBSCRIPTION_DELIVERY_FEE > 0
-                                ? `+ ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('chilledDelivery')}`
-                                : t('freeChilledDelivery')}
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex items-baseline gap-1.5">
-                          {save > 0 && oneTimeForProduct?.unitAmount != null && <span className="font-body text-[12px] text-earth/80 line-through">฿{oneTimeForProduct.unitAmount}</span>}
-                          <span className="font-body font-semibold text-[15px] text-deep-brown">฿{p.unitAmount}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {selectedPrice.recurring ? (
-                  <div className="mt-3 rounded-xl bg-accent-green/[0.07] border border-accent-green/20 px-4 py-3.5">
-                    <p className="font-body font-semibold text-[13px] text-deep-brown mb-2">
-                      Subscribe &amp; Save{savingsPercent(selectedPrice, oneTimeForProduct) > 0 && ` · ${savingsPercent(selectedPrice, oneTimeForProduct)}% off every delivery`}
-                    </p>
-                    <ul className="font-body text-[12px] text-earth/80 space-y-1.5">
-                      <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> Delivered {intervalLabel(selectedPrice.recurring)}, never run out</li>
-                      <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> {SUBSCRIPTION_DELIVERY_FEE > 0
-                        ? `฿${selectedPrice.unitAmount} + ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('chilledDelivery')} = ฿${(selectedPrice.unitAmount ?? 0) + SUBSCRIPTION_DELIVERY_FEE} per delivery`
-                        : t('perDeliveryIncluded', { amount: `฿${selectedPrice.unitAmount}` })}</li>
-                      <li className="flex items-start gap-2"><CheckIcon className="text-green-ink flex-shrink-0 mt-0.5" /> Pause or cancel anytime</li>
-                    </ul>
-                  </div>
-                ) : oneTimeForProduct && maxSavings > 0 && (
-                  // The plan cards above already list every subscription price, so
-                  // this stays a single inline nudge instead of a second full-width
-                  // "Subscribe & Save" block competing with them.
-                  <button onClick={() => { const c = product.prices.filter((p) => p.recurring).sort((a, b) => (a.unitAmount ?? 0) - (b.unitAmount ?? 0))[0]; if (c) setSelectedPriceId(c.priceId); }}
-                    className="mt-3 inline-flex items-center gap-2 font-body text-[13px] text-earth hover:text-rust transition-colors">
-                    <span className="font-semibold text-deep-brown">Save {maxSavings}%</span> with a subscription — pick a plan above
-                    <span aria-hidden="true">→</span>
-                  </button>
-                )}
-              </div>
+
+            {/* Purchase options (drinks subscriptions). Shared with the Thai
+                product page — see src/components/shop/PlanPicker.tsx. */}
+            {!isVariantProduct && !isEquipment && (
+              <PlanPicker
+                product={product}
+                selectedPriceId={selectedPrice.priceId}
+                onSelect={setSelectedPriceId}
+                className="mb-8"
+              />
             )}
 
             {/* Short description (from Stripe) */}

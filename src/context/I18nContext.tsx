@@ -55,6 +55,8 @@ const translations: Record<Locale, Record<string, string>> = {
 
     // Cart
     cart: 'Cart',
+    cartCountOne: '{count} item in cart',
+    cartCountMany: '{count} items in cart',
     addToCart: 'Add to Cart',
     addShort: 'Add',
     added: 'Added',
@@ -145,6 +147,16 @@ const translations: Record<Locale, Record<string, string>> = {
     viewDetails: 'View details',
     subscribeStrip: 'Never run dry. Subscribe to Ginger Fizz and get it delivered weekly, fortnightly or monthly.',
     subscribeStripCta: 'Set up a subscription',
+    purchaseOptions: 'Purchase Options',
+    oneTime: 'One-time',
+    perWeek: 'Per week',
+    everyTwoWeeks: 'Every 2 weeks',
+    perMonth: 'Per month',
+    savePercent: 'Save {percent}%',
+    subscribeAndSave: 'Subscribe & Save',
+    deliveredEvery: 'Delivered {plan}, never run out',
+    pauseAnytime: 'Pause or cancel anytime',
+    subscribeNudge: 'with a subscription — pick a plan above',
 
     // Order
     orderSuccess: 'Thank You!',
@@ -318,6 +330,8 @@ const translations: Record<Locale, Record<string, string>> = {
 
     // Cart
     cart: 'ตะกร้า',
+    cartCountOne: '{count} ชิ้นในตะกร้า',
+    cartCountMany: '{count} ชิ้นในตะกร้า',
     addToCart: 'ใส่ตะกร้า',
     addShort: 'ใส่ตะกร้า',
     added: 'เพิ่มแล้ว',
@@ -406,6 +420,16 @@ const translations: Record<Locale, Record<string, string>> = {
     viewDetails: 'ดูรายละเอียด',
     subscribeStrip: 'ไม่มีวันขาดตู้ สมัครรับน้ำขิงซ่าส่งถึงบ้านทุกสัปดาห์ ทุกสองสัปดาห์ หรือทุกเดือน',
     subscribeStripCta: 'สมัครรับสินค้าประจำ',
+    purchaseOptions: 'ตัวเลือกการซื้อ',
+    oneTime: 'ซื้อครั้งเดียว',
+    perWeek: 'ทุกสัปดาห์',
+    everyTwoWeeks: 'ทุก 2 สัปดาห์',
+    perMonth: 'ทุกเดือน',
+    savePercent: 'ประหยัด {percent}%',
+    subscribeAndSave: 'สมัครรับและประหยัด',
+    deliveredEvery: 'จัดส่ง{plan} ไม่มีวันขาดตู้',
+    pauseAnytime: 'พักหรือยกเลิกได้ทุกเมื่อ',
+    subscribeNudge: 'ด้วยการสมัครรับ — เลือกแพ็กเกจด้านบน',
 
     // Order
     orderSuccess: 'ขอบคุณ!',

@@ -99,6 +99,77 @@ export function intervalLabel(recurring: CatalogPrice['recurring']): string {
   return `every ${intervalCount} ${interval}s`;
 }
 
+/**
+ * i18n key for a price's plan label. Every locale-specific product page renders
+ * plan names through this, so a page can never show "per week" in Thai again.
+ * Returns null for intervals we don't have copy for (callers fall back to
+ * `intervalLabel`, which is English but only ever used for analytics).
+ */
+export function planLabelKey(
+  recurring: CatalogPrice['recurring'],
+): 'oneTime' | 'perWeek' | 'everyTwoWeeks' | 'perMonth' | null {
+  if (!recurring) return 'oneTime';
+  if (recurring.interval === 'week' && recurring.intervalCount === 1) return 'perWeek';
+  if (recurring.interval === 'week' && recurring.intervalCount === 2) return 'everyTwoWeeks';
+  if (recurring.interval === 'month' && recurring.intervalCount === 1) return 'perMonth';
+  return null;
+}
+
+/** Localized plan name: "One-time", "Per week", "Every 2 weeks", "Per month". */
+export function planName(
+  price: CatalogPrice,
+  t: (key: string) => string,
+): string {
+  const key = planLabelKey(price.recurring);
+  if (key) return t(key);
+  return intervalLabel(price.recurring);
+}
+
+/** The `?plan=` value that selects a price, or null for one-time prices. */
+export function planParam(price: CatalogPrice): string | null {
+  switch (planLabelKey(price.recurring)) {
+    case 'perWeek': return 'weekly';
+    case 'everyTwoWeeks': return '2week';
+    case 'perMonth': return 'monthly';
+    default: return null;
+  }
+}
+
+/**
+ * Maps a cart item's stored interval label (always the English `intervalLabel`,
+ * kept stable for analytics) back to an i18n key for display. Cart lines are
+ * rendered on both locales, so the badge must not print "PER WEEK" in Thai.
+ */
+export function planKeyFromIntervalLabel(
+  label: string | undefined,
+): 'perWeek' | 'everyTwoWeeks' | 'perMonth' | null {
+  switch (label) {
+    case 'per week': return 'perWeek';
+    case 'every 2 weeks': return 'everyTwoWeeks';
+    case 'per month': return 'perMonth';
+    default: return null;
+  }
+}
+
+/**
+ * Initial price for a product page, honouring `?plan=weekly|2week|monthly`.
+ * Both the English and Thai product pages use this, which is the whole point:
+ * a link promising a weekly plan can no longer land on a page that sells only
+ * a one-time bottle.
+ */
+export function resolvePlanPrice(
+  product: CatalogProduct,
+  plan: string | null | undefined,
+): CatalogPrice | undefined {
+  if (plan) {
+    const match = product.prices.find(
+      (p) => p.recurring && planParam(p) === plan,
+    );
+    if (match) return match;
+  }
+  return defaultPrice(product);
+}
+
 /** The default (one-time, else cheapest) price for a product. */
 export function defaultPrice(product: CatalogProduct): CatalogPrice | undefined {
   return product.prices.find((p) => !p.recurring) ?? product.prices[0];
