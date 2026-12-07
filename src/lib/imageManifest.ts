@@ -177,6 +177,18 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     ],
     "alpha": true
   },
+  "photo-tea-studio-cut": {
+    "w": 366,
+    "h": 1426,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      366
+    ],
+    "alpha": true
+  },
   "fizz-angle": {
     "w": 2913,
     "h": 5721,

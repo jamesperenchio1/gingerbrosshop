@@ -22,7 +22,7 @@ export interface ProductContent {
   serves?: { title: string; desc: string }[];
   /** Dishes it goes with (drinks). */
   pairings?: string[];
-  /** Extra gallery images: keys in src/lib/imageManifest.ts. */
+  /** Extra gallery images: keys in src/lib/imageManifest.ts, or 'spin-fizz' for the 360° viewer. */
   gallery?: string[];
 }
 
@@ -35,7 +35,7 @@ const FIZZ: ProductContent = {
     { title: 'Long & light', desc: 'Half Fizz, half soda water for an all-afternoon drink.' },
   ],
   pairings: ['Som tam', 'Gai yang', 'Pad kra pao', 'Moo ping', 'Anything off the grill'],
-  gallery: ['life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
+  gallery: ['spin-fizz', 'life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -64,7 +64,7 @@ const TEA: ProductContent = {
     { title: 'Lemongrass cooler', desc: 'Two parts Tea, one part soda water, a bruised lemongrass stalk.' },
   ],
   pairings: ['Khao man gai', 'Tom yum', 'Tom kha', 'Mango sticky rice (warm)', 'Lunch at your desk'],
-  gallery: ['photo-tea-studio', 'photo-tea-label'],
+  gallery: ['photo-tea-studio-cut', 'photo-tea-label'],
   ingredients: ['Ginger', 'Lemongrass', 'Lime', 'Spices'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -567,6 +567,7 @@ export const IMAGE_ALT: Record<string, string> = {
   'fizz-back': 'Back label of a GingerBros Ginger Fizz bottle',
   'photo-fizz-studio': 'Ginger Fizz bottle photographed on a grey studio backdrop',
   'photo-fizz-studio-lit': 'Ginger Fizz bottle on a warm cream studio backdrop',
+  'photo-tea-studio-cut': 'Ginger Tea Thai Spice bottle, front label',
   'photo-tea-studio': 'Ginger Tea Thai Spice bottle on a grey studio backdrop',
   'photo-tea-label': 'Close-up of the Ginger Tea Thai Spice label, real ginger slowly simmered',
   'life-hand-fizz': 'Holding a cold bottle of GingerBros Ginger Fizz outdoors in Bangkok',

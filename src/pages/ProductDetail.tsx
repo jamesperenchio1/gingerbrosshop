@@ -17,6 +17,7 @@ import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
 import { Skeleton } from '@/components/ui/skeleton';
 import ImageLightbox from '@/components/ImageLightbox';
+import Bottle360, { SPIN_KEY } from '@/components/Bottle360';
 import StockAlertForm from '@/components/StockAlertForm';
 import ProductReviews from '@/components/ProductReviews';
 import { getProductContent, IMAGE_ALT } from '@/lib/productContent';
@@ -263,8 +264,11 @@ export default function ProductDetail() {
       ? `bottle-${kind}`
       : IMAGE_MANIFEST[product.id] ? product.id : undefined)
     : undefined;
-  const slides: { name?: string; src: string }[] = heroName
-    ? [heroName, ...(content.gallery ?? [])].filter((n) => IMAGE_MANIFEST[n]).map((n) => ({ name: n, src: manifestJpg(n)! }))
+  // SPIN_KEY is the 360° viewer; its src (the bottle render) stands in for it in the lightbox.
+  const slides: { name?: string; src: string; spin?: boolean }[] = heroName
+    ? [heroName, ...(content.gallery ?? [])]
+        .filter((n) => IMAGE_MANIFEST[n] || n === SPIN_KEY)
+        .map((n) => (n === SPIN_KEY ? { name: n, src: manifestJpg('bottle-fizz')!, spin: true } : { name: n, src: manifestJpg(n)! }))
     : (product?.images ?? []).map((src) => ({ src }));
   const images = slides.map((sl) => sl.src);
   const video = content.video;
@@ -624,6 +628,8 @@ export default function ProductDetail() {
             >
               {video && activeImage === images.length ? (
                 <video src={video} controls autoPlay muted loop playsInline className="max-h-full max-w-full object-contain" />
+              ) : slides[activeImage]?.spin ? (
+                <Bottle360 productName={product.name} />
               ) : (
                 <button
                   onClick={() => setLightboxOpen(true)}
@@ -669,8 +675,9 @@ export default function ProductDetail() {
             </div>
             <div className="flex gap-3 overflow-x-auto pb-2">
               {slides.length > 1 && slides.map((sl, i) => (
-                <button key={i} onClick={() => setActiveImage(i)} aria-label={`View ${product.name} photo ${i + 1}`} aria-current={activeImage === i} className={`flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 bg-cream transition-all ${activeImage === i ? 'border-charcoal' : 'border-transparent hover:border-soft-peach'}`}>
-                  <img src={sl.name ? thumbUrl(sl.name, sl.src) : optimizedImageUrl(sl.src, 160)} alt="" loading="lazy" decoding="async" className={`w-full h-full ${sl.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-1'}`} />
+                <button key={i} onClick={() => setActiveImage(i)} aria-label={sl.spin ? `View ${product.name} in 360°` : `View ${product.name} photo ${i + 1}`} aria-current={activeImage === i} className={`relative flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 bg-cream transition-all ${activeImage === i ? 'border-charcoal' : 'border-transparent hover:border-soft-peach'}`}>
+                  <img src={sl.spin ? thumbUrl('bottle-fizz', sl.src) : sl.name ? thumbUrl(sl.name, sl.src) : optimizedImageUrl(sl.src, 160)} alt="" loading="lazy" decoding="async" className={`w-full h-full ${sl.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-1'}`} />
+                  {sl.spin && <span className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-charcoal px-1.5 text-[10px] font-semibold leading-4 text-cream">360°</span>}
                 </button>
               ))}
               {video && (

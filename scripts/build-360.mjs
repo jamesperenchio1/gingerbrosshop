@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+/**
+ * Builds the assets for the Ginger Fizz 360° viewer (src/components/Bottle360.tsx):
+ *
+ *   assets-src/bottles/ginger-fizz.png      the bottle render (main product image)
+ *   assets-src/label/ginger-fizz-wrap.png   the whole label, unwrapped flat
+ *                                           (gingerbros-image-gen brand/product/label-wrap.png)
+ *
+ * Output: public/images/360/fizz-bottle.webp, public/images/360/fizz-label.webp and
+ * src/lib/bottle360.ts (where the label band sits on the bottle). The viewer draws the
+ * bottle, then wraps the label round it as a cylinder, column by column.
+ *
+ *   node scripts/build-360.mjs
+ */
+import sharp from 'sharp';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const root = process.cwd();
+const OUT = path.join(root, 'public/images/360');
+const BOTTLE = path.join(root, 'assets-src/bottles/ginger-fizz.png');
+const LABEL = path.join(root, 'assets-src/label/ginger-fizz-wrap.png');
+
+const lum = (d, i) => 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+
+async function bottleGeometry() {
+  const { data, info } = await sharp(BOTTLE).raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H, channels: C } = info;
+  const cx0 = Math.round(W * 0.28), cx1 = Math.round(W * 0.72);
+  // Rows where the middle of the body is label paper.
+  const paper = (y) => {
+    let n = 0;
+    for (let x = cx0; x < cx1; x++) { const i = (y * W + x) * C; if (data[i + 3] > 200 && lum(data, i) > 140) n++; }
+    return n / (cx1 - cx0);
+  };
+  let top = -1, bottom = -1;
+  for (let y = Math.round(H * 0.4); y < H; y++) {
+    if (paper(y) > 0.95) { top = y; break; }
+  }
+  for (let y = H - 1; y > top; y--) {
+    if (paper(y) > 0.95) { bottom = y; break; }
+  }
+  // Body edges at the middle of the band.
+  const ym = Math.round((top + bottom) / 2);
+  let left = -1, right = -1;
+  for (let x = 0; x < W; x++) {
+    if (data[(ym * W + x) * C + 3] > 128) { if (left < 0) left = x; right = x; }
+  }
+  if (top < 0 || bottom < 0 || left < 0) throw new Error('could not find the label band on the bottle');
+  return { width: W, height: H, top, bottom: bottom + 1, left, right: right + 1 };
+}
+
+/** Crop the label to the paper, then even out the lighting baked into the photos. */
+async function flatLabel(bandHeight) {
+  const { data, info } = await sharp(LABEL).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: W, height: H } = info;
+  // Paper columns/rows: skip the dark bottle showing at the ends and the top edge.
+  const colMean = (x) => { let s = 0; for (let y = Math.round(H * 0.3); y < H * 0.7; y++) s += lum(data, (y * W + x) * 3); return s / (H * 0.4); };
+  const rowMean = (y) => { let s = 0; for (let x = Math.round(W * 0.35); x < W * 0.65; x++) s += lum(data, (y * W + x) * 3); return s / (W * 0.3); };
+  let x0 = 0; while (colMean(x0) < 120) x0++;
+  let x1 = W - 1; while (colMean(x1) < 120) x1--;
+  // Trim a little more off the top and bottom: the stitched panels' edges are ragged there.
+  let y0 = 0; while (rowMean(y0) < 150) y0++;
+  let y1 = H - 1; while (rowMean(y1) < 100) y1--;
+  y0 += Math.round(H * 0.01); y1 -= Math.round(H * 0.012);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const px = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++) data.copy(px, y * w * 3, ((y + y0) * W + x0) * 3, ((y + y0) * W + x1 + 1) * 3);
+
+  // Paper brightness per column and per row (80th percentile, so ink is ignored), smoothed.
+  const pct = (vals) => { vals.sort((a, b) => a - b); return vals[Math.floor(vals.length * 0.8)]; };
+  const smooth = (arr, r) => arr.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const v = arr[i + k]; if (v !== undefined) { s += v; n++; } } return s / n; });
+  const col = smooth(Array.from({ length: w }, (_, x) => pct(Array.from({ length: h }, (_, y) => lum(px, (y * w + x) * 3)))), 40);
+  const row = smooth(Array.from({ length: h }, (_, y) => pct(Array.from({ length: w }, (_, x) => lum(px, (y * w + x) * 3)))), 30);
+  const colT = Math.max(...col), rowT = Math.max(...row);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const g = Math.min(1.6, (colT / col[x]) * (rowT / row[y]) * 0.97);
+    for (let c = 0; c < 3; c++) { const i = (y * w + x) * 3 + c; px[i] = Math.min(255, px[i] * g); }
+  }
+  const outW = Math.round(w * bandHeight / h);
+  await sharp(px, { raw: { width: w, height: h, channels: 3 } })
+    .resize(outW, bandHeight)
+    .webp({ quality: 86, effort: 6 })
+    .toFile(path.join(OUT, 'fizz-label.webp'));
+  // Where the front panel's centre sits, as a fraction of the label length.
+  return { width: outW, height: bandHeight, front: (W * 0.5 - x0) / w };
+}
+
+async function main() {
+  await mkdir(OUT, { recursive: true });
+  const g = await bottleGeometry();
+  await sharp(BOTTLE).webp({ quality: 88, alphaQuality: 95, effort: 6 }).toFile(path.join(OUT, 'fizz-bottle.webp'));
+  const label = await flatLabel(g.bottom - g.top);
+  const ts = `// Generated by scripts/build-360.mjs. Do not edit by hand.
+export const FIZZ_360 = {
+  bottle: { src: '/images/360/fizz-bottle.webp', w: ${g.width}, h: ${g.height} },
+  /** The label band on the bottle image, in its pixels. */
+  band: { top: ${g.top}, bottom: ${g.bottom}, left: ${g.left}, right: ${g.right} },
+  /** The unwrapped label, scaled so its height equals the band's. */
+  label: { src: '/images/360/fizz-label.webp', w: ${label.width}, h: ${label.height}, front: ${label.front.toFixed(4)} },
+} as const;
+`;
+  await writeFile(path.join(root, 'src/lib/bottle360.ts'), ts);
+  console.log(ts);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
