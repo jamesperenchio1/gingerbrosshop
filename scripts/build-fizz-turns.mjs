@@ -28,13 +28,10 @@ const SS = 3; // supersampling
 
 /** Where each view faces, as a fraction along the label (0 = its left edge). */
 const VIEWS = [
-  // Only turns from the front (0.478) towards the back. The Our Story panel
-  // (0.015-0.24 along the label) still carries gut/immune claims, so no view may
-  // show it: a view shows at most 0.243 either side of its centre, so centres
-  // stay within 0.483-0.77.
-  { n: 1, at: 0.575 }, // a quarter turn: front panel to the left, facts coming round
-  { n: 2, at: 0.672 }, // half way: front edge and the facts panel
-  { n: 3, at: 0.77 },  // back panel; stops just before the Our Story box
+  // One view centred on each panel of the flat label (James, 2026-12-07).
+  { n: 1, at: 0.472 }, // front: GingerBros. / ginger sketch / Ginger Fizz / 330ml
+  { n: 2, at: 0.853 }, // facts: badges, bullet list, ingredients (EN + TH)
+  { n: 3, at: 0.128 }, // Our Story panel, best before, QR
 ];
 
 const lum = (d, i) => 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
