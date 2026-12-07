@@ -382,6 +382,21 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     ],
     "alpha": false
   },
+  "life-hand-fizz-lit": {
+    "w": 1800,
+    "h": 2400,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      800,
+      1200,
+      1600
+    ],
+    "alpha": false
+  },
   "life-booth-serving": {
     "w": 1108,
     "h": 1477,

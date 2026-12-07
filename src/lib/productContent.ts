@@ -35,7 +35,7 @@ const FIZZ: ProductContent = {
     { title: 'Long & light', desc: 'Half Fizz, half soda water for an all-afternoon drink.' },
   ],
   pairings: ['Som tam', 'Gai yang', 'Pad kra pao', 'Moo ping', 'Anything off the grill'],
-  gallery: ['photo-fizz-studio-lit', 'fizz-angle', 'life-hand-fizz', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
+  gallery: ['life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -64,7 +64,7 @@ const TEA: ProductContent = {
     { title: 'Lemongrass cooler', desc: 'Two parts Tea, one part soda water, a bruised lemongrass stalk.' },
   ],
   pairings: ['Khao man gai', 'Tom yum', 'Tom kha', 'Mango sticky rice (warm)', 'Lunch at your desk'],
-  gallery: ['photo-tea-studio', 'photo-tea-label', 'life-stoop'],
+  gallery: ['photo-tea-studio', 'photo-tea-label'],
   ingredients: ['Ginger', 'Lemongrass', 'Lime', 'Spices'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -570,6 +570,7 @@ export const IMAGE_ALT: Record<string, string> = {
   'photo-tea-studio': 'Ginger Tea Thai Spice bottle on a grey studio backdrop',
   'photo-tea-label': 'Close-up of the Ginger Tea Thai Spice label, real ginger slowly simmered',
   'life-hand-fizz': 'Holding a cold bottle of GingerBros Ginger Fizz outdoors in Bangkok',
+  'life-hand-fizz-lit': 'Holding a cold bottle of GingerBros Ginger Fizz outdoors in Bangkok',
   'life-limes-overhead': 'Overhead view of Ginger Fizz bottles on ice with fresh limes and ginger',
   'life-booth-serving': 'Serving GingerBros bottles at the Goods & Cheers market booth, Park Silom',
   'life-booth-park-silom': 'The GingerBros booth at Goods & Cheers, Park Silom, Bangkok',
