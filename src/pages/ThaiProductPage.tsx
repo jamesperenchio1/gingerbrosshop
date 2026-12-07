@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import SEO from '@/components/SEO';
-import ResponsiveImage from '@/components/ResponsiveImage';
+import ProductGallery from '@/components/ProductGallery';
+import { gallerySlides } from '@/lib/gallery';
+import { SITE_URL } from '@/constants/site';
 import PackPicker from '@/components/shop/PackPicker';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { useCart } from '@/context/CartContext';
@@ -18,7 +20,7 @@ import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drink
  *
  * The full ProductDetail page is English-only editorial content. Rather than
  * showing Thai shoppers an English page, this renders the parts that matter for
- * buying: photo, Thai name, Thai description, purchase options, pack choice,
+ * buying: the shared photo gallery, Thai name, Thai description, purchase options, pack choice,
  * price and add to cart.
  *
  * Commerce is NOT forked: plans come from PlanPicker and cart lines from
@@ -139,7 +141,9 @@ export default function ThaiProductPage() {
         ? t('teaDesc')
         : t('A bottle of each, so you can try both.')
   }`;
-  const image = selected.product.images?.[0];
+  // Same photos as the English page; SEO wants an absolute URL.
+  const firstPhoto = gallerySlides(selected.product)[0]?.src;
+  const image = firstPhoto && !firstPhoto.startsWith('http') ? `${SITE_URL}${firstPhoto}` : firstPhoto;
 
   const onAdd = () => {
     if (!price || out) return;
@@ -196,18 +200,8 @@ export default function ThaiProductPage() {
           </nav>
 
           <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
-            <div className="rounded-3xl bg-pale-amber/30 p-4 sm:p-8">
-              {image ? (
-                <ResponsiveImage
-                  src={image}
-                  alt={name}
-                  sizes="(min-width: 1024px) 520px, 100vw"
-                  priority
-                  className="h-auto w-full rounded-2xl object-cover"
-                />
-              ) : (
-                <div className="aspect-square rounded-2xl bg-warm-white" />
-              )}
+            <div>
+              <ProductGallery key={selected.product.id} product={selected.product} name={name} />
             </div>
 
             <div className="flex flex-col gap-5">

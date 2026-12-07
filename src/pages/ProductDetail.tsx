@@ -4,10 +4,9 @@ import { useParams, useNavigate, useLocation, Link } from 'react-router';
 import { useCart } from '@/context/CartContext';
 import { toast } from 'sonner';
 import { PlusIcon, MinusIcon } from '@/components/Icons';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 import SEO from '@/components/SEO';
 import NotFound from '@/pages/NotFound';
-import { useCatalog, defaultPrice, bottleCounts, intervalLabel, oneTimePrice, planName, planParam, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
+import { useCatalog, defaultPrice, intervalLabel, oneTimePrice, planName, planParam, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
 import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
@@ -16,22 +15,20 @@ import { startCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
 import { Skeleton } from '@/components/ui/skeleton';
-import ImageLightbox from '@/components/ImageLightbox';
+import ProductGallery from '@/components/ProductGallery';
+import { galleryHero, gallerySlides } from '@/lib/gallery';
 import StockAlertForm from '@/components/StockAlertForm';
 import ProductReviews from '@/components/ProductReviews';
-import { getProductContent, IMAGE_ALT } from '@/lib/productContent';
+import { getProductContent } from '@/lib/productContent';
 import { useReveal } from '@/lib/reveal';
-import { optimizedImageUrl } from '@/lib/image';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent } from '@/lib/posthog';
-import ResponsiveImage from '@/components/ResponsiveImage';
 import CompactCard from '@/components/shop/CompactCard';
 import PackPicker from '@/components/shop/PackPicker';
 import TasteMeter from '@/components/shop/TasteMeter';
 import { packOptions, mixOptions, drinkKind } from '@/lib/drinks';
-import { manifestJpg, thumbUrl } from '@/lib/productImages';
+import { thumbUrl } from '@/lib/productImages';
 import { OG_IMAGES } from '@/lib/ogImages';
-import { IMAGE_MANIFEST } from '@/lib/imageManifest';
 import { useProductReviews } from '@/lib/reviews';
 import { SITE_URL } from '@/constants/site';
 import { useI18n } from '@/context/I18nContext';
@@ -236,11 +233,9 @@ export default function ProductDetail() {
   const { reviews: productReviews, average: reviewAverage, count: reviewCount } = useProductReviews(id);
   const reviewSummary = reviewCount > 0 ? { average: reviewAverage, count: reviewCount } : undefined;
 
-  const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const [activeTab, setActiveTab] = useState<'details' | 'nutrition' | 'specs'>('details');
-  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [isGift, setIsGift] = useState(false);
   const [giftEmail, setGiftEmail] = useState('');
   const [giftName, setGiftName] = useState('');
@@ -250,32 +245,15 @@ export default function ProductDetail() {
   const galleryScopeRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const infoRef = useRef<HTMLDivElement>(null);
-  const mainImageContainerRef = useRef<HTMLDivElement>(null);
   const [showStickyAtc, setShowStickyAtc] = useState(false);
   const atcRef = useRef<HTMLDivElement>(null);
 
-  // Gallery: generated full-res images first (product shot, then editorial
-  // shots from productContent), Stripe images only for products we didn't
-  // generate (equipment). Each slide is a manifest key or a plain URL.
   const kind = product ? drinkKind(product) : null;
-  const heroName = product
-    ? (bottleCounts(product).bottlesFizz + bottleCounts(product).bottlesTea === 1 && (kind === 'fizz' || kind === 'tea')
-      ? `bottle-${kind}`
-      : IMAGE_MANIFEST[product.id] ? product.id : undefined)
-    : undefined;
-  const slides: { name?: string; src: string }[] = heroName
-    ? [heroName, ...(content.gallery ?? [])].filter((n) => IMAGE_MANIFEST[n]).map((n) => ({ name: n, src: manifestJpg(n)! }))
-    : (product?.images ?? []).map((src) => ({ src }));
-  const images = slides.map((sl) => sl.src);
-  const video = content.video;
-  const slideCount = images.length + (video ? 1 : 0);
-  const goToPrevSlide = () => setActiveImage((i) => (i === 0 ? slideCount - 1 : i - 1));
-  const goToNextSlide = () => setActiveImage((i) => (i === slideCount - 1 ? 0 : i + 1));
+  const heroName = product ? galleryHero(product) : undefined;
 
   const [prevId, setPrevId] = useState(id);
   if (id !== prevId) {
     setPrevId(id);
-    setActiveImage(0);
     setQuantity(1);
     setSelectedPriceId(null);
   }
@@ -533,7 +511,7 @@ export default function ProductDetail() {
     .slice(0, 4);
 
   const productUrl = `${SITE_URL}/product/${product.id}`;
-  const absImages = images.map((src) => (src.startsWith('http') ? src : `${SITE_URL}${src}`));
+  const absImages = gallerySlides(product).map(({ src }) => (src.startsWith('http') ? src : `${SITE_URL}${src}`));
   const ogCard = OG_IMAGES.has(product.id) ? `${SITE_URL}/images/og/${product.id}.jpg` : null;
   const description = content.longDescription ?? product.description ?? '';
   const productJsonLd = {
@@ -611,77 +589,7 @@ export default function ProductDetail() {
 
           {/* Gallery */}
           <div ref={heroRef} className="relative">
-            {/* The button must be `h-full`, not `max-h-full`: a percentage
-                max-height resolves against an *auto*-height parent as `none`,
-                so the image ignored it, rendered at its natural pixel size and
-                got cropped by the container's `overflow-hidden`, the "zoomed
-                in" bottle. Giving the button a definite height makes
-                `max-h-full` on the image resolve, and `object-contain` finally
-                does what it says. */}
-            <div
-              ref={mainImageContainerRef}
-              className={`relative rounded-[28px] overflow-hidden mb-3 aspect-square max-h-[52vh] sm:aspect-[4/5] sm:max-h-[78vh] w-full flex items-center justify-center select-none ${kind === 'tea' ? 'bg-[radial-gradient(circle_at_50%_60%,#5C3D1E_0%,#1E1A17_100%)]' : 'bg-[radial-gradient(circle_at_50%_60%,#F2B632_0%,#D4A34B_60%,#C9963A_100%)]'}`}
-            >
-              {video && activeImage === images.length ? (
-                <video src={video} controls autoPlay muted loop playsInline className="max-h-full max-w-full object-contain" />
-              ) : (
-                <button
-                  onClick={() => setLightboxOpen(true)}
-                  className="absolute inset-0 cursor-zoom-in"
-                  aria-label={`Open ${product.name} image gallery`}
-                >
-                  <ResponsiveImage
-                    key={activeImage}
-                    name={slides[activeImage]?.name}
-                    src={slides[activeImage]?.src ?? slides[0]?.src}
-                    alt={activeImage === 0 ? product.name : (slides[activeImage]?.name && IMAGE_ALT[slides[activeImage].name!]) || `${product.name}, photo ${activeImage + 1}`}
-                    priority={activeImage === 0}
-                    sizes="(min-width: 1024px) 600px, 100vw"
-                    className={`h-full w-full pointer-events-none ${slides[activeImage]?.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-6 md:p-10'}`}
-                    draggable={false}
-                  />
-                </button>
-              )}
-              {slideCount > 1 && (
-                <>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      goToPrevSlide();
-                    }}
-                    aria-label="Previous photo"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white/80 text-deep-brown shadow-md hover:bg-white flex items-center justify-center transition-colors"
-                  >
-                    <ChevronLeft className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      goToNextSlide();
-                    }}
-                    aria-label="Next photo"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-white/80 text-deep-brown shadow-md hover:bg-white flex items-center justify-center transition-colors"
-                  >
-                    <ChevronRight className="w-5 h-5" />
-                  </button>
-                </>
-              )}
-            </div>
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              {slides.length > 1 && slides.map((sl, i) => (
-                <button key={i} onClick={() => setActiveImage(i)} aria-label={`View ${product.name} photo ${i + 1}`} aria-current={activeImage === i} className={`flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 bg-cream transition-all ${activeImage === i ? 'border-charcoal' : 'border-transparent hover:border-soft-peach'}`}>
-                  <img src={sl.name ? thumbUrl(sl.name, sl.src) : optimizedImageUrl(sl.src, 160)} alt="" loading="lazy" decoding="async" className={`w-full h-full ${sl.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-1'}`} />
-                </button>
-              ))}
-              {video && (
-                <button onClick={() => setActiveImage(images.length)} className={`flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 transition-all relative ${activeImage === images.length ? 'border-amber' : 'border-transparent hover:border-soft-peach'}`}>
-                  <video src={video} preload="metadata" className="w-full h-full object-cover" muted />
-                  <div className="absolute inset-0 bg-deep-brown/40 flex items-center justify-center">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="white"><polygon points="5,3 19,12 5,21" /></svg>
-                  </div>
-                </button>
-              )}
-            </div>
+            <ProductGallery key={product.id} product={product} />
           </div>
 
           {/* Product Info */}
@@ -1127,15 +1035,6 @@ export default function ProductDetail() {
         <RecentlyViewed currentProductId={product.id} />
 
         <ProductReviews key={product.id} productId={product.id} productName={product.name} />
-
-        <ImageLightbox
-          images={images}
-          activeIndex={activeImage}
-          productName={product.name}
-          isOpen={lightboxOpen}
-          onClose={() => setLightboxOpen(false)}
-          onChange={setActiveImage}
-        />
 
         {/* Sticky mobile Add to Cart bar */}
         {showStickyAtc && (
