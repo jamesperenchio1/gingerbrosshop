@@ -188,6 +188,7 @@ export function initPostHog(): void {
         loaded: (ph) => {
           // Before anything is flushed, so even the first pageview is tagged.
           if (isInternalVisitor()) ph.register({ is_internal: true });
+          else ph.unregister('is_internal'); // ?internal=0 must untag a visitor
           client = ph;
           ready = true;
           if (pendingIdentify) {

@@ -331,41 +331,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (multiBuyMinor > 0) metadata.multiBuyDiscount = String(multiBuyMinor);
 
   // A promo code from an ad link (?promo=FIRST50). Stripe Checkout takes one
-  // discount, so when a deal or credit already needs an ad-hoc coupon the code's
-  // amount is folded into that coupon; otherwise the code itself is applied, so
-  // Stripe still enforces its own restrictions (first order only, expiry).
-  // Before this, adding anything that triggered a deal silently dropped the code.
+  // discount. The code is only ever applied as the real promotion code, so
+  // Stripe keeps enforcing its restrictions (first order only, expiry, limits);
+  // it is never folded into an ad-hoc coupon. When a multi-buy deal also
+  // applies, the bigger discount wins (the cart drawer shows the same choice).
+  // Store credit is owed money, so it keeps priority over a code.
   const promo = promoLookup ? (await promoLookup)?.data[0] : undefined;
   const promoCoupon = promo?.promotion?.coupon;
   let promoMinor = 0;
   if (promo && promoCoupon && typeof promoCoupon !== 'string' && promoCoupon.valid !== false) {
-    const base = subtotalMinor - multiBuyMinor - appliedMinor;
     if (promoCoupon.amount_off && (!promoCoupon.currency || promoCoupon.currency === 'thb')) {
-      promoMinor = Math.min(promoCoupon.amount_off, base);
+      promoMinor = Math.min(promoCoupon.amount_off, subtotalMinor);
     } else if (promoCoupon.percent_off) {
-      promoMinor = Math.round((base * promoCoupon.percent_off) / 100);
+      promoMinor = Math.round((subtotalMinor * promoCoupon.percent_off) / 100);
     }
     metadata.promoCode = promo.code;
   }
+  const promoWins = !!promo && promoMinor > 0 && appliedMinor === 0 && promoMinor > multiBuyMinor;
+  if (promoWins && multiBuyMinor > 0) {
+    metadata.multiBuyReplacedByPromo = String(multiBuyMinor);
+    delete metadata.multiBuyDiscount;
+  }
 
-  if (multiBuyMinor + appliedMinor > 0) {
-    const stacked = promoMinor > 0 ? promoMinor : 0;
-    if (stacked > 0) metadata.promoStacked = String(stacked);
+  if (promoWins) {
+    discounts = [{ promotion_code: promo!.id }];
+  } else if (multiBuyMinor + appliedMinor > 0) {
     const coupon = await stripe.coupons.create({
-      amount_off: multiBuyMinor + appliedMinor + stacked,
+      amount_off: multiBuyMinor + appliedMinor,
       currency: 'thb',
       duration: 'once',
-      name: [
-        multiBuyMinor > 0 && 'Multi-buy deal',
-        appliedMinor > 0 && 'Box-return credit',
-        stacked > 0 && promo?.code,
-      ]
-        .filter(Boolean)
-        .join(' + '),
+      name: [multiBuyMinor > 0 && 'Multi-buy deal', appliedMinor > 0 && 'Box-return credit'].filter(Boolean).join(' + '),
     });
     discounts = [{ coupon: coupon.id }];
-  } else if (promo && promoMinor > 0) {
-    discounts = [{ promotion_code: promo.id }];
   }
 
   try {

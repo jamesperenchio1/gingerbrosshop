@@ -1039,7 +1039,7 @@ export default function ProductDetail() {
 
         <ProductReviews key={product.id} productId={product.id} productName={product.name} />
 
-        {!isEquipment && <LineWidget raised={showStickyAtc} />}
+        {!isEquipment && <LineWidget raised={showStickyAtc} hideOnMobile={!showStickyAtc} />}
 
         {/* Sticky mobile Add to Cart bar */}
         {showStickyAtc && (

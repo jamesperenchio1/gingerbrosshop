@@ -563,7 +563,7 @@ export default function ThaiProductPage() {
         </div>
       )}
       {/* LINE chat, lifted above the sticky bar when that is showing. */}
-      <LineWidget raised={showSticky} />
+      <LineWidget raised={showSticky} hideOnMobile={!showSticky} />
     </>
   );
 }

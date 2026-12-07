@@ -60,12 +60,16 @@ export default function CartDrawer() {
   // Shipping and the real total belong on this screen. A ฿140 bottle that turns
   // into ฿240 on Stripe's page reads as a bait and switch, and that surprise is
   // where checkout was losing people: 45 added to cart, 3 started checkout, 0 bought.
-  // A promo code stacks on top of the multi-buy deal (the server folds both into
-  // one Stripe coupon), so it is measured on the post-deal subtotal.
-  const promoAmount = promo ? promoDiscount(promo, dealSubtotal) : 0;
+  // Stripe Checkout takes one discount: when a promo code and a multi-buy deal
+  // both apply, the bigger one wins, exactly as api/_lib/handlers/checkout.ts
+  // decides. Free shipping is still measured on the post-deal subtotal there too.
+  const promoRaw = promo ? promoDiscount(promo, subtotal) : 0;
+  const promoWins = promoRaw > 0 && promoRaw > multiBuyDiscount;
+  const promoAmount = promoWins ? promoRaw : 0;
+  const dealShown = promoWins ? 0 : multiBuyDiscount;
   const shippingFree = dealSubtotal >= FREE_SHIPPING_THRESHOLD;
   const shippingFee = shippingFree ? 0 : STANDARD_SHIPPING_FEE;
-  const orderTotal = dealSubtotal - promoAmount + shippingFee;
+  const orderTotal = subtotal - dealShown - promoAmount + shippingFee;
   const dealHint = nextDealHint(bottles.fizz, bottles.tea);
   const { t, locale } = useI18n();
   // Stripe product names are English; show the Thai name for the packs we have one for.
@@ -446,11 +450,11 @@ export default function CartDrawer() {
               <span className="font-body text-earth text-[15px]">{t('subtotal')}</span>
               <span className="font-display font-semibold text-deep-brown text-lg">{CURRENCY_SYMBOL}{subtotal}</span>
             </div>
-            {multiBuyDiscount > 0 && (
+            {dealShown > 0 && (
               <>
                 <div className="flex items-center justify-between font-body text-[14px] text-green-ink">
                   <span>{t('multiBuyDeal')}</span>
-                  <span>-{CURRENCY_SYMBOL}{multiBuyDiscount}</span>
+                  <span>-{CURRENCY_SYMBOL}{dealShown}</span>
                 </div>
                 <p className="font-body text-[12px] text-earth">
                   {t('appliedAtCheckout', { amount: `${CURRENCY_SYMBOL}${dealSubtotal}` })}
@@ -494,7 +498,7 @@ export default function CartDrawer() {
                 </div>
                 <p className="font-body text-[12px] text-earth">
                   {t('appliedAtCheckout', {
-                    amount: `${CURRENCY_SYMBOL}${dealSubtotal - promoAmount}`,
+                    amount: `${CURRENCY_SYMBOL}${subtotal - promoAmount}`,
                   })}
                 </p>
               </>

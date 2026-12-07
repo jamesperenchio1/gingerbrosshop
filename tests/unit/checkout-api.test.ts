@@ -254,7 +254,7 @@ describe('checkout API handler', () => {
     expect(metadata.utmContent).toBe('3pack');
   });
 
-  it('stacks an ad promo code onto the multi-buy deal instead of dropping it', async () => {
+  it('applies the bigger of the deal and the ad promo code, never both via an ad-hoc coupon', async () => {
     const req = mockReq({
       body: {
         items: [
@@ -267,12 +267,14 @@ describe('checkout API handler', () => {
     const res = mockRes();
     await handler(req, res);
 
+    // ฿50 code beats the ฿19 deal: the real promotion code is used so Stripe
+    // still enforces first-order-only, and no coupon is synthesised.
     expect(res.statusCode).toBe(200);
-    expect(createCouponMock).toHaveBeenCalledWith(
-      expect.objectContaining({ amount_off: 1900 + 5000, name: 'Multi-buy deal + FIRST50' }),
-    );
-    expect(lastSessionCreateParams?.discounts).toEqual([{ coupon: 'coupon_test' }]);
-    expect((lastSessionCreateParams?.metadata as Record<string, string>).promoStacked).toBe('5000');
+    expect(createCouponMock).not.toHaveBeenCalled();
+    expect(lastSessionCreateParams?.discounts).toEqual([{ promotion_code: 'promo_first50' }]);
+    const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
+    expect(metadata.multiBuyReplacedByPromo).toBe('1900');
+    expect(metadata.multiBuyDiscount).toBeUndefined();
   });
 
   it('ignores an unknown promo code and leaves the code box open', async () => {
