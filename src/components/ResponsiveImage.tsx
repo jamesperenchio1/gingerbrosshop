@@ -49,7 +49,7 @@ export default function ResponsiveImage({ name, src, alt, sizes = '100vw', prior
     );
   }
 
-  const set = (ext: string) => entry.widths.map((w) => `${BASE}/${name}-${w}.${ext} ${w}w`).join(', ');
+  const set = (ext: string) => entry.widths.map((w) => `${BASE}/${name}-${w}.${ext}?v=${entry.v} ${w}w`).join(', ');
   const fallbackW = entry.widths.find((w) => w >= 800) ?? entry.widths.at(-1)!;
 
   return (
@@ -59,7 +59,7 @@ export default function ResponsiveImage({ name, src, alt, sizes = '100vw', prior
       <source type="image/avif" srcSet={set('avif')} sizes={sizes} />
       <source type="image/webp" srcSet={set('webp')} sizes={sizes} />
       <img
-        src={`${BASE}/${name}-${fallbackW}.webp`}
+        src={`${BASE}/${name}-${fallbackW}.webp?v=${entry.v}`}
         alt={alt}
         width={entry.w}
         height={entry.h}
