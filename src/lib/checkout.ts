@@ -2,7 +2,7 @@ import { getStoredPromo } from '@/lib/promo';
 import type { CartItem } from '@/types/cart';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { getStoredSource } from '@/lib/source';
-import { captureEvent } from '@/lib/posthog';
+import { captureEvent, isInternalVisitor } from '@/lib/posthog';
 import { postJson } from '@/lib/http';
 
 // Set right before redirecting to the first (one-time) leg of a split checkout.
@@ -123,6 +123,8 @@ export async function startCheckout(
     prefetch: options?.prefetch || undefined,
     promoCode: getStoredPromo() ?? undefined,
     source: getStoredSource(),
+    // Our own QA traffic: lets the server tag its checkout event as internal.
+    internal: isInternalVisitor() || undefined,
   });
 
   if (!data?.url) throw new Error('Checkout is unavailable right now. Please try again.');

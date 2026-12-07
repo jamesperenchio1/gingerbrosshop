@@ -51,6 +51,28 @@ function shouldSuppress(): boolean {
   return !PROD_HOSTS.includes(window.location.hostname);
 }
 
+const INTERNAL_KEY = 'gbros-internal';
+
+/**
+ * Our own traffic: automated browsers (Playwright, test agents: `navigator.webdriver`)
+ * and anyone who opened the site once with `?internal=1` (`?internal=0` undoes it).
+ * Every event from them carries `is_internal: true`, and the PostHog project's
+ * "filter out internal and test users" setting excludes that property, so QA
+ * runs never show up in funnels. Client-only; never call during render.
+ */
+export function isInternalVisitor(): boolean {
+  if (!isBrowser()) return false;
+  try {
+    const flag = new URL(window.location.href).searchParams.get('internal');
+    if (flag === '1') localStorage.setItem(INTERNAL_KEY, '1');
+    if (flag === '0') localStorage.removeItem(INTERNAL_KEY);
+    if (localStorage.getItem(INTERNAL_KEY) === '1') return true;
+  } catch {
+    // storage unavailable: fall through to the automation check
+  }
+  return typeof navigator !== 'undefined' && navigator.webdriver === true;
+}
+
 /** Events captured before the SDK finishes loading. */
 const pending: Array<{ event: string; properties: EventProperties }> = [];
 /** Identify calls captured before the SDK finishes loading. */
@@ -164,6 +186,8 @@ export function initPostHog(): void {
         enable_heatmaps: false,
         disable_surveys: true,
         loaded: (ph) => {
+          // Before anything is flushed, so even the first pageview is tagged.
+          if (isInternalVisitor()) ph.register({ is_internal: true });
           client = ph;
           ready = true;
           if (pendingIdentify) {

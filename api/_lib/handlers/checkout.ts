@@ -387,6 +387,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       has_gift: Boolean(giftInfo?.isGift),
       split_checkout: splitCheckout,
       is_prefetch: isPrefetch,
+      // QA traffic (automated browsers, ?internal=1); excluded by the project's test-account filter.
+      ...(req.body?.internal === true ? { is_internal: true } : {}),
     });
     res.status(200).json({ url: session.url });
   } catch (err) {

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import SEO from '@/components/SEO';
 import ProductGallery from '@/components/ProductGallery';
 import StarRating from '@/components/StarRating';
+import PromoPriceNote from '@/components/shop/PromoPriceNote';
 import LineWidget from '@/components/LineWidget';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
@@ -357,6 +358,7 @@ export default function ThaiProductPage() {
                   {t(stock === 'out_of_stock' ? 'outOfStock' : stock === 'low_stock' ? 'lowStock' : 'inStock')}
                 </span>
               </div>
+              {!price?.recurring && <PromoPriceNote total={lineTotal} />}
 
               <PlanPicker
                 product={selected.product}

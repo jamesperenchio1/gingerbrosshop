@@ -26,6 +26,7 @@ import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent } from '@/lib/posthog';
 import CompactCard from '@/components/shop/CompactCard';
 import PackPicker from '@/components/shop/PackPicker';
+import PromoPriceNote from '@/components/shop/PromoPriceNote';
 import TasteMeter from '@/components/shop/TasteMeter';
 import { packOptions, mixOptions, drinkKind } from '@/lib/drinks';
 import { thumbUrl } from '@/lib/productImages';
@@ -631,6 +632,7 @@ export default function ProductDetail() {
             )}
 
             {/* Price + Stock */}
+            {!selectedPrice.recurring && <div className="mb-3 empty:hidden"><PromoPriceNote total={selectedPrice.unitAmount ?? 0} /></div>}
             <div className="flex items-center gap-4 mb-6">
               <span data-testid="product-price" className="font-display font-semibold text-deep-brown text-3xl">฿{selectedPrice.unitAmount}</span>
               {selectedPrice.recurring && (

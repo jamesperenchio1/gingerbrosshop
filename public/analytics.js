@@ -26,6 +26,19 @@
     return;
   }
 
+  // Our own QA traffic never reaches GA4 or the Meta pixel: automated browsers
+  // (navigator.webdriver) and anyone who opened the site with ?internal=1
+  // (stored; ?internal=0 undoes it). Same rule as isInternalVisitor() in
+  // src/lib/posthog.ts. Test runs must not teach Meta's ad optimiser.
+  try {
+    var flag = new URLSearchParams(location.search).get('internal');
+    if (flag === '1') localStorage.setItem('gbros-internal', '1');
+    if (flag === '0') localStorage.removeItem('gbros-internal');
+    if (navigator.webdriver === true || localStorage.getItem('gbros-internal') === '1') return;
+  } catch (e) {
+    if (navigator.webdriver === true) return;
+  }
+
   // GA4 — dataLayer buffers calls made before gtag.js arrives.
   window.dataLayer = window.dataLayer || [];
   window.gtag = function () { window.dataLayer.push(arguments); };
