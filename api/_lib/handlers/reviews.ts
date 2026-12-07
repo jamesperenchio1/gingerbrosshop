@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { randomUUID } from 'crypto';
 import { rateLimit, getClientIp } from '../rateLimit.js';
-import { getReviews, addReview, deleteReview, type Review } from '../reviews.js';
+import { getFamilyReviews, addReview, deleteReview, type Review } from '../reviews.js';
+import { familyMembers, reviewFamily } from '../reviewFamily.js';
 import { isAdminAuthorized } from '../adminAuth.js';
 import { captureServerEvent, anonymousId } from '../posthog.js';
 import { str } from '../input.js';
@@ -17,7 +18,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const productIdsParam = str(req.query.productIds).trim();
     if (productIdsParam) {
       const ids = productIdsParam.split(',').map((id) => id.trim()).filter(Boolean);
-      const reviewLists = await Promise.all(ids.map((id) => getReviews(id)));
+      const reviewLists = await Promise.all(ids.map((id) => getFamilyReviews(id)));
       const summaries: Record<string, { average: number; count: number }> = {};
       ids.forEach((id, i) => {
         summaries[id] = summarize(reviewLists[i]);
@@ -31,7 +32,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       res.status(400).json({ error: 'Product ID is required.' });
       return;
     }
-    const reviews = await getReviews(productId);
+    const reviews = await getFamilyReviews(productId);
     res.status(200).json({ reviews, ...summarize(reviews) });
     return;
   }
@@ -83,7 +84,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     };
 
     try {
-      await addReview(productId, review);
+      // Stored under the drink, so every pack size shows it.
+      await addReview(reviewFamily(productId), review);
     } catch (err) {
       console.error('Failed to save review:', err);
       res.status(500).json({ error: 'Failed to save review. Please try again.' });
@@ -113,7 +115,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    const deleted = await deleteReview(productId, reviewId);
+    let deleted = false;
+    for (const id of familyMembers(productId)) {
+      if (await deleteReview(id, reviewId)) { deleted = true; break; }
+    }
     if (!deleted) {
       res.status(404).json({ error: 'Review not found.' });
       return;

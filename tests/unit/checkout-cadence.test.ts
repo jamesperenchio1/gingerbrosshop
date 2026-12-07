@@ -92,9 +92,10 @@ describe('plan selection survives hydration and reloads', () => {
 
   it('writes the chosen plan back to the URL', () => {
     const thai = read('src/pages/ThaiProductPage.tsx');
-    // A pack is one-time: choosing one must clear ?plan= so it cannot
-    // re-subscribe the newly selected pack product.
-    expect(thai).toContain('setPlanParam(null)');
+    // Switching pack keeps the plan only when the new pack offers the same
+    // cadence; otherwise ?plan= is cleared so a one-time shopper is never
+    // silently subscribed.
+    expect(thai).toContain('setPlanParam(match ? want : null)');
     expect(read('src/pages/ProductDetail.tsx')).toContain('setPlanParam(');
   });
 });

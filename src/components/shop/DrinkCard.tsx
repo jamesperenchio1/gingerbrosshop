@@ -171,9 +171,9 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
         >
           {out ? t('outOfStock') : added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${selected.price}`}
         </button>
-        <p className={`mt-2 text-center font-body text-[11px] font-medium ${theme.sub}`}>
-          {selected.price >= 500 ? t('freeDelivery') : t('plusDelivery')}
-        </p>
+        {selected.price >= 500 && (
+          <p className={`mt-2 text-center font-body text-[11px] font-medium ${theme.sub}`}>{t('freeDelivery')}</p>
+        )}
 
         <p className={`mt-4 font-body text-[15px] leading-relaxed ${theme.sub}`}>{t(kind === 'fizz' ? 'fizzDesc' : 'teaDesc')}</p>
 

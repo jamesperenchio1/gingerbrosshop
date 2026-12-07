@@ -95,12 +95,8 @@ const translations: Record<Locale, Record<string, string>> = {
     dealUpsell: 'Add 1 more {product}, unlock a deal and save {amount}.',
     addOne: '+ Add',
     promoCodeApplied: 'Code {code}',
-    promoOnPage: 'Code {code}: ฿{total} at checkout',
-    promoOnPageShip: 'Code {code}: ฿{total} + ฿{fee} delivery at checkout',
-    promoApplied: '{amount} off applied',
-    promoAppliedBody: 'Code {code} comes off at checkout.',
-    promoPill: '{amount} off · {code}',
-    promoHide: 'Hide discount notice',
+    promoYourDiscount: 'Your discount, applied',
+    promoFreeDelivery: '= free delivery',
     checkoutCancelled: 'Checkout not finished',
     checkoutCancelledBody: 'Nothing was charged. Tap Buy now whenever you are ready.',
     checkoutCancelledCart: 'Nothing was charged. Your cart is still here.',
@@ -168,7 +164,6 @@ const translations: Record<Locale, Record<string, string>> = {
     reviewsCount: '{n} reviews',
     perBottle: '/ bottle',
     youSave: 'Save',
-    plusDelivery: '+฿50 delivery',
     freeDelivery: 'Free delivery',
     cartEmailLabel: 'Email for your receipt (optional)',
     cartEmailPlaceholder: 'you@example.com',
@@ -263,6 +258,7 @@ const translations: Record<Locale, Record<string, string>> = {
     // Reviews
     reviewsLabel: 'THE VERDICT',
     reviewsTitle: 'People are talking.',
+    pairsWith: 'Pairs with',
 
     // Business teaser
     businessLabel: 'FOR CAFÉS, BARS & RESTAURANTS',
@@ -399,12 +395,8 @@ const translations: Record<Locale, Record<string, string>> = {
     dealUpsell: 'เพิ่ม {product} อีก 1 ขวด รับส่วนลด {amount}',
     addOne: '+ เพิ่ม',
     promoCodeApplied: 'โค้ด {code}',
-    promoOnPage: 'โค้ด {code} จ่ายเพียง ฿{total} ตอนชำระเงิน',
-    promoOnPageShip: 'โค้ด {code} จ่าย ฿{total} + ค่าส่ง ฿{fee} ตอนชำระเงิน',
-    promoApplied: 'ใช้ส่วนลด {amount} แล้ว',
-    promoAppliedBody: 'โค้ด {code} หักให้อัตโนมัติตอนชำระเงิน',
-    promoPill: 'ลด {amount} · {code}',
-    promoHide: 'ซ่อนข้อความส่วนลด',
+    promoYourDiscount: 'ส่วนลดสำหรับคุณ ใช้ให้แล้ว',
+    promoFreeDelivery: '= ส่งฟรี',
     checkoutCancelled: 'ยังไม่ได้ชำระเงิน',
     checkoutCancelledBody: 'ยังไม่มีการตัดเงิน กดซื้อเลยได้ทุกเมื่อที่พร้อม',
     checkoutCancelledCart: 'ยังไม่มีการตัดเงิน สินค้ายังอยู่ในตะกร้า',
@@ -471,7 +463,6 @@ const translations: Record<Locale, Record<string, string>> = {
     reviewsCount: 'รีวิว {n} รายการ',
     perBottle: '/ ขวด',
     youSave: 'ประหยัด',
-    plusDelivery: '+ค่าส่ง ฿50',
     freeDelivery: 'ส่งฟรี',
     cartEmailLabel: 'อีเมลสำหรับใบเสร็จ (ไม่บังคับ)',
     cartEmailPlaceholder: 'you@example.com',
@@ -566,6 +557,7 @@ const translations: Record<Locale, Record<string, string>> = {
     // Reviews
     reviewsLabel: 'รีวิวจากลูกค้า',
     reviewsTitle: 'เสียงจากคนที่ได้ลอง',
+    pairsWith: 'ทานคู่กับ',
 
     // Business teaser
     businessLabel: 'สำหรับคาเฟ่ บาร์ และร้านอาหาร',

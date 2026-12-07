@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { reviewFamily } from '@/lib/reviewFamily';
 
 export interface Review {
   id: string;
@@ -27,11 +28,21 @@ export function useProductReviews(productId: string | undefined): UseProductRevi
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Reviews are shared by every pack of a drink: switching ×1/×3/×6 keeps them
+  // on screen and fetches nothing.
+  const family = productId ? reviewFamily(productId) : undefined;
+  const [loadedFamily, setLoadedFamily] = useState(family);
+  if (family !== loadedFamily) {
+    setLoadedFamily(family);
+    setReviews([]);
+    setLoading(true);
+    setError(null);
+  }
 
   useEffect(() => {
-    if (!productId) return;
+    if (!family) return;
     let active = true;
-    fetch(`/api/reviews?productId=${encodeURIComponent(productId)}`)
+    fetch(`/api/reviews?productId=${encodeURIComponent(family)}`)
       .then(async (res) => {
         if (!res.ok) throw new Error('Failed to load reviews');
         return res.json() as Promise<{ reviews: Review[] }>;
@@ -49,10 +60,7 @@ export function useProductReviews(productId: string | undefined): UseProductRevi
     return () => {
       active = false;
     };
-    // productId is expected to be stable for the lifetime of this hook instance —
-    // callers key the consuming component on productId to reset state on change,
-    // matching the `useCatalog` pattern of a fetch-once-per-mount effect.
-  }, [productId]);
+  }, [family]);
 
   const submitReview = useCallback(
     async (input: { name: string; rating: number; text: string }) => {

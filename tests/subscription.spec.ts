@@ -113,3 +113,20 @@ test('a subscribed cart shows delivery as free, not a shipping nudge', async ({ 
   await expect(page.getByTestId('cart-items')).toContainText('Per week');
   await expect(page.getByTestId('cart-drawer')).not.toContainText(/away from free shipping|Add .* more/i);
 });
+
+test('switching pack keeps the plan and does not rebuild the gallery', async ({ page }) => {
+  await freshVisitor(page);
+  await page.goto('/product/ginger-fizz-3pack');
+  await page.getByTestId('plan-weekly').click();
+  await expect(page).toHaveURL(/plan=weekly/);
+  await page.evaluate(() => {
+    (window as unknown as { __gallery: Element | null }).__gallery = document.querySelector('main img');
+  });
+  await page.locator('button').filter({ hasText: /^×6/ }).first().click();
+  await expect(page).toHaveURL(/\/product\/ginger-fizz-6pack\?plan=weekly/);
+  const same = await page.evaluate(
+    () => document.querySelector('main img') === (window as unknown as { __gallery: Element | null }).__gallery,
+  );
+  expect(same).toBe(true);
+  await expect(page.getByTestId('plan-weekly')).toBeVisible();
+});

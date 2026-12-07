@@ -4,7 +4,6 @@ import { toast } from 'sonner';
 import SEO from '@/components/SEO';
 import ProductGallery from '@/components/ProductGallery';
 import StarRating from '@/components/StarRating';
-import PromoPriceNote from '@/components/shop/PromoPriceNote';
 import LineWidget from '@/components/LineWidget';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
@@ -20,8 +19,10 @@ import { defaultPrice, intervalLabel, planName, planParam, resolvePlanPrice, sto
 import { usePlanQuery } from '@/lib/usePlanQuery';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, getDeliveryEstimate } from '@/constants/store';
 import { useProductReviews } from '@/lib/reviews';
+import { reviewFamily } from '@/lib/reviewFamily';
 import { buildCartItem } from '@/lib/cartItem';
 import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drinks';
+import { getProductContent } from '@/lib/productContent';
 
 /**
  * Compact Thai product page.
@@ -166,6 +167,7 @@ export default function ThaiProductPage() {
   const activeId = selectedId ?? id;
   const index = Math.max(0, options.findIndex((option) => option.product.id === activeId));
   const selected = options[index] ?? options[0];
+  const pairings = getProductContent(selected?.product.id).pairings;
 
   if (!selected) {
     return (
@@ -328,7 +330,8 @@ export default function ThaiProductPage() {
               phones, cutting the photo, price and buttons off the right edge. */}
           <div className="grid grid-cols-1 gap-5 sm:gap-8 lg:grid-cols-2 lg:gap-14">
             <div className="min-w-0">
-              <ProductGallery key={selected.product.id} product={selected.product} name={name} compact />
+              {/* Keyed on the drink, not the pack: a pack switch swaps the photo in place. */}
+              <ProductGallery key={reviewFamily(selected.product.id)} product={selected.product} name={name} compact />
             </div>
 
             <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
@@ -368,7 +371,6 @@ export default function ThaiProductPage() {
                   {t(stock === 'out_of_stock' ? 'outOfStock' : stock === 'low_stock' ? 'lowStock' : 'inStock')}
                 </span>
               </div>
-              {!price?.recurring && <PromoPriceNote total={lineTotal} />}
 
               <PlanPicker
                 product={selected.product}
@@ -381,23 +383,23 @@ export default function ThaiProductPage() {
                 }}
               />
 
-              {/* Each pack is its own product, so a pack choice is one-time only. */}
-              {!price?.recurring && (
-                <PackPicker
-                  options={options}
-                  value={index}
-                  onChange={(next) => {
-                    const nextProduct = options[next]?.product;
-                    setSelectedId(nextProduct?.id ?? null);
-                    if (nextProduct) reportOption(defaultPrice(nextProduct), nextProduct.id);
-                    setSelectedPriceId(null);
-                    // Picking a pack means one-time: the plan in the URL must
-                    // not reappear and silently re-subscribe the new product.
-                    setPlanParam(null);
-                  }}
-                  label={`${name}: ${t('packSize')}`}
-                />
-              )}
+              {/* Every pack size has plans too. A switch keeps the chosen plan
+                  when the new pack offers it, otherwise falls back to one-time
+                  (never silently re-subscribing a one-time shopper). */}
+              <PackPicker
+                options={options}
+                value={index}
+                onChange={(next) => {
+                  const nextProduct = options[next]?.product;
+                  setSelectedId(nextProduct?.id ?? null);
+                  const want = price?.recurring ? planParam(price) : null;
+                  const match = want && nextProduct ? nextProduct.prices.find((p) => p.recurring && planParam(p) === want) : undefined;
+                  if (nextProduct) reportOption(match ?? defaultPrice(nextProduct), nextProduct.id);
+                  setSelectedPriceId(match?.priceId ?? null);
+                  setPlanParam(match ? want : null);
+                }}
+                label={`${name}: ${t('packSize')}`}
+              />
 
               <div className="flex items-center gap-4">
                 <span className="font-body text-sm text-earth">{t('quantityLabel')}</span>
@@ -526,6 +528,20 @@ export default function ThaiProductPage() {
               </Link>
             </div>
           </div>
+
+          {pairings && pairings.length > 0 && (
+            <section className="mt-12 border-t border-soft-peach/60 pt-8" aria-labelledby="th-pairings">
+              <h2 id="th-pairings" className="font-display text-2xl font-bold text-deep-brown">{t('pairsWith')}</h2>
+              <ul data-testid="pairings" className="mt-5 grid gap-4 sm:grid-cols-2">
+                {pairings.map((p) => (
+                  <li key={p.dish} className="rounded-2xl bg-white p-5">
+                    <h3 className="font-display text-[1.05rem] font-bold text-deep-brown">{p.dishTh}</h3>
+                    <p className="mt-1 font-body text-[14px] leading-relaxed text-earth">{p.whyTh}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {count > 0 && (
             <section className="mt-12 border-t border-soft-peach/60 pt-8" aria-labelledby="th-reviews">

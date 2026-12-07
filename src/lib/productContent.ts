@@ -20,11 +20,80 @@ export interface ProductContent {
   tasting?: string;
   /** Short serving ideas (drinks). */
   serves?: { title: string; desc: string }[];
-  /** Dishes it goes with (drinks). */
-  pairings?: string[];
+  /** Dishes it goes with (drinks), with a one-line reason. English + Thai. */
+  pairings?: Pairing[];
   /** Extra gallery images: keys in src/lib/imageManifest.ts. */
   gallery?: string[];
 }
+
+export interface Pairing {
+  dish: string;
+  dishTh: string;
+  why: string;
+  whyTh: string;
+}
+
+const FIZZ_PAIRINGS: Pairing[] = [
+  {
+    dish: 'Oysters, shallot mignonette',
+    dishTh: 'หอยนางรมสด กับมิญโญแนตหอมแดง',
+    why: 'Lime and ginger do what a squeeze of lemon does, and the bubbles keep every bite clean.',
+    whyTh: 'มะนาวกับขิงทำหน้าที่แทนการบีบเลมอน ส่วนฟองซ่าช่วยล้างปากให้สดทุกคำ',
+  },
+  {
+    dish: 'Seared scallops, brown butter',
+    dishTh: 'หอยเชลล์ย่าง ซอสเนยน้ำตาล',
+    why: 'Bright acidity and a sharp sparkle cut straight through the butter.',
+    whyTh: 'ความเปรี้ยวสดและฟองซ่าตัดความมันของเนยได้พอดี',
+  },
+  {
+    dish: 'Yellowfin tuna crudo, citrus',
+    dishTh: 'ทูน่าครีบเหลืองดิบ ราดซอสซิตรัส',
+    why: 'Fresh ginger echoes the dressing without covering the fish.',
+    whyTh: 'ขิงสดรับกับน้ำสลัดซิตรัส โดยไม่กลบรสปลา',
+  },
+  {
+    dish: 'Slow-roast pork belly, apple purée',
+    dishTh: 'หมูสามชั้นอบช้า กับแอปเปิลบด',
+    why: 'An ice-cold, peppery fizz against crackling and rich fat.',
+    whyTh: 'ความซ่าเย็นเฉียบและเผ็ดร้อนของขิง ตัดกับหนังกรอบและความมัน',
+  },
+];
+
+const TEA_PAIRINGS: Pairing[] = [
+  {
+    dish: 'Duck breast, cherry jus',
+    dishTh: 'อกเป็ดย่าง ซอสเชอร์รี',
+    why: 'Warm spice and lemongrass suit rich, rosy duck and a dark fruit sauce.',
+    whyTh: 'เครื่องเทศอุ่นๆ และตะไคร้ เข้ากับเนื้อเป็ดฉ่ำและซอสผลไม้เข้มข้น',
+  },
+  {
+    dish: 'Rack of lamb, rosemary crust',
+    dishTh: 'แร็คแกะ เคลือบโรสแมรี',
+    why: 'Lemongrass and ginger lift the herbs and lighten the lamb.',
+    whyTh: 'ตะไคร้และขิงชูกลิ่นสมุนไพร และทำให้เนื้อแกะทานง่ายขึ้น',
+  },
+  {
+    dish: 'Aged Comté and a cheese board',
+    dishTh: 'ชีสกงเตบ่ม และชีสบอร์ด',
+    why: 'Gentle spice and lime against nutty, salty cheese.',
+    whyTh: 'เครื่องเทศนุ่มๆ และมะนาว ตัดกับชีสรสมันเค็มหอมถั่ว',
+  },
+  {
+    dish: 'Crème brûlée',
+    dishTh: 'เครมบรูเล',
+    why: 'Ginger warmth against burnt sugar and vanilla.',
+    whyTh: 'ความอุ่นของขิงรับกับคาราเมลไหม้และวานิลลา',
+  },
+];
+
+/** Mixed packs: two from each drink, saying which bottle goes with which dish. */
+const MIXED_PAIRINGS: Pairing[] = [
+  { ...FIZZ_PAIRINGS[0], dish: `${FIZZ_PAIRINGS[0].dish} (Fizz)`, dishTh: `${FIZZ_PAIRINGS[0].dishTh} (Fizz)` },
+  { ...TEA_PAIRINGS[0], dish: `${TEA_PAIRINGS[0].dish} (Tea)`, dishTh: `${TEA_PAIRINGS[0].dishTh} (Tea)` },
+  { ...FIZZ_PAIRINGS[1], dish: `${FIZZ_PAIRINGS[1].dish} (Fizz)`, dishTh: `${FIZZ_PAIRINGS[1].dishTh} (Fizz)` },
+  { ...TEA_PAIRINGS[3], dish: `${TEA_PAIRINGS[3].dish} (Tea)`, dishTh: `${TEA_PAIRINGS[3].dishTh} (Tea)` },
+];
 
 /** Shared by Ginger Fizz and its packs. */
 const FIZZ: ProductContent = {
@@ -34,7 +103,7 @@ const FIZZ: ProductContent = {
     { title: 'Bangkok Mule', desc: 'Over ice with lime and mint. Add vodka if the night calls for it.' },
     { title: 'Long & light', desc: 'Half Fizz, half soda water for an all-afternoon drink.' },
   ],
-  pairings: ['Som tam', 'Gai yang', 'Pad kra pao', 'Moo ping', 'Anything off the grill'],
+  pairings: FIZZ_PAIRINGS,
   gallery: ['fizz-turn-1', 'fizz-turn-2', 'fizz-turn-3', 'life-ingredients-poster', 'life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
@@ -63,7 +132,7 @@ const TEA: ProductContent = {
     { title: 'Warmed up', desc: 'Heat gently in a pan (don\'t boil) and pour into a mug.' },
     { title: 'Lemongrass cooler', desc: 'Two parts Tea, one part soda water, a bruised lemongrass stalk.' },
   ],
-  pairings: ['Khao man gai', 'Tom yum', 'Tom kha', 'Mango sticky rice (warm)', 'Lunch at your desk'],
+  pairings: TEA_PAIRINGS,
   gallery: ['photo-tea-studio-cut', 'photo-tea-label'],
   ingredients: ['Ginger', 'Lemongrass', 'Lime', 'Spices'],
   specs: [
@@ -544,7 +613,7 @@ export const PRODUCT_CONTENT: Record<string, ProductContent> = {
   'fizz-tea-duo': {
     tasting: 'One sparkling and bright, one still and warmly spiced. Taste both and pick a side (or don\'t).',
     serves: [...(FIZZ.serves ?? []).slice(0, 1), ...(TEA.serves ?? []).slice(0, 2)],
-    pairings: ['Som tam + gai yang (Fizz)', 'Khao man gai (Tea, iced)', 'Night-market grills (Fizz)', 'Mango sticky rice (Tea, warm)'],
+    pairings: MIXED_PAIRINGS,
     gallery: ['life-crate-duo', 'life-cheers'],
     headline: "Can't pick? One Ginger Fizz and one Ginger Tea for ฿240.",
     longDescription: 'The best way to meet GingerBros: one sparkling, lime-bright Ginger Fizz and one slow-simmered Ginger Tea · Thai Spice. Try them side by side and find your favourite.',
@@ -553,7 +622,7 @@ export const PRODUCT_CONTENT: Record<string, ProductContent> = {
   'fizz-tea-4pack': {
     tasting: 'Two sparkling, two still. Enough to cover every dish on the table.',
     serves: [...(FIZZ.serves ?? []).slice(0, 2), ...(TEA.serves ?? []).slice(0, 1)],
-    pairings: ['Som tam + gai yang (Fizz)', 'Khao man gai (Tea, iced)', 'Tom yum (Tea, iced)', 'Moo ping (Fizz)'],
+    pairings: MIXED_PAIRINGS,
     gallery: ['life-crate-duo', 'life-stoop'],
     headline: 'Two Ginger Fizz and two Ginger Tea for ฿460.',
     longDescription: 'Two of each: sparkling Ginger Fizz and slow-simmered Ginger Tea. Built for sharing, dinner parties and anyone who refuses to choose.',

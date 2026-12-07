@@ -70,6 +70,8 @@ export default function CartDrawer() {
   const shippingFree = dealSubtotal >= FREE_SHIPPING_THRESHOLD;
   const shippingFee = shippingFree ? 0 : STANDARD_SHIPPING_FEE;
   const orderTotal = subtotal - dealShown - promoAmount + shippingFee;
+  // FIRST50 on an order under ฿500 cancels out the delivery fee: say so.
+  const promoCoversShipping = promoAmount > 0 && shippingFee > 0 && promoAmount >= shippingFee;
   const dealHint = nextDealHint(bottles.fizz, bottles.tea);
   const { t, locale } = useI18n();
   // Stripe product names are English; show the Thai name for the packs we have one for.
@@ -488,21 +490,22 @@ export default function CartDrawer() {
                 </div>
               );
             })()}
+            {/* The ad's code is a surprise: nothing on the product page mentions
+                it, and it appears here as a reward. */}
             {promo && promoAmount > 0 && (
-              <>
-                <div className="flex items-center justify-between font-body text-[14px] text-green-ink">
+              <div data-testid="cart-promo" className="rounded-xl bg-accent-green/10 px-3 py-2.5">
+                <div className="flex items-center justify-between font-body text-[14px] font-semibold text-green-ink">
                   <span>
                     {t('promoCodeApplied', { code: promo.code })}
                     {promo.percentOff ? t('promoPercentOff', { n: promo.percentOff }) : ''}
                   </span>
                   <span>-{CURRENCY_SYMBOL}{promoAmount}</span>
                 </div>
-                <p className="font-body text-[12px] text-earth">
-                  {t('appliedAtCheckout', {
-                    amount: `${CURRENCY_SYMBOL}${subtotal - promoAmount}`,
-                  })}
+                <p className="mt-0.5 font-body text-[12px] text-green-ink/90">
+                  {t('promoYourDiscount')}
+                  {promoCoversShipping ? ` · ${t('promoFreeDelivery')}` : ''}
                 </p>
-              </>
+              </div>
             )}
 
             {/* Shipping and the real total, before the shopper commits. Stripe's
@@ -530,7 +533,7 @@ export default function CartDrawer() {
 
             {/* Free shipping progress — subscriptions already deliver free, so
                 the nudge would contradict the free delivery shown above. */}
-            {!hasSubscription && dealSubtotal < FREE_SHIPPING_THRESHOLD && (
+            {!hasSubscription && !promoCoversShipping && dealSubtotal < FREE_SHIPPING_THRESHOLD && (
               <div className="bg-cream rounded-xl px-4 py-3">
                 <p className="font-body text-[13px] text-earth mb-2">
                   {t('freeShippingAddMore').split('{n}').flatMap((part, i) => i === 0
