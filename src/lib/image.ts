@@ -32,7 +32,7 @@ export function optimizedImageUrl(url: string, width: number): string {
  */
 export function manifestNameForUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
-  const match = /^\/images\/gen\/([A-Za-z0-9-]+)\.(?:jpe?g|png|webp|avif)$/.exec(url);
+  const match = /^\/images\/gen\/([A-Za-z0-9-]+)\.(?:jpe?g|png|webp|avif)(?:\?v=[0-9a-f]+)?$/.exec(url);
   if (!match) return undefined;
   return IMAGE_MANIFEST[match[1]] ? match[1] : undefined;
 }
