@@ -134,7 +134,7 @@ async function main() {
   await emit('fizz-six-lineup', path.join(SRC, 'photos', 'fizz-six-lineup.jpg'));
   for (const n of ['fizz-studio', 'fizz-studio-lit', 'tea-studio', 'tea-label']) await emit(`photo-${n}`, path.join(SRC, 'photos', `${n}.jpg`));
 
-  for (const n of ['night-market', 'cheers', 'pour-cold', 'ice-stool', 'stoop', 'hand-fizz', 'booth-serving', 'crate-duo', 'limes-overhead', 'booth-park-silom']) {
+  for (const n of ['night-market', 'cheers', 'pour-cold', 'ice-stool', 'stoop', 'hand-fizz', 'hand-fizz-lit', 'booth-serving', 'crate-duo', 'limes-overhead', 'booth-park-silom']) {
     await emit(`life-${n}`, path.join(SRC, 'lifestyle', `${n}.jpg`));
   }
 
