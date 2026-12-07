@@ -177,6 +177,58 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     ],
     "alpha": true
   },
+  "fizz-turn-1": {
+    "w": 543,
+    "h": 2187,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      543
+    ],
+    "alpha": true
+  },
+  "fizz-turn-2": {
+    "w": 543,
+    "h": 2187,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      543
+    ],
+    "alpha": true
+  },
+  "fizz-turn-3": {
+    "w": 543,
+    "h": 2187,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      543
+    ],
+    "alpha": true
+  },
+  "fizz-turn-4": {
+    "w": 543,
+    "h": 2187,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      543
+    ],
+    "alpha": true
+  },
   "photo-tea-studio-cut": {
     "w": 366,
     "h": 1426,

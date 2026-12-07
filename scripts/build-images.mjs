@@ -118,6 +118,8 @@ async function main() {
   for (const n of ['fizz', 'tea']) {
     await emit(`bottle-${n}`, await bottle(n, 2000), { alt: true });
   }
+  // Ginger Fizz turned round (scripts/build-fizz-turns.mjs), for the gallery.
+  for (const n of [1, 2, 3, 4]) await emit(`fizz-turn-${n}`, path.join(SRC, 'bottles', `fizz-turn-${n}.png`), { alt: true });
   // Real Tea studio photo, cut out (macOS subject lift, edge colour cleaned).
   await emit('photo-tea-studio-cut', path.join(SRC, 'bottles', 'photo-tea-studio-cut.png'), { alt: true });
 
