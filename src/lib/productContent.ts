@@ -35,7 +35,7 @@ const FIZZ: ProductContent = {
     { title: 'Long & light', desc: 'Half Fizz, half soda water for an all-afternoon drink.' },
   ],
   pairings: ['Som tam', 'Gai yang', 'Pad kra pao', 'Moo ping', 'Anything off the grill'],
-  gallery: ['fizz-angle', 'photo-fizz-studio', 'fizz-back', 'life-hand-fizz', 'life-limes-overhead', 'life-pour-cold', 'life-night-market', 'life-booth-serving'],
+  gallery: ['photo-fizz-studio-lit', 'fizz-angle', 'life-hand-fizz', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -566,6 +566,7 @@ export const IMAGE_ALT: Record<string, string> = {
   'fizz-angle': 'Ginger Fizz amber bottle with its cream label, front angle',
   'fizz-back': 'Back label of a GingerBros Ginger Fizz bottle',
   'photo-fizz-studio': 'Ginger Fizz bottle photographed on a grey studio backdrop',
+  'photo-fizz-studio-lit': 'Ginger Fizz bottle on a warm cream studio backdrop',
   'photo-tea-studio': 'Ginger Tea Thai Spice bottle on a grey studio backdrop',
   'photo-tea-label': 'Close-up of the Ginger Tea Thai Spice label, real ginger slowly simmered',
   'life-hand-fizz': 'Holding a cold bottle of GingerBros Ginger Fizz outdoors in Bangkok',

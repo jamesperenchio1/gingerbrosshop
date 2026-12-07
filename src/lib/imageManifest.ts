@@ -252,6 +252,21 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     ],
     "alpha": false
   },
+  "photo-fizz-studio-lit": {
+    "w": 1600,
+    "h": 2000,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      800,
+      1200,
+      1600
+    ],
+    "alpha": false
+  },
   "photo-tea-studio": {
     "w": 1800,
     "h": 2400,
