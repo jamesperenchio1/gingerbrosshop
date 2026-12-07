@@ -35,7 +35,7 @@ const FIZZ: ProductContent = {
     { title: 'Long & light', desc: 'Half Fizz, half soda water for an all-afternoon drink.' },
   ],
   pairings: ['Som tam', 'Gai yang', 'Pad kra pao', 'Moo ping', 'Anything off the grill'],
-  gallery: ['fizz-turn-1', 'fizz-turn-2', 'fizz-turn-3', 'life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
+  gallery: ['fizz-turn-1', 'fizz-turn-2', 'fizz-turn-3', 'life-ingredients-poster', 'life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -585,6 +585,7 @@ export const IMAGE_ALT: Record<string, string> = {
   'life-stoop': 'Two friends sharing GingerBros on a Bangkok stoop',
   'life-ice-stool': 'GingerBros bottle and an iced glass on a yellow plastic stool',
   'fizz-six-lineup': 'Six Ginger Fizz bottles lined up',
+  'life-ingredients-poster': 'Ginger Fizz ingredients poster: fresh ginger, cinnamon, cane sugar, natural honey and warm spices',
 };
 
 export function getProductContent(appId: string | undefined): ProductContent {
