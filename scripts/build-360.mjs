@@ -3,9 +3,13 @@
  * Builds the assets for the Ginger Fizz 360° viewer (src/components/Bottle360.tsx):
  *
  *   assets-src/bottles/ginger-fizz.png      the bottle render (main product image)
- *   assets-src/label/ginger-fizz-wrap.png   the whole label, unwrapped flat
- *                                           (gingerbros-image-gen brand/product/label-wrap.png)
+ *   assets-src/label/ginger-fizz-label.png  the flat print label (17 × 8.5 cm), rasterised at
+ *                                           600 dpi from ownCloud "Packaging and Labels/
+ *                                           GingerBros-Ginger-Fizz-label-updated.pdf"
+ *                                           (pdftoppm -r 600 -png; 8 px white edge trimmed)
  *
+ * The label goes exactly once round the bottle at its true 2:1 shape (no stretching),
+ * centred in the render's label band; the band's leftover rows are drawn as glass.
  * Output: public/images/360/fizz-bottle.webp, public/images/360/fizz-label.webp and
  * src/lib/bottle360.ts (where the label band sits on the bottle). The viewer draws the
  * bottle, then wraps the label round it as a cylinder, column by column.
@@ -19,7 +23,7 @@ import path from 'node:path';
 const root = process.cwd();
 const OUT = path.join(root, 'public/images/360');
 const BOTTLE = path.join(root, 'assets-src/bottles/ginger-fizz.png');
-const LABEL = path.join(root, 'assets-src/label/ginger-fizz-wrap.png');
+const LABEL = path.join(root, 'assets-src/label/ginger-fizz-label.png');
 
 const lum = (d, i) => 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
 
@@ -50,54 +54,34 @@ async function bottleGeometry() {
   return { width: W, height: H, top, bottom: bottom + 1, left, right: right + 1 };
 }
 
-/** Crop the label to the paper, then even out the lighting baked into the photos. */
-async function flatLabel(bandHeight) {
-  const { data, info } = await sharp(LABEL).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const { width: W, height: H } = info;
-  // Paper columns/rows: skip the dark bottle showing at the ends and the top edge.
-  const colMean = (x) => { let s = 0; for (let y = Math.round(H * 0.3); y < H * 0.7; y++) s += lum(data, (y * W + x) * 3); return s / (H * 0.4); };
-  const rowMean = (y) => { let s = 0; for (let x = Math.round(W * 0.35); x < W * 0.65; x++) s += lum(data, (y * W + x) * 3); return s / (W * 0.3); };
-  let x0 = 0; while (colMean(x0) < 120) x0++;
-  let x1 = W - 1; while (colMean(x1) < 120) x1--;
-  // Trim a little more off the top and bottom: the stitched panels' edges are ragged there.
-  let y0 = 0; while (rowMean(y0) < 150) y0++;
-  let y1 = H - 1; while (rowMean(y1) < 100) y1--;
-  y0 += Math.round(H * 0.01); y1 -= Math.round(H * 0.012);
-  const w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const px = Buffer.alloc(w * h * 3);
-  for (let y = 0; y < h; y++) data.copy(px, y * w * 3, ((y + y0) * W + x0) * 3, ((y + y0) * W + x1 + 1) * 3);
-
-  // Paper brightness per column and per row (80th percentile, so ink is ignored), smoothed.
-  const pct = (vals) => { vals.sort((a, b) => a - b); return vals[Math.floor(vals.length * 0.8)]; };
-  const smooth = (arr, r) => arr.map((_, i) => { let s = 0, n = 0; for (let k = -r; k <= r; k++) { const v = arr[i + k]; if (v !== undefined) { s += v; n++; } } return s / n; });
-  const col = smooth(Array.from({ length: w }, (_, x) => pct(Array.from({ length: h }, (_, y) => lum(px, (y * w + x) * 3)))), 40);
-  const row = smooth(Array.from({ length: h }, (_, y) => pct(Array.from({ length: w }, (_, x) => lum(px, (y * w + x) * 3)))), 30);
-  const colT = Math.max(...col), rowT = Math.max(...row);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const g = Math.min(1.6, (colT / col[x]) * (rowT / row[y]) * 0.97);
-    for (let c = 0; c < 3; c++) { const i = (y * w + x) * 3 + c; px[i] = Math.min(255, px[i] * g); }
-  }
-  const outW = Math.round(w * bandHeight / h);
-  await sharp(px, { raw: { width: w, height: h, channels: 3 } })
-    .resize(outW, bandHeight)
-    .webp({ quality: 86, effort: 6 })
-    .toFile(path.join(OUT, 'fizz-label.webp'));
-  // Where the front panel's centre sits, as a fraction of the label length.
-  return { width: outW, height: bandHeight, front: (W * 0.5 - x0) / w };
+/** Scale the print label so its length is the bottle's circumference. */
+async function flatLabel(g) {
+  const meta = await sharp(LABEL).metadata();
+  const circ = Math.PI * (g.right - g.left); // bottle px
+  const h = circ * meta.height / meta.width; // true aspect
+  const SHARP = 1.5; // texture px per bottle px, for retina
+  const imgW = Math.round(circ * SHARP), imgH = Math.round(h * SHARP);
+  await sharp(LABEL).resize(imgW, imgH).webp({ quality: 90, effort: 6 }).toFile(path.join(OUT, 'fizz-label.webp'));
+  const bandH = g.bottom - g.top;
+  if (h > bandH) throw new Error(`label (${h.toFixed(0)} px) is taller than the band (${bandH} px)`);
+  return { imgW, imgH, len: circ, h, top: g.top + (bandH - h) / 2 };
 }
 
 async function main() {
   await mkdir(OUT, { recursive: true });
   const g = await bottleGeometry();
   await sharp(BOTTLE).webp({ quality: 88, alphaQuality: 95, effort: 6 }).toFile(path.join(OUT, 'fizz-bottle.webp'));
-  const label = await flatLabel(g.bottom - g.top);
+  const label = await flatLabel(g);
   const ts = `// Generated by scripts/build-360.mjs. Do not edit by hand.
 export const FIZZ_360 = {
   bottle: { src: '/images/360/fizz-bottle.webp', w: ${g.width}, h: ${g.height} },
   /** The label band on the bottle image, in its pixels. */
   band: { top: ${g.top}, bottom: ${g.bottom}, left: ${g.left}, right: ${g.right} },
-  /** The unwrapped label, scaled so its height equals the band's. */
-  label: { src: '/images/360/fizz-label.webp', w: ${label.width}, h: ${label.height}, front: ${label.front.toFixed(4)} },
+  /**
+   * The flat label. len/h/top are in bottle-image px (len = circumference); imgW/imgH is
+   * the texture size. front: where the front panel's centre sits along the label (0-1).
+   */
+  label: { src: '/images/360/fizz-label.webp', imgW: ${label.imgW}, imgH: ${label.imgH}, len: ${label.len.toFixed(2)}, h: ${label.h.toFixed(2)}, top: ${label.top.toFixed(2)}, front: 0.478 },
 } as const;
 `;
   await writeFile(path.join(root, 'src/lib/bottle360.ts'), ts);

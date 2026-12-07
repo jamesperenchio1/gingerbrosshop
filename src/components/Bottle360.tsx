@@ -8,7 +8,8 @@ const { bottle: B, band: BAND, label: L } = FIZZ_360;
 const R = (BAND.right - BAND.left) / 2; // body radius, bottle-image px
 const CX = BAND.left + R;
 const CIRC = 2 * Math.PI * R;
-const START = L.front * L.w; // front panel faces the camera
+const START = L.front * L.len; // front panel faces the camera
+const TEX = L.imgW / L.len; // texture px per bottle px
 const PAD = 0.9; // share of the box the bottle fills
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -27,7 +28,7 @@ function shade(t: number): number {
 }
 
 /**
- * Ginger Fizz turntable: the bottle render with the real unwrapped label wrapped
+ * Ginger Fizz turntable: the bottle render with the flat print label wrapped
  * round it as a cylinder. Drag (or arrow keys) to turn; turns slowly by itself
  * until touched, unless the visitor prefers reduced motion.
  */
@@ -35,6 +36,7 @@ export default function Bottle360({ productName }: { productName: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgs = useRef<{ bottle: HTMLImageElement; label: HTMLImageElement } | null>(null);
+  const offRef = useRef<HTMLCanvasElement | null>(null);
   const offset = useRef(START); // arc length of label under the front, bottle px
   const auto = useRef(true);
   const drag = useRef<{ x: number; o: number } | null>(null);
@@ -55,44 +57,68 @@ export default function Bottle360({ productName }: { productName: string }) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(im.bottle, ox, oy, B.w * s, B.h * s);
 
-    const x0 = Math.ceil(ox + BAND.left * s), x1 = Math.floor(ox + BAND.right * s);
-    const y0 = oy + BAND.top * s, bh = (BAND.bottom - BAND.top) * s;
-    const glassTop = BAND.top - 90, glassH = 70; // plain glass just above the label
+    // Build the label band off-screen, then lay it on the bottle with 'source-atop' so the
+    // bottle's own anti-aliased silhouette is kept.
+    const EDGE = 6; // render rows either side of the band that still carry old label paper
+    const x0 = Math.floor(ox + BAND.left * s) - 1, x1 = Math.ceil(ox + BAND.right * s) + 1;
+    const y0 = Math.floor(oy + (BAND.top - EDGE) * s), y1 = Math.ceil(oy + (BAND.bottom + EDGE) * s);
+    const bw = x1 - x0, bh = y1 - y0;
+    const ly = oy + L.top * s - y0, lh = L.h * s; // label rows inside the band canvas
+    const off = (offRef.current ??= document.createElement('canvas'));
+    if (off.width !== bw || off.height !== bh) { off.width = bw; off.height = bh; }
+    const o = off.getContext('2d');
+    if (!o) return;
+    o.imageSmoothingQuality = 'high';
+    o.clearRect(0, 0, bw, bh);
+    // Glass above and below the label: continue the render's own glass 1:1 from just
+    // outside the band (no stretching, so no streaks).
+    const gTop = BAND.top - EDGE, gBot = BAND.bottom + EDGE; // band canvas covers these, bottle px
+    const hTop = L.top - gTop, hBot = gBot - (L.top + L.h);
+    const srcX = (x0 - ox) / s, srcW = bw / s;
+    o.drawImage(im.bottle, srcX, gTop - hTop, srcW, hTop, 0, oy + gTop * s - y0, bw, hTop * s);
+    o.drawImage(im.bottle, srcX, gBot, srcW, hBot, 0, ly + lh, bw, hBot * s);
     const a = ((offset.current % CIRC) + CIRC) % CIRC;
-    for (let dx = x0; dx < x1; dx++) {
-      const bx = (dx + 0.5 - ox) / s;
-      const t = Math.max(-0.9999, Math.min(0.9999, (bx - CX) / R));
+    for (let i = 0; i < bw; i++) {
+      const bx = (x0 + i + 0.5 - ox) / s;
+      const t = (bx - CX) / R;
+      if (t <= -1 || t >= 1) continue;
       const arcPerPx = 1 / (s * Math.sqrt(1 - t * t));
       const u = (a + Math.asin(t) * R) % CIRC;
-      if (u < L.w) {
-        const sw = Math.max(0.5, Math.min(arcPerPx, L.w - u));
-        ctx.drawImage(im.label, u, 0, sw, L.h, dx, y0, 1, bh);
-      } else {
-        ctx.drawImage(im.bottle, bx, glassTop, 1 / s, glassH, dx, y0, 1, bh);
+      if (u >= L.len) {
+        // Gap where the label ends meet (none when the label spans the circumference).
+        o.drawImage(im.bottle, bx, gTop - hTop, 1 / s, hTop, i, ly, 1, lh);
+        continue;
       }
+      const sw = Math.max(0.5, Math.min(arcPerPx, L.len - u));
+      o.drawImage(im.label, u * TEX, 0, sw * TEX, L.imgH, i, ly, 1, lh);
     }
 
-    // Light: roll-off across the curve, then a soft-box highlight.
-    const w = x1 - x0;
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    const g = ctx.createLinearGradient(x0, 0, x1, 0);
-    for (let i = 0; i <= 24; i++) {
-      const t = -1 + (2 * i) / 24;
+    // Light on the paper: roll-off as it curves away, then a soft-box highlight.
+    const lx0 = ox + BAND.left * s - x0, lw = (BAND.right - BAND.left) * s;
+    o.save();
+    o.globalCompositeOperation = 'multiply';
+    const g = o.createLinearGradient(lx0, 0, lx0 + lw, 0);
+    for (let k = 0; k <= 24; k++) {
+      const t = -1 + (2 * k) / 24;
       const v = Math.round(255 * shade(t));
-      g.addColorStop(i / 24, `rgb(${v},${Math.round(v * 0.97)},${Math.round(v * 0.92)})`);
+      g.addColorStop(k / 24, `rgb(${v},${Math.round(v * 0.97)},${Math.round(v * 0.92)})`);
     }
-    ctx.fillStyle = g;
-    ctx.fillRect(x0, y0, w, bh);
-    ctx.globalCompositeOperation = 'screen';
-    const h = ctx.createLinearGradient(x0, 0, x1, 0);
+    o.fillStyle = g;
+    o.fillRect(0, ly, bw, lh);
+    o.globalCompositeOperation = 'screen';
+    const h = o.createLinearGradient(lx0, 0, lx0 + lw, 0);
     h.addColorStop(0, 'rgba(255,248,235,0)');
     h.addColorStop(0.2, 'rgba(255,248,235,0)');
-    h.addColorStop(0.27, 'rgba(255,248,235,0.22)');
+    h.addColorStop(0.27, 'rgba(255,248,235,0.2)');
     h.addColorStop(0.34, 'rgba(255,248,235,0)');
     h.addColorStop(1, 'rgba(255,248,235,0)');
-    ctx.fillStyle = h;
-    ctx.fillRect(x0, y0, w, bh);
+    o.fillStyle = h;
+    o.fillRect(0, ly, bw, lh);
+    o.restore();
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.drawImage(off, x0, y0);
     ctx.restore();
   };
 
