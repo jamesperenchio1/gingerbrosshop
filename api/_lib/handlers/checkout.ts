@@ -65,6 +65,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const customerEmail = str(req.body?.email).trim().toLowerCase();
   const promoCodeInput = str(req.body?.promoCode).trim().slice(0, 40);
   const source = str(req.body?.source).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+  // Which ad variant the shopper came from (utm_content), so orders can be split by A/B version.
+  const utmContent = str(req.body?.utmContent).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
   const orderNote = str(req.body?.orderNote).trim().slice(0, 500);
   const giftRaw = req.body?.giftInfo as { isGift?: boolean; recipientEmail?: string; recipientName?: string; message?: string } | undefined;
   // Stripe metadata values are capped at 500 characters, and an unvalidated
@@ -94,13 +96,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // The promo lookup doesn't depend on the cart, so when no store credit can
   // apply (no email) start it now and let it overlap the price lookups below.
-  const promoLookup =
-    promoCodeInput && !customerEmail
-      ? stripe.promotionCodes.list({ code: promoCodeInput, active: true, limit: 1 }).catch((err) => {
+  // The coupon is expanded so a code can be folded into a deal coupon below.
+  const promoLookup = promoCodeInput
+    ? stripe.promotionCodes
+        .list({ code: promoCodeInput, active: true, limit: 1, expand: ['data.promotion.coupon'] })
+        .catch((err) => {
           console.error('Promo code lookup failed:', err);
           return null;
         })
-      : null;
+    : null;
 
   // Resolve and validate every price directly against Stripe — Stripe is the
   // source of truth, so there is no per-product env var or hardcoded map.
@@ -255,6 +259,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     orderNote: orderNote || '',
   };
   if (source) metadata.source = source;
+  if (utmContent) metadata.utmContent = utmContent;
   if (giftInfo?.isGift) {
     metadata.isGift = 'true';
     metadata.recipientEmail = giftInfo.recipientEmail ?? '';
@@ -324,28 +329,43 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
   if (multiBuyMinor > 0) metadata.multiBuyDiscount = String(multiBuyMinor);
-  if (multiBuyMinor + appliedMinor > 0) {
-    const coupon = await stripe.coupons.create({
-      amount_off: multiBuyMinor + appliedMinor,
-      currency: 'thb',
-      duration: 'once',
-      name: [multiBuyMinor > 0 && 'Multi-buy deal', appliedMinor > 0 && 'Box-return credit'].filter(Boolean).join(' + '),
-    });
-    discounts = [{ coupon: coupon.id }];
+
+  // A promo code from an ad link (?promo=FIRST50). Stripe Checkout takes one
+  // discount, so when a deal or credit already needs an ad-hoc coupon the code's
+  // amount is folded into that coupon; otherwise the code itself is applied, so
+  // Stripe still enforces its own restrictions (first order only, expiry).
+  // Before this, adding anything that triggered a deal silently dropped the code.
+  const promo = promoLookup ? (await promoLookup)?.data[0] : undefined;
+  const promoCoupon = promo?.promotion?.coupon;
+  let promoMinor = 0;
+  if (promo && promoCoupon && typeof promoCoupon !== 'string' && promoCoupon.valid !== false) {
+    const base = subtotalMinor - multiBuyMinor - appliedMinor;
+    if (promoCoupon.amount_off && (!promoCoupon.currency || promoCoupon.currency === 'thb')) {
+      promoMinor = Math.min(promoCoupon.amount_off, base);
+    } else if (promoCoupon.percent_off) {
+      promoMinor = Math.round((base * promoCoupon.percent_off) / 100);
+    }
+    metadata.promoCode = promo.code;
   }
 
-  // Auto-apply a promo code carried over from the discount email. Only when no
-  // deal or store credit is already applied (Stripe Checkout allows one or the other
-  // here); an invalid or expired code just falls back to the typed-code box.
-  if (!discounts && promoCodeInput) {
-    try {
-      const found = promoLookup
-        ? await promoLookup
-        : await stripe.promotionCodes.list({ code: promoCodeInput, active: true, limit: 1 });
-      if (found?.data[0]) discounts = [{ promotion_code: found.data[0].id }];
-    } catch (err) {
-      console.error('Promo code lookup failed:', err);
-    }
+  if (multiBuyMinor + appliedMinor > 0) {
+    const stacked = promoMinor > 0 ? promoMinor : 0;
+    if (stacked > 0) metadata.promoStacked = String(stacked);
+    const coupon = await stripe.coupons.create({
+      amount_off: multiBuyMinor + appliedMinor + stacked,
+      currency: 'thb',
+      duration: 'once',
+      name: [
+        multiBuyMinor > 0 && 'Multi-buy deal',
+        appliedMinor > 0 && 'Box-return credit',
+        stacked > 0 && promo?.code,
+      ]
+        .filter(Boolean)
+        .join(' + '),
+    });
+    discounts = [{ coupon: coupon.id }];
+  } else if (promo && promoMinor > 0) {
+    discounts = [{ promotion_code: promo.id }];
   }
 
   try {
@@ -383,6 +403,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       promo_code: promoCodeInput || null,
       referral_code: referralCode || null,
       source: source || null,
+      utm_content: utmContent || null,
       delivery_method: deliveryMethod,
       has_gift: Boolean(giftInfo?.isGift),
       split_checkout: splitCheckout,

@@ -1,12 +1,14 @@
 import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { useCart } from '@/context/CartContext';
+import { useI18n } from '@/context/I18nContext';
 import { bottleCounts, oneTimePrice, defaultPrice, stockStatus, type CatalogProduct } from '@/lib/catalog';
 import { thumbUrl } from '@/lib/productImages';
 
 /** Adds one-time units of a catalog product to the cart, with a toast. */
 export function useAddProduct() {
   const { addItem } = useCart();
+  const { t } = useI18n();
   return useCallback(
     (product: CatalogProduct, quantity = 1) => {
       const price = oneTimePrice(product) ?? defaultPrice(product);
@@ -24,9 +26,9 @@ export function useAddProduct() {
         badgeColor: product.badgeColor ?? 'bg-amber',
         ...bottleCounts(product),
       });
-      toast.success(`${product.name} added to cart`);
+      toast.success(t('addedToCartToast', { name: t(product.name) }));
       return true;
     },
-    [addItem],
+    [addItem, t],
   );
 }

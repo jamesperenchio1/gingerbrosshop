@@ -1,7 +1,7 @@
 import { getStoredPromo } from '@/lib/promo';
 import type { CartItem } from '@/types/cart';
 import { trackPixelEvent } from '@/lib/metaPixel';
-import { getStoredSource } from '@/lib/source';
+import { getStoredSource, getStoredUtmContent } from '@/lib/source';
 import { captureEvent, isInternalVisitor } from '@/lib/posthog';
 import { postJson } from '@/lib/http';
 
@@ -123,6 +123,7 @@ export async function startCheckout(
     prefetch: options?.prefetch || undefined,
     promoCode: getStoredPromo() ?? undefined,
     source: getStoredSource(),
+    utmContent: getStoredUtmContent(),
     // Our own QA traffic: lets the server tag its checkout event as internal.
     internal: isInternalVisitor() || undefined,
   });

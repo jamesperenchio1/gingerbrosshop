@@ -58,6 +58,36 @@ export function promoDiscount(promo: PromoInfo | null, subtotal: number): number
   return 0;
 }
 
+type PromoCheck = { status: 'valid'; info: PromoInfo } | { status: 'invalid' } | { status: 'unknown' };
+
+// One lookup per code per page load, shared by every component that shows the
+// promo (product page, drawer, notice). Three parallel lookups per page used to
+// trip the per-IP rate limit on shared mobile-carrier IPs.
+const checks = new Map<string, Promise<PromoCheck>>();
+
+function checkPromo(code: string): Promise<PromoCheck> {
+  let pending = checks.get(code);
+  if (!pending) {
+    pending = fetch(`/api/promo?code=${encodeURIComponent(code)}`)
+      .then(async (r): Promise<PromoCheck> => {
+        // A rate limit or server error says nothing about the code itself.
+        if (!r.ok) return { status: 'unknown' };
+        const d = await r.json();
+        if (d?.valid) {
+          return { status: 'valid', info: { code: d.code ?? code, percentOff: d.percentOff ?? null, amountOff: d.amountOff ?? null } };
+        }
+        return { status: 'invalid' };
+      })
+      .catch((): PromoCheck => ({ status: 'unknown' }));
+    checks.set(code, pending);
+    // Let an unknown result be retried on the next mount.
+    void pending.then((c) => {
+      if (c.status === 'unknown') checks.delete(code);
+    });
+  }
+  return pending;
+}
+
 /** The shopper's stored promo, checked against Stripe. Null when none or invalid. */
 export function usePromo(): PromoInfo | null {
   const [code, setCode] = useState<string | null>(null);
@@ -77,19 +107,15 @@ export function usePromo(): PromoInfo | null {
   useEffect(() => {
     if (!code) return;
     let cancelled = false;
-    fetch(`/api/promo?code=${encodeURIComponent(code)}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (cancelled) return;
-        if (d?.valid) setInfo({ code: d.code ?? code, percentOff: d.percentOff ?? null, amountOff: d.amountOff ?? null });
-        else {
-          setInfo(null);
-          clearStoredPromo(); // expired or used: stop advertising it
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setInfo(null);
-      });
+    void checkPromo(code).then((result) => {
+      if (cancelled) return;
+      if (result.status === 'valid') setInfo(result.info);
+      else {
+        setInfo(null);
+        // Only a definite "no such code" clears it: expired or used, stop advertising it.
+        if (result.status === 'invalid') clearStoredPromo();
+      }
+    });
     return () => {
       cancelled = true;
     };

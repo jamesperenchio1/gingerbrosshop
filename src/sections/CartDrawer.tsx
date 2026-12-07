@@ -60,7 +60,9 @@ export default function CartDrawer() {
   // Shipping and the real total belong on this screen. A ฿140 bottle that turns
   // into ฿240 on Stripe's page reads as a bait and switch, and that surprise is
   // where checkout was losing people: 45 added to cart, 3 started checkout, 0 bought.
-  const promoAmount = multiBuyDiscount > 0 || !promo ? 0 : promoDiscount(promo, subtotal);
+  // A promo code stacks on top of the multi-buy deal (the server folds both into
+  // one Stripe coupon), so it is measured on the post-deal subtotal.
+  const promoAmount = promo ? promoDiscount(promo, dealSubtotal) : 0;
   const shippingFree = dealSubtotal >= FREE_SHIPPING_THRESHOLD;
   const shippingFee = shippingFree ? 0 : STANDARD_SHIPPING_FEE;
   const orderTotal = dealSubtotal - promoAmount + shippingFee;
@@ -481,18 +483,18 @@ export default function CartDrawer() {
                 </div>
               );
             })()}
-            {multiBuyDiscount === 0 && promo && promoDiscount(promo, subtotal) > 0 && (
+            {promo && promoAmount > 0 && (
               <>
                 <div className="flex items-center justify-between font-body text-[14px] text-green-ink">
                   <span>
                     {t('promoCodeApplied', { code: promo.code })}
                     {promo.percentOff ? t('promoPercentOff', { n: promo.percentOff }) : ''}
                   </span>
-                  <span>-{CURRENCY_SYMBOL}{promoDiscount(promo, subtotal)}</span>
+                  <span>-{CURRENCY_SYMBOL}{promoAmount}</span>
                 </div>
                 <p className="font-body text-[12px] text-earth">
                   {t('appliedAtCheckout', {
-                    amount: `${CURRENCY_SYMBOL}${subtotal - promoDiscount(promo, subtotal)}`,
+                    amount: `${CURRENCY_SYMBOL}${dealSubtotal - promoAmount}`,
                   })}
                 </p>
               </>

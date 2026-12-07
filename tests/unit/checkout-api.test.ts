@@ -31,6 +31,14 @@ const retrievePriceMock = vi.fn(async (id: string) => {
 
 const createCouponMock = vi.fn(async (params: Record<string, unknown>) => ({ id: 'coupon_test', ...params }));
 
+// FIRST50: ฿50 off, the promotion code advertised in the pack-size ad test.
+const listPromotionCodesMock = vi.fn(async ({ code }: { code: string }) => ({
+  data:
+    code === 'FIRST50'
+      ? [{ id: 'promo_first50', code: 'FIRST50', promotion: { coupon: { id: 'c50', valid: true, amount_off: 5000, currency: 'thb', percent_off: null } } }]
+      : [],
+}));
+
 vi.mock('stripe', () => ({
   default: vi.fn().mockImplementation(function () {
     return {
@@ -39,6 +47,9 @@ vi.mock('stripe', () => ({
       },
       coupons: {
         create: createCouponMock,
+      },
+      promotionCodes: {
+        list: listPromotionCodesMock,
       },
       checkout: {
         sessions: {
@@ -226,6 +237,52 @@ describe('checkout API handler', () => {
     expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 1900, name: 'Multi-buy deal' }));
     expect(lastSessionCreateParams?.discounts).toEqual([{ coupon: 'coupon_test' }]);
     expect(lastSessionCreateParams?.allow_promotion_codes).toBeUndefined();
+  });
+
+  it('applies an ad promo code as a real promotion code when no deal applies', async () => {
+    const req = mockReq({
+      body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'FIRST50', utmContent: '3pack' },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(createCouponMock).not.toHaveBeenCalled();
+    expect(lastSessionCreateParams?.discounts).toEqual([{ promotion_code: 'promo_first50' }]);
+    const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
+    expect(metadata.promoCode).toBe('FIRST50');
+    expect(metadata.utmContent).toBe('3pack');
+  });
+
+  it('stacks an ad promo code onto the multi-buy deal instead of dropping it', async () => {
+    const req = mockReq({
+      body: {
+        items: [
+          { priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' },
+          { priceId: 'price_tea', quantity: 1, productId: 'ginger-tea' },
+        ],
+        promoCode: 'FIRST50',
+      },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(createCouponMock).toHaveBeenCalledWith(
+      expect.objectContaining({ amount_off: 1900 + 5000, name: 'Multi-buy deal + FIRST50' }),
+    );
+    expect(lastSessionCreateParams?.discounts).toEqual([{ coupon: 'coupon_test' }]);
+    expect((lastSessionCreateParams?.metadata as Record<string, string>).promoStacked).toBe('5000');
+  });
+
+  it('ignores an unknown promo code and leaves the code box open', async () => {
+    const req = mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'NOPE' } });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(lastSessionCreateParams?.discounts).toBeUndefined();
+    expect(lastSessionCreateParams?.allow_promotion_codes).toBe(true);
   });
 
   it('offers cold-chain delivery for tea and adds no coupon for a single bottle', async () => {
