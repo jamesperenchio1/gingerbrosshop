@@ -19,6 +19,7 @@ import ProductGallery from '@/components/ProductGallery';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import StockAlertForm from '@/components/StockAlertForm';
 import ProductReviews from '@/components/ProductReviews';
+import LineWidget from '@/components/LineWidget';
 import { getProductContent } from '@/lib/productContent';
 import { useReveal } from '@/lib/reveal';
 import { trackPixelEvent } from '@/lib/metaPixel';
@@ -1035,6 +1036,8 @@ export default function ProductDetail() {
         <RecentlyViewed currentProductId={product.id} />
 
         <ProductReviews key={product.id} productId={product.id} productName={product.name} />
+
+        {!isEquipment && <LineWidget raised={showStickyAtc} />}
 
         {/* Sticky mobile Add to Cart bar */}
         {showStickyAtc && (

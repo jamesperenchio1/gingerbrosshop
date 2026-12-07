@@ -29,6 +29,25 @@ export function captureSourceFromUrl() {
   }
 }
 
+const PAID_SOCIAL_SOURCES = new Set(['meta', 'fb', 'facebook', 'ig', 'instagram', 'tiktok']);
+
+/**
+ * True when this visit came from a paid social ad: a `utm_medium=paid` link or
+ * an ad click id on the current URL, or a remembered Meta/TikTok source.
+ * Client-only (reads the URL and localStorage): call it from an effect, never
+ * during render, so prerendered HTML and hydration stay identical.
+ */
+export function isPaidSocialVisit(): boolean {
+  try {
+    const params = new URL(window.location.href).searchParams;
+    if (params.get('utm_medium') === 'paid' || params.has('fbclid') || params.has('ttclid')) return true;
+    const source = getStoredSource();
+    return !!source && PAID_SOCIAL_SOURCES.has(source);
+  } catch {
+    return false;
+  }
+}
+
 export function getStoredSource(): string | undefined {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
