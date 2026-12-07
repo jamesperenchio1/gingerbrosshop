@@ -118,6 +118,8 @@ async function main() {
   for (const n of ['fizz', 'tea']) {
     await emit(`bottle-${n}`, await bottle(n, 2000), { alt: true });
   }
+  // Real Tea studio photo, cut out (macOS subject lift, edge colour cleaned).
+  await emit('photo-tea-studio-cut', path.join(SRC, 'bottles', 'photo-tea-studio-cut.png'), { alt: true });
 
   // Real photos of the Fizz bottle on its grey sweep, padded to 4:5.
   for (const n of ['angle', 'back', 'story']) {

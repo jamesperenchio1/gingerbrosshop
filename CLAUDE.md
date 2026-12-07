@@ -79,6 +79,7 @@ Sources live in `assets-src/` (transparent bottle cutouts, real Fizz photos, tex
 - `node scripts/build-images.mjs` → `public/images/gen/<name>-<width>.{avif,webp}` + `<name>.jpg`, and `src/lib/imageManifest.ts`. Render with `<ResponsiveImage name="...">`.
 - `node scripts/build-og.mjs` → 1200×630 share cards in `public/images/og/` + `src/lib/ogImages.ts`.
 - Stripe product images point at `/images/gen/<app_id>.jpg` (`scripts/update-drink-listings.js`, dry run unless `--apply`).
+- `node scripts/build-360.mjs` → Ginger Fizz 360° viewer assets (`public/images/360/`, `src/lib/bottle360.ts`) from the bottle render + the flat print label `assets-src/label/ginger-fizz-label.png` (600 dpi from ownCloud "Packaging and Labels/GingerBros-Ginger-Fizz-label-updated.pdf"); shown by `src/components/Bottle360.tsx` via the `spin-fizz` gallery key.
 - Product galleries, tasting notes, serves and pairings: `src/lib/productContent.ts`.
 
 ## Tech Stack
