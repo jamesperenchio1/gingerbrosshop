@@ -22,7 +22,7 @@ export interface ProductContent {
   serves?: { title: string; desc: string }[];
   /** Dishes it goes with (drinks). */
   pairings?: string[];
-  /** Extra gallery images: keys in src/lib/imageManifest.ts, or 'spin-fizz' for the 360° viewer. */
+  /** Extra gallery images: keys in src/lib/imageManifest.ts. */
   gallery?: string[];
 }
 
@@ -35,7 +35,7 @@ const FIZZ: ProductContent = {
     { title: 'Long & light', desc: 'Half Fizz, half soda water for an all-afternoon drink.' },
   ],
   pairings: ['Som tam', 'Gai yang', 'Pad kra pao', 'Moo ping', 'Anything off the grill'],
-  gallery: ['spin-fizz', 'life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
+  gallery: ['fizz-turn-1', 'fizz-turn-2', 'fizz-turn-3', 'life-hand-fizz-lit', 'life-limes-overhead', 'life-pour-cold', 'life-night-market'],
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
@@ -567,6 +567,9 @@ export const IMAGE_ALT: Record<string, string> = {
   'fizz-back': 'Back label of a GingerBros Ginger Fizz bottle',
   'photo-fizz-studio': 'Ginger Fizz bottle photographed on a grey studio backdrop',
   'photo-fizz-studio-lit': 'Ginger Fizz bottle on a warm cream studio backdrop',
+  'fizz-turn-1': 'Ginger Fizz bottle turned, the front of the label moving round',
+  'fizz-turn-2': 'Ginger Fizz bottle turned further: the label facts panel',
+  'fizz-turn-3': 'Back of the Ginger Fizz label: ingredients and storage',
   'photo-tea-studio-cut': 'Ginger Tea Thai Spice bottle, front label',
   'photo-tea-studio': 'Ginger Tea Thai Spice bottle on a grey studio backdrop',
   'photo-tea-label': 'Close-up of the Ginger Tea Thai Spice label, real ginger slowly simmered',
