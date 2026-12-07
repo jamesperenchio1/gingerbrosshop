@@ -3,7 +3,7 @@ import { useCart } from '@/context/CartContext';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } from '@/components/Icons';
-import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, type DeliveryMethod } from '@/lib/checkout';
+import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, claimPrefetchedCheckout, type DeliveryMethod } from '@/lib/checkout';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, HAND_DELIVERED_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
 import { ApiError } from '@/lib/http';
@@ -272,6 +272,7 @@ export default function CartDrawer() {
     // If the checkout URL was already prepared in the background, navigate instantly.
     if (!hasMixedCart && prefetchedUrl) {
       trackInitiateCheckout(state.items);
+      claimPrefetchedCheckout(prefetchedUrl);
       window.location.href = prefetchedUrl;
       return;
     }
@@ -290,7 +291,7 @@ export default function CartDrawer() {
           // Storage blocked (in-app private mode). The success page also reads
           // the flag from its URL, so the subscription leg isn't lost.
         }
-        if (prefetchedUrl) trackInitiateCheckout(oneTimeItems);
+        if (prefetchedUrl) { trackInitiateCheckout(oneTimeItems); claimPrefetchedCheckout(prefetchedUrl); }
         window.location.href = prefetchedUrl ?? await startCheckout(oneTimeItems, { email: email.trim() || undefined, referralCode, orderNote, deliveryMethod, splitCheckout: true });
         return;
       }

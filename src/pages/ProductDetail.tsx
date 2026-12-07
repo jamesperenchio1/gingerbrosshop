@@ -11,7 +11,7 @@ import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
-import { startCheckout, trackInitiateCheckout } from '@/lib/checkout';
+import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -486,10 +486,15 @@ export default function ProductDetail() {
       const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
       let url: string;
       try {
-        url = pending ? await pending : await startCheckout([item], { prefetch: true });
+        if (pending) {
+          url = await pending;
+          claimPrefetchedCheckout(url);
+        } else {
+          url = await startCheckout([item], { skipTracking: true });
+        }
       } catch {
         // The early attempt failed (e.g. rate limited): try once more for real.
-        url = await startCheckout([item], { prefetch: true });
+        url = await startCheckout([item], { skipTracking: true });
       }
       window.location.href = url;
     } catch (err) {
@@ -746,6 +751,7 @@ export default function ProductDetail() {
                 </div>
                 <button
                   onClick={handleAdd}
+                  data-early-action="add"
                   disabled={stock === 'out_of_stock'}
                   className={`font-body font-medium text-sm uppercase tracking-[0.08em] px-10 py-3.5 rounded-full transition-all duration-200 active:scale-[0.98] ${
                     added
@@ -761,6 +767,7 @@ export default function ProductDetail() {
               {stock !== 'out_of_stock' && (
                 <button
                   onClick={handleBuyNow}
+                  data-early-action="buy"
                   onPointerEnter={prefetchBuyNow}
                   onTouchStart={prefetchBuyNow}
                   onFocus={prefetchBuyNow}
@@ -1066,6 +1073,7 @@ export default function ProductDetail() {
               </div>
               <button
                 onClick={handleAdd}
+                data-early-action="add"
                 disabled={stock === 'out_of_stock'}
                 className={`flex-shrink-0 px-4 font-body font-bold text-[13px] uppercase tracking-[0.06em] py-3 rounded-full transition-all duration-200 active:scale-[0.98] ${
                   added

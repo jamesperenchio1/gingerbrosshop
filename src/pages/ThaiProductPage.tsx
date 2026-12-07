@@ -8,7 +8,7 @@ import PromoPriceNote from '@/components/shop/PromoPriceNote';
 import LineWidget from '@/components/LineWidget';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
-import { startCheckout, trackInitiateCheckout } from '@/lib/checkout';
+import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent } from '@/lib/posthog';
 import { SITE_URL } from '@/constants/site';
@@ -270,9 +270,14 @@ export default function ThaiProductPage() {
       const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
       let url: string;
       try {
-        url = pending ? await pending : await startCheckout([item], { prefetch: true });
+        if (pending) {
+          url = await pending;
+          claimPrefetchedCheckout(url);
+        } else {
+          url = await startCheckout([item], { skipTracking: true });
+        }
       } catch {
-        url = await startCheckout([item], { prefetch: true });
+        url = await startCheckout([item], { skipTracking: true });
       }
       window.location.href = url;
     } catch (err) {
@@ -350,6 +355,11 @@ export default function ThaiProductPage() {
                 <p className="pb-1 font-body text-sm text-earth">
                   {price?.recurring ? planName(price, t) : `${selected.bottles} × 330ml · ฿${selected.perBottle.toFixed(0)} ${t('perBottle')}`}
                 </p>
+                {!price?.recurring && selected.saving > 0 && (
+                  <span className="mb-1 rounded-full bg-green-ink px-2.5 py-1 font-body text-[11px] font-bold text-white">
+                    {t('youSave')} ฿{selected.saving}
+                  </span>
+                )}
                 <span
                   className={`mb-1 rounded-full px-2.5 py-1 font-body text-[11px] font-semibold ${
                     out ? 'bg-rust/10 text-rust' : stock === 'low_stock' ? 'bg-amber/20 text-deep-brown' : 'bg-accent-green/10 text-green-ink'
@@ -419,6 +429,7 @@ export default function ThaiProductPage() {
                   type="button"
                   onClick={onAdd}
                   disabled={out}
+                  data-early-action="add"
                   data-testid="add-to-cart"
                   className={`inline-flex w-full items-center justify-center rounded-full px-6 py-3.5 font-body font-semibold transition-colors disabled:cursor-not-allowed disabled:bg-earth/40 ${
                     added ? 'bg-green-ink text-white' : 'bg-amber text-deep-brown hover:bg-warm-gold'
@@ -430,6 +441,7 @@ export default function ThaiProductPage() {
                   <button
                     type="button"
                     onClick={onBuyNow}
+                    data-early-action="buy"
                     onPointerEnter={prefetchBuyNow}
                     onTouchStart={prefetchBuyNow}
                     onFocus={prefetchBuyNow}
@@ -552,6 +564,7 @@ export default function ThaiProductPage() {
             <button
               type="button"
               onClick={onAdd}
+              data-early-action="add"
               data-testid="sticky-add-to-cart"
               className={`flex-shrink-0 rounded-full px-5 py-3 font-body text-[14px] font-bold transition-colors ${
                 added ? 'bg-green-ink text-white' : 'bg-amber text-deep-brown hover:bg-warm-gold'

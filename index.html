@@ -40,6 +40,8 @@
     <!-- Analytics bootstrap. External (not inline) so the CSP can drop
          script-src 'unsafe-inline'. Deferred: the queue APIs exist before the
          app runs, the vendor scripts load after `load`. -->
+    <!-- Catches taps on buy buttons before the app is interactive (public/early-taps.js). -->
+    <script src="/early-taps.js"></script>
     <script src="/analytics.js" defer></script>
   </head>
   <body>

@@ -1,9 +1,9 @@
 import { MessageCircle } from 'lucide-react';
 import { useI18n } from '@/context/I18nContext';
-import { openExternalLink } from '@/lib/inAppBrowser';
+import { LINE_WEB_URL, openLine } from '@/lib/inAppBrowser';
 import { captureEvent } from '@/lib/posthog';
 
-const LINE_URL = 'https://line.me/R/ti/p/@852nqred';
+const LINE_URL = LINE_WEB_URL;
 
 /**
  * Floating "chat with us on LINE" button. Many Thai shoppers in the Facebook
@@ -22,7 +22,7 @@ export default function LineWidget({ raised = false, hideOnMobile = false }: { r
       rel="noopener noreferrer"
       onClick={(e) => {
         captureEvent('line_clicked', { path: window.location.pathname });
-        openExternalLink(e, LINE_URL);
+        openLine(e);
       }}
       className={`fixed right-4 md:bottom-6 md:right-6 z-50 w-14 h-14 bg-[#047a37] text-white rounded-full shadow-lg flex items-center justify-center hover:scale-110 transition-[transform,bottom] ${hideOnMobile ? 'max-md:hidden ' : ''}${
         raised

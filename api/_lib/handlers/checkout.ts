@@ -50,6 +50,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
+  // A click that reuses a background (prefetched) session. That session was
+  // reported with is_prefetch:true; this reports the real checkout intent, so
+  // funnels filtered on is_prefetch=false count buy-now and instant checkouts.
+  const claim = str(req.body?.claimSession);
+  if (claim) {
+    if (!/^cs_(live|test)_[A-Za-z0-9]{10,200}$/.test(claim)) {
+      res.status(400).json({ error: 'Bad session', code: 'BAD_SESSION' });
+      return;
+    }
+    try {
+      const session = await getStripe(secret).checkout.sessions.retrieve(claim);
+      if (session.status !== 'open') {
+        res.status(409).json({ error: 'Session is not open', code: 'SESSION_CLOSED' });
+        return;
+      }
+      await captureServerEvent('checkout_session_created', session.customer_email || anonymousId(req), {
+        session_id: session.id,
+        mode: session.mode,
+        value: (session.amount_total ?? 0) / 100,
+        currency: 'THB',
+        promo_code: session.metadata?.promoCode || null,
+        source: session.metadata?.source || null,
+        utm_content: session.metadata?.utmContent || null,
+        is_prefetch: false,
+        from_prefetch: true,
+        ...(req.body?.internal === true ? { is_internal: true } : {}),
+      });
+      res.status(204).end();
+    } catch (err) {
+      console.error('[checkout claim]', err);
+      res.status(404).json({ error: 'Session not found', code: 'SESSION_NOT_FOUND' });
+    }
+    return;
+  }
+
   const items = (req.body?.items ?? []) as CheckoutLine[];
   if (!Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'Cart is empty', code: 'CART_EMPTY' });
@@ -91,6 +126,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // instant. Those sessions are real (a click reuses them) but they inflate
   // `checkout_session_created`, so they are tagged instead of hidden.
   const isPrefetch = req.body?.prefetch === true;
+  // Thai shoppers get Stripe's page, shipping names and buttons in Thai.
+  const thai = req.body?.locale === 'th';
+  // Where "back" on Stripe's page returns to: the page the shopper left from,
+  // not the homepage. Only same-site paths, so it can't be an open redirect.
+  const returnPathRaw = str(req.body?.returnPath);
+  const returnPath = /^\/[A-Za-z0-9/_-]{0,200}$/.test(returnPathRaw) && !returnPathRaw.startsWith('//') ? returnPathRaw : '/';
 
   const stripe = getStripe(secret);
 
@@ -216,7 +257,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           interval: subInterval.interval as 'day' | 'week' | 'month' | 'year',
           interval_count: subInterval.intervalCount,
         },
-        product_data: { name: 'Personally hand delivered' },
+        product_data: { name: thai ? 'จัดส่งถึงมือโดยทีม GingerBros' : 'Personally hand delivered' },
       },
       quantity: 1,
     });
@@ -260,6 +301,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   };
   if (source) metadata.source = source;
   if (utmContent) metadata.utmContent = utmContent;
+  if (thai) metadata.locale = 'th';
   if (giftInfo?.isGift) {
     metadata.isGift = 'true';
     metadata.recipientEmail = giftInfo.recipientEmail ?? '';
@@ -285,7 +327,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       shipping_rate_data: {
         type: 'fixed_amount',
         fixed_amount: { amount: standardAmount, currency: 'thb' },
-        display_name: shippingFree ? 'Free standard shipping' : 'Standard shipping',
+        display_name: thai ? (shippingFree ? 'จัดส่งมาตรฐาน (ฟรี)' : 'จัดส่งมาตรฐาน') : shippingFree ? 'Free standard shipping' : 'Standard shipping',
         delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
       },
     },
@@ -296,7 +338,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       shipping_rate_data: {
         type: 'fixed_amount',
         fixed_amount: { amount: coldChainAmount, currency: 'thb' },
-        display_name: 'Cold-chain delivery',
+        display_name: thai ? 'จัดส่งแบบควบคุมอุณหภูมิ (กล่องเก็บความเย็น)' : 'Cold-chain delivery',
         delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
       },
     });
@@ -308,7 +350,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     shipping_rate_data: {
       type: 'fixed_amount',
       fixed_amount: { amount: HAND_DELIVERED_AMOUNT, currency: 'thb' },
-      display_name: 'Personally hand delivered',
+      display_name: thai ? 'จัดส่งถึงมือโดยทีม GingerBros' : 'Personally hand delivered',
       delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
     },
   });
@@ -369,8 +411,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const session = await stripe.checkout.sessions.create({
       mode,
       line_items: lineItems,
-      success_url: `${origin}/order/success?session_id={CHECKOUT_SESSION_ID}${splitCheckout ? '&pending_subscription=1' : ''}`,
-      cancel_url: `${origin}/?checkout=cancelled`,
+      success_url: `${origin}${thai ? '/th' : ''}/order/success?session_id={CHECKOUT_SESSION_ID}${splitCheckout ? '&pending_subscription=1' : ''}`,
+      cancel_url: `${origin}${returnPath}?checkout=cancelled`,
+      ...(thai ? { locale: 'th' as const } : {}),
       shipping_address_collection: { allowed_countries: ['TH'] },
       phone_number_collection: { enabled: true },
       customer_email: customerEmail || undefined,

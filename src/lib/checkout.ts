@@ -4,6 +4,7 @@ import { trackPixelEvent } from '@/lib/metaPixel';
 import { getStoredSource, getStoredUtmContent } from '@/lib/source';
 import { captureEvent, isInternalVisitor } from '@/lib/posthog';
 import { postJson } from '@/lib/http';
+import { localeFromPath } from '@/lib/locale';
 
 // Set right before redirecting to the first (one-time) leg of a split checkout.
 // The success page reads it once to know it should pick up the subscription leg.
@@ -106,9 +107,12 @@ export async function startCheckout(
     splitCheckout?: boolean;
     /** Background session pre-creation: the shopper hasn't clicked checkout yet, so don't report InitiateCheckout. */
     prefetch?: boolean;
+    /** The caller already reported InitiateCheckout for this click. */
+    skipTracking?: boolean;
   },
 ): Promise<string> {
-  if (!options?.prefetch) trackInitiateCheckout(items);
+  if (!options?.prefetch && !options?.skipTracking) trackInitiateCheckout(items);
+  const path = typeof window !== 'undefined' ? window.location.pathname : '/';
 
   const data = await postJson<{ url?: string }>('/api/checkout', {
     items: items.map((i) => ({ priceId: i.priceId ?? i.id, quantity: i.quantity, productId: i.productId })),
@@ -122,6 +126,9 @@ export async function startCheckout(
     // `checkout_session_created` event can be excluded from checkout funnels.
     prefetch: options?.prefetch || undefined,
     promoCode: getStoredPromo() ?? undefined,
+    // Thai pages get Stripe's page in Thai, and "back" returns to this page.
+    locale: localeFromPath(path),
+    returnPath: path.replace(/\/+$/, '') || '/',
     source: getStoredSource(),
     utmContent: getStoredUtmContent(),
     // Our own QA traffic: lets the server tag its checkout event as internal.
@@ -130,4 +137,24 @@ export async function startCheckout(
 
   if (!data?.url) throw new Error('Checkout is unavailable right now. Please try again.');
   return data.url;
+}
+
+/**
+ * The shopper clicked and is being sent to a session that was created in the
+ * background (reported with is_prefetch:true). Tell the API so the checkout is
+ * counted as a real one. Fire and forget: it must never delay the redirect.
+ */
+export function claimPrefetchedCheckout(url: string): void {
+  const id = url.match(/cs_(?:live|test)_[A-Za-z0-9]+/)?.[0];
+  if (!id) return;
+  try {
+    void fetch('/api/checkout', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ claimSession: id, internal: isInternalVisitor() || undefined }),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // analytics only
+  }
 }
