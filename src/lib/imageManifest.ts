@@ -505,5 +505,19 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": false
+  },
+  "life-ingredients-poster": {
+    "w": 1080,
+    "h": 1350,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      800,
+      1080
+    ],
+    "alpha": false
   }
 };
