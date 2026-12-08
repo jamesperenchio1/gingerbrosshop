@@ -123,10 +123,8 @@ async function main() {
   for (const n of ['fizz', 'tea']) {
     await emit(`bottle-${n}`, await bottle(n, 2000), { alt: true });
   }
-  // Ginger Fizz turned round (scripts/build-fizz-turns.mjs), for the gallery.
-  for (const n of [1, 2, 3]) await emit(`fizz-turn-${n}`, path.join(SRC, 'bottles', `fizz-turn-${n}.png`), { alt: true });
-  // Real Tea studio photo, cut out (macOS subject lift, edge colour cleaned).
-  await emit('photo-tea-studio-cut', path.join(SRC, 'bottles', 'photo-tea-studio-cut.png'), { alt: true });
+  // Label sides for the galleries (scripts/build-label-views.mjs).
+  for (const n of ['fizz-label-story', 'fizz-label-back', 'tea-label-back']) await emit(n, path.join(SRC, 'bottles', `${n}.png`), { alt: true });
 
   // Real photos of the Fizz bottle on its grey sweep, padded to 4:5.
   for (const n of ['angle', 'back', 'story']) {
@@ -141,7 +139,7 @@ async function main() {
     await emit(`fizz-${n}`, buf);
   }
   await emit('fizz-six-lineup', path.join(SRC, 'photos', 'fizz-six-lineup.jpg'));
-  for (const n of ['fizz-studio', 'fizz-studio-lit', 'tea-studio', 'tea-label']) await emit(`photo-${n}`, path.join(SRC, 'photos', `${n}.jpg`));
+  for (const n of ['fizz-studio', 'fizz-studio-lit', 'tea-studio']) await emit(`photo-${n}`, path.join(SRC, 'photos', `${n}.jpg`));
 
   for (const n of ['night-market', 'cheers', 'pour-cold', 'ice-stool', 'stoop', 'hand-fizz', 'hand-fizz-lit', 'booth-serving', 'crate-duo', 'limes-overhead', 'booth-park-silom', 'ingredients-poster']) {
     await emit(`life-${n}`, path.join(SRC, 'lifestyle', `${n}.jpg`));

@@ -1,9 +1,10 @@
 import { useEffect, useCallback } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
-import { optimizedImageUrl } from '@/lib/image';
+import ResponsiveImage from '@/components/ResponsiveImage';
 
 interface ImageLightboxProps {
-  images: string[];
+  /** Each photo: its manifest key (served as AVIF/WebP at screen size) or a plain URL. */
+  images: { name?: string; src: string }[];
   activeIndex: number;
   productName: string;
   isOpen: boolean;
@@ -83,13 +84,22 @@ export default function ImageLightbox({
         </button>
       )}
 
-      {/* Image */}
-      <img
-        src={optimizedImageUrl(images[activeIndex], 2000)}
-        alt={`${productName} photo ${activeIndex + 1}`}
-        className="max-h-[85vh] max-w-[90vw] object-contain select-none"
-        onClick={(e) => e.stopPropagation()}
-      />
+      {/* Every photo is mounted and loading as soon as the gallery opens, so
+          paging through it never waits on the network. */}
+      <div className="relative h-[85vh] w-[90vw]" onClick={(e) => e.stopPropagation()}>
+        {images.map((img, i) => (
+          <ResponsiveImage
+            key={i}
+            name={img.name}
+            src={img.src}
+            alt={`${productName} photo ${i + 1}`}
+            sizes="90vw"
+            loading="eager"
+            className={`absolute inset-0 h-full w-full object-contain select-none transition-opacity duration-150 ${i === activeIndex ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+            aria-hidden={i !== activeIndex}
+          />
+        ))}
+      </div>
 
       {/* Next */}
       {images.length > 1 && (

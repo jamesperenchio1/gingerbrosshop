@@ -31,7 +31,7 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": true,
-    "v": "e63f640a25"
+    "v": "7b333a3787"
   },
   "ginger-fizz-2pack": {
     "w": 1600,
@@ -95,7 +95,7 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": true,
-    "v": "3ee9003c7f"
+    "v": "ea4c1a4f34"
   },
   "ginger-tea-3pack": {
     "w": 1600,
@@ -111,7 +111,7 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": true,
-    "v": "ca8a64979e"
+    "v": "c0bb38e91a"
   },
   "ginger-tea-6pack": {
     "w": 1600,
@@ -127,7 +127,7 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": true,
-    "v": "dfcad08a8c"
+    "v": "3ac37167c6"
   },
   "fizz-tea-duo": {
     "w": 1600,
@@ -143,7 +143,7 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": true,
-    "v": "9be76819d2"
+    "v": "316d89ed0d"
   },
   "fizz-tea-4pack": {
     "w": 1600,
@@ -159,7 +159,7 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       1600
     ],
     "alpha": true,
-    "v": "506c876174"
+    "v": "277611840a"
   },
   "bottle-fizz": {
     "w": 497,
@@ -187,37 +187,9 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
       506
     ],
     "alpha": true,
-    "v": "28881a115e"
+    "v": "ffb6aea58f"
   },
-  "fizz-turn-1": {
-    "w": 543,
-    "h": 2187,
-    "widths": [
-      160,
-      240,
-      320,
-      360,
-      480,
-      543
-    ],
-    "alpha": true,
-    "v": "9b8b402e27"
-  },
-  "fizz-turn-2": {
-    "w": 543,
-    "h": 2187,
-    "widths": [
-      160,
-      240,
-      320,
-      360,
-      480,
-      543
-    ],
-    "alpha": true,
-    "v": "ac9bb1c606"
-  },
-  "fizz-turn-3": {
+  "fizz-label-story": {
     "w": 543,
     "h": 2187,
     "widths": [
@@ -231,18 +203,33 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     "alpha": true,
     "v": "61121b5df8"
   },
-  "photo-tea-studio-cut": {
-    "w": 366,
-    "h": 1426,
+  "fizz-label-back": {
+    "w": 543,
+    "h": 2187,
     "widths": [
       160,
       240,
       320,
       360,
-      366
+      480,
+      543
     ],
     "alpha": true,
-    "v": "5ce3342108"
+    "v": "ac9bb1c606"
+  },
+  "tea-label-back": {
+    "w": 512,
+    "h": 2025,
+    "widths": [
+      160,
+      240,
+      320,
+      360,
+      480,
+      512
+    ],
+    "alpha": true,
+    "v": "21ac578568"
   },
   "fizz-angle": {
     "w": 2913,
@@ -355,22 +342,6 @@ export const IMAGE_MANIFEST: Record<string, ImageEntry> = {
     ],
     "alpha": false,
     "v": "bb0971bfeb"
-  },
-  "photo-tea-label": {
-    "w": 1800,
-    "h": 2400,
-    "widths": [
-      160,
-      240,
-      320,
-      360,
-      480,
-      800,
-      1200,
-      1600
-    ],
-    "alpha": false,
-    "v": "de26379b1a"
   },
   "life-night-market": {
     "w": 1080,

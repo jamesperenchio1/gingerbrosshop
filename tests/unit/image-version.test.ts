@@ -11,13 +11,13 @@ describe('generated image cache-busting', () => {
   });
 
   it('URLs carry the version', () => {
-    const v = IMAGE_MANIFEST['fizz-turn-3'].v;
-    expect(genVersion('fizz-turn-3')).toBe(`?v=${v}`);
-    expect(manifestJpg('fizz-turn-3')).toBe(`/images/gen/fizz-turn-3.jpg?v=${v}`);
-    expect(thumbUrl('fizz-turn-3', 'x')).toContain(`?v=${v}`);
+    const v = IMAGE_MANIFEST['fizz-label-story'].v;
+    expect(genVersion('fizz-label-story')).toBe(`?v=${v}`);
+    expect(manifestJpg('fizz-label-story')).toBe(`/images/gen/fizz-label-story.jpg?v=${v}`);
+    expect(thumbUrl('fizz-label-story', 'x')).toContain(`?v=${v}`);
   });
 
   it('versioned URLs still map back to their manifest key', () => {
-    expect(manifestNameForUrl(manifestJpg('fizz-turn-3'))).toBe('fizz-turn-3');
+    expect(manifestNameForUrl(manifestJpg('fizz-label-story'))).toBe('fizz-label-story');
   });
 });

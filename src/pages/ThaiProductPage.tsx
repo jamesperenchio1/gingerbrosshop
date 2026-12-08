@@ -356,7 +356,11 @@ export default function ThaiProductPage() {
               <div className="flex flex-wrap items-end gap-3">
                 <p data-testid="product-price" className="font-display text-3xl font-bold text-deep-brown">฿{price?.unitAmount}</p>
                 <p className="pb-1 font-body text-sm text-earth">
-                  {price?.recurring ? planName(price, t) : `${selected.bottles} × 330ml · ฿${selected.perBottle.toFixed(0)} ${t('perBottle')}`}
+                  {price?.recurring
+                    ? planName(price, t)
+                    : selected.bottles > 1
+                      ? `${selected.bottles} × 330ml · ฿${selected.perBottle.toFixed(0)} ${t('perBottle')}`
+                      : '330ml'}
                 </p>
                 {!price?.recurring && selected.saving > 0 && (
                   <span className="mb-1 rounded-full bg-green-ink px-2.5 py-1 font-body text-[11px] font-bold text-white">

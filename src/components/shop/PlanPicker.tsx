@@ -66,13 +66,11 @@ export default function PlanPicker({ product, selectedPriceId, onSelect, classNa
               <span className="flex-1 flex flex-col">
                 <span className="font-body font-medium text-[14px] text-deep-brown">{planName(p, t)}</span>
                 {save > 0 && <span className="font-body font-semibold text-[11px] text-green-ink">{t('savePercent', { percent: save })}</span>}
-                {/* Delivery is free on every subscription plan, so the price
-                    shown on this card is exactly what the shopper is charged. */}
-                {p.recurring && (
+                {/* No delivery line here: the summary below says delivery is
+                    included. Cold-chain is a paid checkout option, never "free". */}
+                {p.recurring && SUBSCRIPTION_DELIVERY_FEE > 0 && (
                   <span className="font-body text-[11px] text-earth mt-0.5">
-                    {SUBSCRIPTION_DELIVERY_FEE > 0
-                      ? `+ ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('chilledDelivery')}`
-                      : t('freeChilledDelivery')}
+                    {`+ ฿${SUBSCRIPTION_DELIVERY_FEE} ${t('deliveryFee')}`}
                   </span>
                 )}
               </span>
