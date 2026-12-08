@@ -79,7 +79,7 @@ Sources live in `assets-src/` (transparent bottle cutouts, real Fizz photos, tex
 - `node scripts/build-images.mjs` → `public/images/gen/<name>-<width>.{avif,webp}` + `<name>.jpg`, and `src/lib/imageManifest.ts`. Render with `<ResponsiveImage name="...">`.
 - `node scripts/build-og.mjs` → 1200×630 share cards in `public/images/og/` + `src/lib/ogImages.ts`.
 - Stripe product images point at `/images/gen/<app_id>.jpg` (`scripts/update-drink-listings.js`, dry run unless `--apply`).
-- `node scripts/build-fizz-turns.mjs` → `assets-src/bottles/fizz-turn-1..3.png`: the Fizz bottle turned from front to back (never showing the label's Our Story panel, which still has gut/immune claims), from the render + the flat print label `assets-src/label/ginger-fizz-label.png` (600 dpi from ownCloud "Packaging and Labels/GingerBros-Ginger-Fizz-label-updated.pdf"). Then run build-images.
+- `node scripts/build-label-views.mjs` → wraps the flat print labels round the bottle renders: `fizz-label-story`/`fizz-label-back` (label `assets-src/label/ginger-fizz-label.png`), and the Tea front `ginger-tea.png` (the Tea bottle everywhere) + `tea-label-back` (label `assets-src/label/ginger-tea-label.png`, from ownCloud "Labels/Design form ready.pdf"; old-label photo kept in `assets-src/bottles/render/`). Then run build-images.
 - Product galleries, tasting notes, serves and pairings: `src/lib/productContent.ts`.
 
 ## Tech Stack
