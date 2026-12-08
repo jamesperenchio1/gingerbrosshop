@@ -41,6 +41,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (err) {
     console.error('Promo lookup failed:', err);
-    res.status(200).json({ valid: false });
+    // Not a verdict on the code: the client keeps it and retries later.
+    res.status(503).json({ valid: false, error: 'lookup_failed' });
   }
 }

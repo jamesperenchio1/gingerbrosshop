@@ -8,6 +8,7 @@ import { prefersReducedMotion } from '@/lib/reveal';
 import Navigation from '@/sections/Navigation';
 import Footer from '@/sections/Footer';
 import PromoNotice from '@/components/PromoNotice';
+import CheckoutCancelledNotice from '@/components/CheckoutCancelledNotice';
 import AnnouncementBar from '@/components/AnnouncementBar';
 import CartDrawer from '@/sections/CartDrawer';
 import HomePage from '@/pages/HomePage';
@@ -265,6 +266,7 @@ export default function App() {
           <CartDrawer />
           <AppToaster />
           <PromoNotice />
+          <CheckoutCancelledNotice />
           <LocalePrompt />
           <BackToTop />
           <Analytics />

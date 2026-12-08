@@ -11,7 +11,7 @@ import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
-import { startCheckout, trackInitiateCheckout } from '@/lib/checkout';
+import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,6 +19,7 @@ import ProductGallery from '@/components/ProductGallery';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import StockAlertForm from '@/components/StockAlertForm';
 import ProductReviews from '@/components/ProductReviews';
+import LineWidget from '@/components/LineWidget';
 import { getProductContent } from '@/lib/productContent';
 import { useReveal } from '@/lib/reveal';
 import { trackPixelEvent } from '@/lib/metaPixel';
@@ -30,6 +31,7 @@ import { packOptions, mixOptions, drinkKind } from '@/lib/drinks';
 import { thumbUrl } from '@/lib/productImages';
 import { OG_IMAGES } from '@/lib/ogImages';
 import { useProductReviews } from '@/lib/reviews';
+import { reviewFamily } from '@/lib/reviewFamily';
 import { SITE_URL } from '@/constants/site';
 import { useI18n } from '@/context/I18nContext';
 import {
@@ -228,6 +230,9 @@ export default function ProductDetail() {
 
   const product = products.find((p) => p.id === id);
   const content = getProductContent(id);
+  // Packs of one drink share gallery, reviews and entrance animation, so a
+  // pack switch only changes prices and labels.
+  const family = reviewFamily(id ?? '');
   const navigate = useNavigate();
   const { t } = useI18n();
   const { reviews: productReviews, average: reviewAverage, count: reviewCount } = useProductReviews(id);
@@ -376,7 +381,8 @@ export default function ProductDetail() {
       reveal(heroRef.current, { y: 20, immediate: true });
       reveal(infoRef.current, { y: 20, delay: 0.15, immediate: true });
     },
-    [id, product?.id],
+    // Once per drink: switching ×1/×3/×6 must not replay the fade-in.
+    [family, !!product],
   );
 
   if (loading && !product) {
@@ -484,10 +490,15 @@ export default function ProductDetail() {
       const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
       let url: string;
       try {
-        url = pending ? await pending : await startCheckout([item], { prefetch: true });
+        if (pending) {
+          url = await pending;
+          claimPrefetchedCheckout(url);
+        } else {
+          url = await startCheckout([item], { skipTracking: true });
+        }
       } catch {
         // The early attempt failed (e.g. rate limited): try once more for real.
-        url = await startCheckout([item], { prefetch: true });
+        url = await startCheckout([item], { skipTracking: true });
       }
       window.location.href = url;
     } catch (err) {
@@ -589,7 +600,7 @@ export default function ProductDetail() {
 
           {/* Gallery */}
           <div ref={heroRef} className="relative">
-            <ProductGallery key={product.id} product={product} />
+            <ProductGallery key={family} product={product} />
           </div>
 
           {/* Product Info */}
@@ -641,16 +652,26 @@ export default function ProductDetail() {
               </span>
             </div>
 
-            {/* Pack size: each pack is its own product page */}
-            {packOpts.length > 1 && packIndex >= 0 && !selectedPrice.recurring && (
+            {/* Pack size: each pack is its own product page. Shown on plans too:
+                every pack size has weekly / 2-week / monthly plans, and a
+                switch keeps the chosen plan when the new pack offers it. */}
+            {packOpts.length > 1 && packIndex >= 0 && (
               <div className="mb-6 max-w-[440px]">
                 <PackPicker
                   options={packOpts}
                   value={packIndex}
-                  onChange={(i) => navigate(`/product/${packOpts[i].product.id}`, { replace: true, state: { keepScroll: true } })}
+                  onChange={(i) => {
+                    const target = packOpts[i].product;
+                    const params = new URLSearchParams(window.location.search);
+                    const want = selectedPrice.recurring ? planParam(selectedPrice) : null;
+                    if (want && target.prices.some((p) => p.recurring && planParam(p) === want)) params.set('plan', want);
+                    else params.delete('plan');
+                    const qs = params.toString();
+                    navigate(`/product/${target.id}${qs ? `?${qs}` : ''}`, { replace: true, state: { keepScroll: true } });
+                  }}
                   label={`${product.name}: ${t('packSize')}`}
                 />
-                {packOpts[packIndex].bottles > 1 && (
+                {packOpts[packIndex].bottles > 1 && !selectedPrice.recurring && (
                   <p className="mt-2 font-body text-[13px] text-earth">
                     ฿{packOpts[packIndex].perBottle} {t('perBottle')}
                     {packOpts[packIndex].saving > 0 && <> · <span className="font-semibold text-green-ink">{t('youSave')} ฿{packOpts[packIndex].saving}</span></>}
@@ -743,6 +764,7 @@ export default function ProductDetail() {
                 </div>
                 <button
                   onClick={handleAdd}
+                  data-early-action="add"
                   disabled={stock === 'out_of_stock'}
                   className={`font-body font-medium text-sm uppercase tracking-[0.08em] px-10 py-3.5 rounded-full transition-all duration-200 active:scale-[0.98] ${
                     added
@@ -758,6 +780,7 @@ export default function ProductDetail() {
               {stock !== 'out_of_stock' && (
                 <button
                   onClick={handleBuyNow}
+                  data-early-action="buy"
                   onPointerEnter={prefetchBuyNow}
                   onTouchStart={prefetchBuyNow}
                   onFocus={prefetchBuyNow}
@@ -953,12 +976,14 @@ export default function ProductDetail() {
             {content.pairings && (
               <div className="rounded-[24px] border-2 border-charcoal/10 bg-white p-7">
                 <h2 className="font-poster text-[2rem] text-deep-brown">Pairs with</h2>
-                <ul className="mt-4 flex flex-wrap gap-2">
-                  {content.pairings.map((d) => (
-                    <li key={d} className="rounded-full bg-cream px-3.5 py-1.5 font-body text-[14px] font-medium text-deep-brown">{d}</li>
+                <ul data-testid="pairings" className="mt-4 divide-y divide-charcoal/10">
+                  {content.pairings.map((p) => (
+                    <li key={p.dish} className="py-3 first:pt-0 last:pb-0">
+                      <h3 className="font-display text-[1.05rem] font-bold text-deep-brown">{p.dish}</h3>
+                      <p className="mt-0.5 font-body text-[14px] leading-snug text-earth">{p.why}</p>
+                    </li>
                   ))}
                 </ul>
-                <Link to="/guide/ginger-and-thai-food" className="mt-5 inline-block font-body text-[13px] font-semibold text-deep-brown underline underline-offset-4">The Thai food pairing cheat sheet →</Link>
               </div>
             )}
           </section>
@@ -1034,7 +1059,9 @@ export default function ProductDetail() {
 
         <RecentlyViewed currentProductId={product.id} />
 
-        <ProductReviews key={product.id} productId={product.id} productName={product.name} />
+        <ProductReviews key={family} productId={product.id} productName={product.name} />
+
+        {!isEquipment && <LineWidget raised={showStickyAtc} hideOnMobile={!showStickyAtc} />}
 
         {/* Sticky mobile Add to Cart bar */}
         {showStickyAtc && (
@@ -1061,6 +1088,7 @@ export default function ProductDetail() {
               </div>
               <button
                 onClick={handleAdd}
+                data-early-action="add"
                 disabled={stock === 'out_of_stock'}
                 className={`flex-shrink-0 px-4 font-body font-bold text-[13px] uppercase tracking-[0.06em] py-3 rounded-full transition-all duration-200 active:scale-[0.98] ${
                   added

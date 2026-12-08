@@ -29,7 +29,37 @@ export function isInAppBrowser(): boolean {
  * one it navigates the current tab instead, because the new tab never opens.
  */
 export function openExternalLink(event: MouseEvent<HTMLAnchorElement>, href: string): void {
+  if (href === LINE_WEB_URL) return openLine(event);
   if (!isInAppBrowser()) return;
   event.preventDefault();
   window.location.href = href;
+}
+
+const LINE_ID = '@852nqred';
+export const LINE_WEB_URL = `https://line.me/R/ti/p/${LINE_ID}`;
+
+/**
+ * Opens the shop's LINE account in the LINE app. In the Facebook/Instagram
+ * in-app browsers a line.me link only loads LINE's web page (WebViews don't
+ * hand universal links to apps) and takes the shopper off the shop. There we
+ * use the app's own link: an Android intent (with line.me as the fallback when
+ * LINE isn't installed) or the line:// scheme on iOS, falling back to line.me
+ * if the app didn't take over. Inside LINE itself, and in normal browsers, the
+ * line.me link already works, so the click is left alone.
+ */
+export function openLine(event: MouseEvent<HTMLAnchorElement>): void {
+  if (typeof navigator === 'undefined') return;
+  const ua = navigator.userAgent;
+  if (!isInAppBrowser() || /Line\//i.test(ua)) return;
+  event.preventDefault();
+  if (/Android/i.test(ua)) {
+    window.location.href = `intent://ti/p/${LINE_ID}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(LINE_WEB_URL)};end`;
+    return;
+  }
+  const started = Date.now();
+  window.location.href = `line://ti/p/${LINE_ID}`;
+  window.setTimeout(() => {
+    // Still here and visible: LINE isn't installed (or the prompt was refused).
+    if (!document.hidden && Date.now() - started < 3000) window.location.href = LINE_WEB_URL;
+  }, 1500);
 }

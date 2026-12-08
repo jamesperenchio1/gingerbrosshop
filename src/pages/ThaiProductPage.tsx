@@ -1,19 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { toast } from 'sonner';
 import SEO from '@/components/SEO';
 import ProductGallery from '@/components/ProductGallery';
-import { gallerySlides } from '@/lib/gallery';
+import StarRating from '@/components/StarRating';
+import LineWidget from '@/components/LineWidget';
+import { galleryHero, gallerySlides } from '@/lib/gallery';
+import { thumbUrl } from '@/lib/productImages';
+import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
+import { trackPixelEvent } from '@/lib/metaPixel';
+import { captureEvent } from '@/lib/posthog';
 import { SITE_URL } from '@/constants/site';
 import PackPicker from '@/components/shop/PackPicker';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { useCart } from '@/context/CartContext';
 import { useI18n } from '@/context/I18nContext';
-import { defaultPrice, planName, planParam, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
+import { defaultPrice, intervalLabel, planName, planParam, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
 import { usePlanQuery } from '@/lib/usePlanQuery';
-import { getDeliveryEstimate } from '@/constants/store';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, getDeliveryEstimate } from '@/constants/store';
 import { useProductReviews } from '@/lib/reviews';
+import { reviewFamily } from '@/lib/reviewFamily';
 import { buildCartItem } from '@/lib/cartItem';
 import { drinkKind, mixOptions, packOptions, type PackOption } from '@/lib/drinks';
+import { getProductContent } from '@/lib/productContent';
 
 /**
  * Compact Thai product page.
@@ -42,6 +51,12 @@ export default function ThaiProductPage() {
   const [giftEmail, setGiftEmail] = useState('');
   const [giftMessage, setGiftMessage] = useState('');
   const [deliveryEstimate, setDeliveryEstimate] = useState('');
+  const [buyingNow, setBuyingNow] = useState(false);
+  const [showSticky, setShowSticky] = useState(false);
+  const buyingRef = useRef(false);
+  const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const trackedPrice = useRef<{ productId: string; priceId: string } | null>(null);
   const { reviews, average, count } = useProductReviews(id);
 
   // Depends on the visitor's clock, so it is filled in after mount instead of
@@ -66,6 +81,45 @@ export default function ThaiProductPage() {
 
   const product = products.find((p) => p.id === id);
   const kind = product ? drinkKind(product) : null;
+
+  // Same events as the English page, so Meta can optimise on Thai product views
+  // and the PostHog funnel has no blind spot between the shop and the cart.
+  useEffect(() => {
+    if (!product) return;
+    const value = defaultPrice(product)?.unitAmount ?? 0;
+    trackPixelEvent('ViewContent', {
+      content_ids: [product.id],
+      contents: [{ id: product.id, quantity: 1, item_price: value, name: product.name }],
+      content_type: 'product',
+      content_name: product.name,
+      value,
+      currency: 'THB',
+    });
+    captureEvent('product_viewed', {
+      product_id: product.id,
+      product_name: product.name,
+      category: product.category,
+      price: value,
+      currency: 'THB',
+      stock_status: stockStatus(product),
+      is_subscription_available: product.prices.some((p) => p.recurring),
+      badge: product.badge || undefined,
+      locale: 'th',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product?.id]);
+
+  // Sticky buy bar on phones once the main button is off screen.
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setShowSticky(!entry.isIntersecting),
+      { threshold: 0, rootMargin: '-1px 0px 0px 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [product?.id, loading]);
 
   if (loading) {
     return (
@@ -113,6 +167,7 @@ export default function ThaiProductPage() {
   const activeId = selectedId ?? id;
   const index = Math.max(0, options.findIndex((option) => option.product.id === activeId));
   const selected = options[index] ?? options[0];
+  const pairings = getProductContent(selected?.product.id).pairings;
 
   if (!selected) {
     return (
@@ -133,6 +188,8 @@ export default function ThaiProductPage() {
 
   const stock = stockStatus(selected.product);
   const out = stock === 'out_of_stock';
+  const lineTotal = (price?.unitAmount ?? 0) * quantity;
+  const heroName = galleryHero(selected.product);
   const name = t(selected.product.name);
   const description = `${name} — ${
     kind === 'fizz'
@@ -145,22 +202,91 @@ export default function ThaiProductPage() {
   const firstPhoto = gallerySlides(selected.product)[0]?.src;
   const image = firstPhoto && !firstPhoto.startsWith('http') ? `${SITE_URL}${firstPhoto}` : firstPhoto;
 
+  const buildItem = (p: CatalogPrice) => buildCartItem({
+    product: selected.product,
+    price: p,
+    quantity,
+    variant: selected.product.id,
+    gift: {
+      isGift,
+      recipientName: giftName,
+      recipientEmail: giftEmail,
+      message: giftMessage,
+    },
+  });
+
   const onAdd = () => {
     if (!price || out) return;
-    addItem(buildCartItem({
-      product: selected.product,
-      price,
-      quantity,
-      variant: selected.product.id,
-      gift: {
-        isGift,
-        recipientName: giftName,
-        recipientEmail: giftEmail,
-        message: giftMessage,
-      },
-    }));
+    addItem(buildItem(price));
     setAdded(true);
     window.setTimeout(() => setAdded(false), 1200);
+  };
+
+  // Report a plan or pack change once the shopper moves off the default.
+  const reportOption = (p: CatalogPrice | undefined, productId: string) => {
+    if (!p) return;
+    const prev = trackedPrice.current;
+    trackedPrice.current = { productId, priceId: p.priceId };
+    if (prev && prev.priceId === p.priceId) return;
+    captureEvent('product_option_selected', {
+      product_id: productId,
+      product_name: selected.product.name,
+      price_id: p.priceId,
+      nickname: p.nickname,
+      price: p.unitAmount ?? 0,
+      currency: 'THB',
+      is_subscription: !!p.recurring,
+      subscription_interval: p.recurring ? intervalLabel(p.recurring) : undefined,
+      locale: 'th',
+    });
+  };
+
+  const buyNowKey = `${price?.priceId}:${quantity}:${isGift ? `${giftName}|${giftEmail}|${giftMessage}` : ''}`;
+
+  /** Start creating the checkout session early; safe to call repeatedly. */
+  const prefetchBuyNow = () => {
+    if (!price || out || buyNowSession.current?.key === buyNowKey) return;
+    const promise = startCheckout([buildItem(price)], { prefetch: true });
+    promise.catch(() => { if (buyNowSession.current?.promise === promise) buyNowSession.current = null; });
+    buyNowSession.current = { key: buyNowKey, promise };
+  };
+
+  const onBuyNow = async () => {
+    if (!price || out || buyingRef.current) return;
+    buyingRef.current = true;
+    setBuyingNow(true);
+    captureEvent('buy_now_clicked', {
+      product_id: selected.product.id,
+      product_name: selected.product.name,
+      price_id: price.priceId,
+      quantity,
+      value: lineTotal,
+      currency: 'THB',
+      is_subscription: !!price.recurring,
+      is_gift: isGift,
+      locale: 'th',
+    });
+    try {
+      const item = buildItem(price);
+      trackInitiateCheckout([item]);
+      const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
+      let url: string;
+      try {
+        if (pending) {
+          url = await pending;
+          claimPrefetchedCheckout(url);
+        } else {
+          url = await startCheckout([item], { skipTracking: true });
+        }
+      } catch {
+        url = await startCheckout([item], { skipTracking: true });
+      }
+      window.location.href = url;
+    } catch (err) {
+      buyingRef.current = false;
+      setBuyingNow(false);
+      toast.error(err instanceof Error && err.message ? err.message : t('checkoutFailed'));
+    }
   };
 
   return (
@@ -188,8 +314,8 @@ export default function ThaiProductPage() {
       />
 
       <div className="bg-warm-white min-h-screen">
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-14">
-          <nav className="mb-6 font-body text-sm text-earth" aria-label={t('Breadcrumb')}>
+        <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8 lg:py-14">
+          <nav className="mb-6 hidden font-body text-sm text-earth sm:block" aria-label={t('Breadcrumb')}>
             <Link to="/" className="hover:text-rust">
               {t('Home')}
             </Link>
@@ -199,18 +325,32 @@ export default function ThaiProductPage() {
             </Link>
           </nav>
 
-          <div className="grid gap-8 lg:grid-cols-2 lg:gap-14">
-            <div>
-              <ProductGallery key={selected.product.id} product={selected.product} name={name} />
+          {/* grid-cols-1 is minmax(0,1fr): a bare `grid` sizes its column to the
+              widest child, and the thumbnail strip made the page 900px wide on
+              phones, cutting the photo, price and buttons off the right edge. */}
+          <div className="grid grid-cols-1 gap-5 sm:gap-8 lg:grid-cols-2 lg:gap-14">
+            <div className="min-w-0">
+              {/* Keyed on the drink, not the pack: a pack switch swaps the photo in place. */}
+              <ProductGallery key={reviewFamily(selected.product.id)} product={selected.product} name={name} compact />
             </div>
 
-            <div className="flex flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
               <div>
                 <p className="font-body text-xs font-semibold uppercase tracking-[0.2em] text-rust">
                   {kind === 'fizz' ? 'Ginger Fizz' : kind === 'tea' ? 'Ginger Tea' : 'GingerBros'}
                 </p>
-                <h1 className="mt-2 font-display text-3xl font-bold leading-tight text-deep-brown sm:text-4xl">{name}</h1>
-                <p className="mt-3 font-body text-base leading-relaxed text-earth">{description}</p>
+                <h1 className="mt-1 font-display text-3xl font-bold leading-tight text-deep-brown sm:mt-2 sm:text-4xl">{name}</h1>
+                <p className="mt-1.5 font-body text-[15px] text-earth">
+                  {kind === 'fizz' ? t('fizzTagline') : kind === 'tea' ? t('teaTagline') : t('A bottle of each, so you can try both.')}
+                </p>
+                {count > 0 && (
+                  <a href="#th-reviews" className="mt-2 inline-flex items-center gap-2">
+                    <StarRating value={Math.round(average)} size={15} />
+                    <span className="font-body text-[13px] text-earth underline underline-offset-2">
+                      {average.toFixed(1)} · {t('reviewsCount', { n: count })}
+                    </span>
+                  </a>
+                )}
               </div>
 
               <div className="flex flex-wrap items-end gap-3">
@@ -222,6 +362,11 @@ export default function ThaiProductPage() {
                       ? `${selected.bottles} × 330ml · ฿${selected.perBottle.toFixed(0)} ${t('perBottle')}`
                       : '330ml'}
                 </p>
+                {!price?.recurring && selected.saving > 0 && (
+                  <span className="mb-1 rounded-full bg-green-ink px-2.5 py-1 font-body text-[11px] font-bold text-white">
+                    {t('youSave')} ฿{selected.saving}
+                  </span>
+                )}
                 <span
                   className={`mb-1 rounded-full px-2.5 py-1 font-body text-[11px] font-semibold ${
                     out ? 'bg-rust/10 text-rust' : stock === 'low_stock' ? 'bg-amber/20 text-deep-brown' : 'bg-accent-green/10 text-green-ink'
@@ -238,24 +383,27 @@ export default function ThaiProductPage() {
                   setSelectedPriceId(priceId);
                   const price = selected.product.prices.find((p) => p.priceId === priceId);
                   setPlanParam(price ? planParam(price) : null);
+                  reportOption(price, selected.product.id);
                 }}
               />
 
-              {/* Each pack is its own product, so a pack choice is one-time only. */}
-              {!price?.recurring && (
-                <PackPicker
-                  options={options}
-                  value={index}
-                  onChange={(next) => {
-                    setSelectedId(options[next]?.product.id ?? null);
-                    setSelectedPriceId(null);
-                    // Picking a pack means one-time: the plan in the URL must
-                    // not reappear and silently re-subscribe the new product.
-                    setPlanParam(null);
-                  }}
-                  label={`${name}: ${t('packSize')}`}
-                />
-              )}
+              {/* Every pack size has plans too. A switch keeps the chosen plan
+                  when the new pack offers it, otherwise falls back to one-time
+                  (never silently re-subscribing a one-time shopper). */}
+              <PackPicker
+                options={options}
+                value={index}
+                onChange={(next) => {
+                  const nextProduct = options[next]?.product;
+                  setSelectedId(nextProduct?.id ?? null);
+                  const want = price?.recurring ? planParam(price) : null;
+                  const match = want && nextProduct ? nextProduct.prices.find((p) => p.recurring && planParam(p) === want) : undefined;
+                  if (nextProduct) reportOption(match ?? defaultPrice(nextProduct), nextProduct.id);
+                  setSelectedPriceId(match?.priceId ?? null);
+                  setPlanParam(match ? want : null);
+                }}
+                label={`${name}: ${t('packSize')}`}
+              />
 
               <div className="flex items-center gap-4">
                 <span className="font-body text-sm text-earth">{t('quantityLabel')}</span>
@@ -282,19 +430,45 @@ export default function ThaiProductPage() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onAdd}
-                disabled={out}
-                className="inline-flex w-full items-center justify-center rounded-full bg-rust px-6 py-3.5 font-body font-semibold text-warm-white transition-colors hover:bg-deep-brown disabled:cursor-not-allowed disabled:bg-earth/40"
-              >
-                {out ? t('outOfStock') : added ? `✓ ${t('added')}` : t('addToCart')}
-              </button>
+              <div ref={ctaRef} className="flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  onClick={onAdd}
+                  disabled={out}
+                  data-early-action="add"
+                  data-testid="add-to-cart"
+                  className={`inline-flex w-full items-center justify-center rounded-full px-6 py-3.5 font-body font-semibold transition-colors disabled:cursor-not-allowed disabled:bg-earth/40 ${
+                    added ? 'bg-green-ink text-white' : 'bg-amber text-deep-brown hover:bg-warm-gold'
+                  }`}
+                >
+                  {out ? t('outOfStock') : added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${lineTotal}`}
+                </button>
+                {!out && (
+                  <button
+                    type="button"
+                    onClick={onBuyNow}
+                    data-early-action="buy"
+                    onPointerEnter={prefetchBuyNow}
+                    onTouchStart={prefetchBuyNow}
+                    onFocus={prefetchBuyNow}
+                    disabled={buyingNow}
+                    data-testid="buy-now"
+                    className="inline-flex w-full items-center justify-center rounded-full bg-deep-brown px-6 py-3.5 font-body font-semibold text-cream transition-colors hover:bg-rust disabled:opacity-70"
+                  >
+                    {buyingNow ? t('buyNowLoading') : t('buyNow')}
+                  </button>
+                )}
+              </div>
 
-              <p className="font-body text-sm leading-relaxed text-earth">{t('shippingAtCheckout')}</p>
               {deliveryEstimate && (
                 <p className="font-body text-[13px] text-green-ink">{deliveryEstimate}</p>
               )}
+              <ul className="space-y-1.5 font-body text-[13px] leading-relaxed text-earth">
+                <li>✓ {t('reassureShipping', { free: FREE_SHIPPING_THRESHOLD, fee: STANDARD_SHIPPING_FEE })}</li>
+                <li>✓ {t('reassurePay')}</li>
+                <li>✓ {t('reassureDamage')}</li>
+              </ul>
+              <p className="font-body text-[14px] leading-relaxed text-earth">{description}</p>
 
               {/* Gift option — same fields as the English page. */}
               <div className="border-t border-soft-peach/50 pt-4">
@@ -359,6 +533,20 @@ export default function ThaiProductPage() {
             </div>
           </div>
 
+          {pairings && pairings.length > 0 && (
+            <section className="mt-12 border-t border-soft-peach/60 pt-8" aria-labelledby="th-pairings">
+              <h2 id="th-pairings" className="font-display text-2xl font-bold text-deep-brown">{t('pairsWith')}</h2>
+              <ul data-testid="pairings" className="mt-5 grid gap-4 sm:grid-cols-2">
+                {pairings.map((p) => (
+                  <li key={p.dish} className="rounded-2xl bg-white p-5">
+                    <h3 className="font-display text-[1.05rem] font-bold text-deep-brown">{p.dishTh}</h3>
+                    <p className="mt-1 font-body text-[14px] leading-relaxed text-earth">{p.whyTh}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           {count > 0 && (
             <section className="mt-12 border-t border-soft-peach/60 pt-8" aria-labelledby="th-reviews">
               <p className="font-body text-xs font-semibold uppercase tracking-[0.2em] text-rust">{t('reviewsLabel')}</p>
@@ -381,6 +569,34 @@ export default function ThaiProductPage() {
           )}
         </div>
       </div>
+
+      {showSticky && !out && price && (
+        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-soft-peach/50 bg-warm-white/95 px-4 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-xl md:hidden">
+          <div className="mx-auto flex max-w-[1280px] items-center gap-3">
+            <img
+              src={thumbUrl(heroName ?? selected.product.id, selected.product.images[0] ?? '')}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5"
+            />
+            <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold text-deep-brown">{name}</span>
+            <button
+              type="button"
+              onClick={onAdd}
+              data-early-action="add"
+              data-testid="sticky-add-to-cart"
+              className={`flex-shrink-0 rounded-full px-5 py-3 font-body text-[14px] font-bold transition-colors ${
+                added ? 'bg-green-ink text-white' : 'bg-amber text-deep-brown hover:bg-warm-gold'
+              }`}
+            >
+              {added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${lineTotal}`}
+            </button>
+          </div>
+        </div>
+      )}
+      {/* LINE chat, lifted above the sticky bar when that is showing. */}
+      <LineWidget raised={showSticky} hideOnMobile={!showSticky} />
     </>
   );
 }

@@ -16,7 +16,16 @@ import { gallerySlides } from '@/lib/gallery';
  * the English ProductDetail and the Thai product page so both show the same
  * photos. Remount it with `key={product.id}` to start a new product at photo 1.
  */
-export default function ProductGallery({ product, name = product.name }: { product: CatalogProduct; name?: string }) {
+export default function ProductGallery({
+  product,
+  name = product.name,
+  compact = false,
+}: {
+  product: CatalogProduct;
+  name?: string;
+  /** Shorter main image on phones, so name, price and buy button reach the first screen. */
+  compact?: boolean;
+}) {
   const { t } = useI18n();
   const [active, setActive] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -51,7 +60,7 @@ export default function ProductGallery({ product, name = product.name }: { produ
           container's `overflow-hidden`. A definite height makes `max-h-full`
           resolve, and `object-contain` does what it says. */}
       <div
-        className={`relative rounded-[28px] overflow-hidden mb-3 aspect-square max-h-[52vh] sm:aspect-[4/5] sm:max-h-[78vh] w-full flex items-center justify-center select-none ${kind === 'tea' ? 'bg-[radial-gradient(circle_at_50%_60%,#5C3D1E_0%,#1E1A17_100%)]' : 'bg-[radial-gradient(circle_at_50%_60%,#F2B632_0%,#D4A34B_60%,#C9963A_100%)]'}`}
+        className={`relative rounded-[28px] overflow-hidden mb-3 aspect-square ${compact ? 'max-h-[34vh]' : 'max-h-[52vh]'} sm:aspect-[4/5] sm:max-h-[78vh] w-full flex items-center justify-center select-none ${kind === 'tea' ? 'bg-[radial-gradient(circle_at_50%_60%,#5C3D1E_0%,#1E1A17_100%)]' : 'bg-[radial-gradient(circle_at_50%_60%,#F2B632_0%,#D4A34B_60%,#C9963A_100%)]'}`}
       >
         {video && active === images.length ? (
           <video src={video} controls autoPlay muted loop playsInline className="max-h-full max-w-full object-contain" />
@@ -104,7 +113,7 @@ export default function ProductGallery({ product, name = product.name }: { produ
           </>
         )}
       </div>
-      <div className="flex gap-3 overflow-x-auto pb-2">
+      <div className={`flex overflow-x-auto pb-2 ${compact ? 'gap-2 max-sm:[&>button]:h-14 max-sm:[&>button]:w-14' : 'gap-3'}`}>
         {slides.length > 1 && slides.map((sl, i) => (
           <button key={i} onClick={() => setActive(i)} aria-label={t('View {name} photo {n}', { name, n: i + 1 })} aria-current={active === i} className={`flex-shrink-0 w-20 h-20 rounded-xl overflow-hidden border-2 bg-cream transition-all ${active === i ? 'border-charcoal' : 'border-transparent hover:border-soft-peach'}`}>
             <img src={sl.name ? thumbUrl(sl.name, sl.src) : optimizedImageUrl(sl.src, 160)} alt="" loading="lazy" decoding="async" className={`w-full h-full ${sl.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-1'}`} />

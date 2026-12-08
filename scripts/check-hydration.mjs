@@ -23,7 +23,9 @@ for (const route of routes) {
   const errs = [];
   page.on('console', (m) => { if (m.type() === 'error' && /React error|[Hh]ydrat/.test(m.text())) errs.push(m.text().slice(0, 160)); });
   page.on('pageerror', (e) => { if (/React error|[Hh]ydrat/.test(e.message)) errs.push(e.message.slice(0, 160)); });
-  await page.goto(base + route, { waitUntil: 'load' }).catch(() => {});
+  // Trailing slash: `vite preview` serves the homepage shell for /a/b, so the
+  // route would re-render instead of hydrating and the check could never fail.
+  await page.goto(base + (route === '/' ? '/' : `${route}/`), { waitUntil: 'load' }).catch(() => {});
   await page.waitForTimeout(800);
   if (errs.length) { bad++; console.log('FAIL', route, errs[0]); } else console.log('ok  ', route);
   await page.close();

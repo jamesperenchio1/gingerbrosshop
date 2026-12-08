@@ -1,5 +1,6 @@
 import Shop from '@/sections/Shop';
 import SEO from '@/components/SEO';
+import LineWidget from '@/components/LineWidget';
 import { useCatalog } from '@/lib/catalog';
 import { SITE_URL } from '@/constants/site';
 
@@ -25,6 +26,7 @@ export default function ShopPage() {
         }]}
       />
       <Shop variant="page" />
+      <LineWidget />
     </>
   );
 }

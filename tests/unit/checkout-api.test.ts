@@ -31,6 +31,29 @@ const retrievePriceMock = vi.fn(async (id: string) => {
 
 const createCouponMock = vi.fn(async (params: Record<string, unknown>) => ({ id: 'coupon_test', ...params }));
 
+// FIRST50: ฿50 off, the promotion code advertised in the pack-size ad test.
+const listPromotionCodesMock = vi.fn(async ({ code }: { code: string }) => ({
+  data:
+    code === 'FIRST50'
+      ? [{ id: 'promo_first50', code: 'FIRST50', promotion: { coupon: { id: 'c50', valid: true, amount_off: 5000, currency: 'thb', percent_off: null } } }]
+      : [],
+}));
+
+const { captureServerEventMock } = vi.hoisted(() => ({ captureServerEventMock: vi.fn(async (...args: unknown[]) => { void args; }) }));
+vi.mock('../../api/_lib/posthog.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/_lib/posthog.js')>()),
+  captureServerEvent: captureServerEventMock,
+}));
+
+const retrieveSessionMock = vi.fn(async (id: string) => ({
+  id,
+  status: id.endsWith('closed00000') ? 'complete' : 'open',
+  mode: 'payment',
+  amount_total: 39000,
+  customer_email: null,
+  metadata: { promoCode: 'FIRST50', utmContent: '3pack', source: 'fb' },
+}));
+
 vi.mock('stripe', () => ({
   default: vi.fn().mockImplementation(function () {
     return {
@@ -40,9 +63,13 @@ vi.mock('stripe', () => ({
       coupons: {
         create: createCouponMock,
       },
+      promotionCodes: {
+        list: listPromotionCodesMock,
+      },
       checkout: {
         sessions: {
           create: createSessionMock,
+          retrieve: retrieveSessionMock,
         },
       },
     };
@@ -80,7 +107,10 @@ function mockRes() {
       this._json = data;
       return this;
     },
-  };
+    end() {
+      return this;
+    },
+  } as MockRes & { end(): MockRes };
   return res as Parameters<typeof handler>[1];
 }
 
@@ -91,6 +121,7 @@ describe('checkout API handler', () => {
     createSessionMock.mockClear();
     retrievePriceMock.mockClear();
     createCouponMock.mockClear();
+    captureServerEventMock.mockClear();
   });
 
   it('rejects non-POST requests', async () => {
@@ -228,6 +259,54 @@ describe('checkout API handler', () => {
     expect(lastSessionCreateParams?.allow_promotion_codes).toBeUndefined();
   });
 
+  it('applies an ad promo code as a real promotion code when no deal applies', async () => {
+    const req = mockReq({
+      body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'FIRST50', utmContent: '3pack' },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(createCouponMock).not.toHaveBeenCalled();
+    expect(lastSessionCreateParams?.discounts).toEqual([{ promotion_code: 'promo_first50' }]);
+    const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
+    expect(metadata.promoCode).toBe('FIRST50');
+    expect(metadata.utmContent).toBe('3pack');
+  });
+
+  it('applies the bigger of the deal and the ad promo code, never both via an ad-hoc coupon', async () => {
+    const req = mockReq({
+      body: {
+        items: [
+          { priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' },
+          { priceId: 'price_tea', quantity: 1, productId: 'ginger-tea' },
+        ],
+        promoCode: 'FIRST50',
+      },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    // ฿50 code beats the ฿19 deal: the real promotion code is used so Stripe
+    // still enforces first-order-only, and no coupon is synthesised.
+    expect(res.statusCode).toBe(200);
+    expect(createCouponMock).not.toHaveBeenCalled();
+    expect(lastSessionCreateParams?.discounts).toEqual([{ promotion_code: 'promo_first50' }]);
+    const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
+    expect(metadata.multiBuyReplacedByPromo).toBe('1900');
+    expect(metadata.multiBuyDiscount).toBeUndefined();
+  });
+
+  it('ignores an unknown promo code and leaves the code box open', async () => {
+    const req = mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'NOPE' } });
+    const res = mockRes();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(lastSessionCreateParams?.discounts).toBeUndefined();
+    expect(lastSessionCreateParams?.allow_promotion_codes).toBe(true);
+  });
+
   it('offers cold-chain delivery for tea and adds no coupon for a single bottle', async () => {
     const req = mockReq({ body: { items: [{ priceId: 'price_tea', quantity: 1, productId: 'ginger-tea' }] } });
     const res = mockRes();
@@ -312,5 +391,52 @@ describe('checkout API handler', () => {
     expect(metadata.recipientEmail).toBe('gift@example.com');
     expect(metadata.recipientName).toBe('');
     expect(metadata.giftMessage).toHaveLength(400);
+  });
+
+  it('Thai checkouts get Stripe in Thai, Thai shipping names, and return to the page they left', async () => {
+    const req = mockReq({
+      body: { items: [{ id: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], locale: 'th', returnPath: '/th/product/ginger-fizz-3pack' },
+    });
+    const res = mockRes();
+    await handler(req, res);
+    expect(res.statusCode).toBe(200);
+    const p = lastSessionCreateParams as Record<string, unknown>;
+    expect(p.locale).toBe('th');
+    expect(p.cancel_url).toBe('https://gingerbrosshop.com/th/product/ginger-fizz-3pack?checkout=cancelled');
+    expect(String(p.success_url)).toContain('/th/order/success?');
+    const names = (p.shipping_options as { shipping_rate_data: { display_name: string } }[]).map((o) => o.shipping_rate_data.display_name);
+    expect(names[0]).toBe('จัดส่งมาตรฐาน');
+    expect(names.join(' ').replace('GingerBros', '')).not.toMatch(/[A-Za-z]{4,}/);
+  });
+
+  it('refuses an off-site return path (no open redirect)', async () => {
+    for (const returnPath of ['//evil.example', 'https://evil.example', '/a?b=c', '/../x"']) {
+      const res = mockRes();
+      await handler(mockReq({ body: { items: [{ id: 'price_fizz', quantity: 1 }], returnPath } }), res);
+      expect((lastSessionCreateParams as Record<string, unknown>).cancel_url).toBe('https://gingerbrosshop.com/?checkout=cancelled');
+      expect((lastSessionCreateParams as Record<string, unknown>).locale).toBeUndefined();
+    }
+  });
+
+  it('counts a click on a prefetched session as a real checkout', async () => {
+    const res = mockRes();
+    await handler(mockReq({ body: { claimSession: 'cs_live_abcdefghij123' } }), res);
+    expect(res.statusCode).toBe(204);
+    expect(createSessionMock).not.toHaveBeenCalled();
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'checkout_session_created',
+      expect.any(String),
+      expect.objectContaining({ session_id: 'cs_live_abcdefghij123', is_prefetch: false, from_prefetch: true, utm_content: '3pack', value: 390 }),
+    );
+  });
+
+  it('ignores claims for malformed or finished sessions', async () => {
+    const bad = mockRes();
+    await handler(mockReq({ body: { claimSession: 'cs_live_<script>' } }), bad);
+    expect(bad.statusCode).toBe(400);
+    const closed = mockRes();
+    await handler(mockReq({ body: { claimSession: 'cs_live_closed00000' } }), closed);
+    expect(closed.statusCode).toBe(409);
+    expect(captureServerEventMock).not.toHaveBeenCalled();
   });
 });

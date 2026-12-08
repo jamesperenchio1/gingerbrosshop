@@ -1,4 +1,5 @@
 import { Redis } from '@upstash/redis';
+import { familyMembers } from './reviewFamily.js';
 
 export interface Review {
   id: string;
@@ -42,4 +43,18 @@ export async function deleteReview(productId: string, reviewId: string): Promise
   if (next.length === reviews.length) return false;
   await redis.set(key(productId), next);
   return true;
+}
+
+/**
+ * Reviews for a product's whole drink family (see reviewFamily.ts), newest
+ * first. Older reviews stored under a pack id are still found, so nothing had
+ * to be migrated when reviews became shared across pack sizes.
+ */
+export async function getFamilyReviews(productId: string): Promise<Review[]> {
+  const lists = await Promise.all(familyMembers(productId).map((id) => getReviews(id)));
+  const seen = new Set<string>();
+  return lists
+    .flat()
+    .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }

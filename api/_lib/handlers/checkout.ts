@@ -50,6 +50,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
+  // A click that reuses a background (prefetched) session. That session was
+  // reported with is_prefetch:true; this reports the real checkout intent, so
+  // funnels filtered on is_prefetch=false count buy-now and instant checkouts.
+  const claim = str(req.body?.claimSession);
+  if (claim) {
+    if (!/^cs_(live|test)_[A-Za-z0-9]{10,200}$/.test(claim)) {
+      res.status(400).json({ error: 'Bad session', code: 'BAD_SESSION' });
+      return;
+    }
+    try {
+      const session = await getStripe(secret).checkout.sessions.retrieve(claim);
+      if (session.status !== 'open') {
+        res.status(409).json({ error: 'Session is not open', code: 'SESSION_CLOSED' });
+        return;
+      }
+      await captureServerEvent('checkout_session_created', session.customer_email || anonymousId(req), {
+        session_id: session.id,
+        mode: session.mode,
+        value: (session.amount_total ?? 0) / 100,
+        currency: 'THB',
+        promo_code: session.metadata?.promoCode || null,
+        source: session.metadata?.source || null,
+        utm_content: session.metadata?.utmContent || null,
+        is_prefetch: false,
+        from_prefetch: true,
+        ...(req.body?.internal === true ? { is_internal: true } : {}),
+      });
+      res.status(204).end();
+    } catch (err) {
+      console.error('[checkout claim]', err);
+      res.status(404).json({ error: 'Session not found', code: 'SESSION_NOT_FOUND' });
+    }
+    return;
+  }
+
   const items = (req.body?.items ?? []) as CheckoutLine[];
   if (!Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'Cart is empty', code: 'CART_EMPTY' });
@@ -65,6 +100,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const customerEmail = str(req.body?.email).trim().toLowerCase();
   const promoCodeInput = str(req.body?.promoCode).trim().slice(0, 40);
   const source = str(req.body?.source).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
+  // Which ad variant the shopper came from (utm_content), so orders can be split by A/B version.
+  const utmContent = str(req.body?.utmContent).toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48);
   const orderNote = str(req.body?.orderNote).trim().slice(0, 500);
   const giftRaw = req.body?.giftInfo as { isGift?: boolean; recipientEmail?: string; recipientName?: string; message?: string } | undefined;
   // Stripe metadata values are capped at 500 characters, and an unvalidated
@@ -89,18 +126,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // instant. Those sessions are real (a click reuses them) but they inflate
   // `checkout_session_created`, so they are tagged instead of hidden.
   const isPrefetch = req.body?.prefetch === true;
+  // Thai shoppers get Stripe's page, shipping names and buttons in Thai.
+  const thai = req.body?.locale === 'th';
+  // Where "back" on Stripe's page returns to: the page the shopper left from,
+  // not the homepage. Only same-site paths, so it can't be an open redirect.
+  const returnPathRaw = str(req.body?.returnPath);
+  const returnPath = /^\/[A-Za-z0-9/_-]{0,200}$/.test(returnPathRaw) && !returnPathRaw.startsWith('//') ? returnPathRaw : '/';
 
   const stripe = getStripe(secret);
 
   // The promo lookup doesn't depend on the cart, so when no store credit can
   // apply (no email) start it now and let it overlap the price lookups below.
-  const promoLookup =
-    promoCodeInput && !customerEmail
-      ? stripe.promotionCodes.list({ code: promoCodeInput, active: true, limit: 1 }).catch((err) => {
+  // The coupon is expanded so a code can be folded into a deal coupon below.
+  const promoLookup = promoCodeInput
+    ? stripe.promotionCodes
+        .list({ code: promoCodeInput, active: true, limit: 1, expand: ['data.promotion.coupon'] })
+        .catch((err) => {
           console.error('Promo code lookup failed:', err);
           return null;
         })
-      : null;
+    : null;
 
   // Resolve and validate every price directly against Stripe — Stripe is the
   // source of truth, so there is no per-product env var or hardcoded map.
@@ -212,7 +257,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           interval: subInterval.interval as 'day' | 'week' | 'month' | 'year',
           interval_count: subInterval.intervalCount,
         },
-        product_data: { name: 'Personally hand delivered' },
+        product_data: { name: thai ? 'จัดส่งถึงมือโดยทีม GingerBros' : 'Personally hand delivered' },
       },
       quantity: 1,
     });
@@ -255,6 +300,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     orderNote: orderNote || '',
   };
   if (source) metadata.source = source;
+  if (utmContent) metadata.utmContent = utmContent;
+  if (thai) metadata.locale = 'th';
   if (giftInfo?.isGift) {
     metadata.isGift = 'true';
     metadata.recipientEmail = giftInfo.recipientEmail ?? '';
@@ -280,7 +327,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       shipping_rate_data: {
         type: 'fixed_amount',
         fixed_amount: { amount: standardAmount, currency: 'thb' },
-        display_name: shippingFree ? 'Free standard shipping' : 'Standard shipping',
+        display_name: thai ? (shippingFree ? 'จัดส่งมาตรฐาน (ฟรี)' : 'จัดส่งมาตรฐาน') : shippingFree ? 'Free standard shipping' : 'Standard shipping',
         delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
       },
     },
@@ -291,7 +338,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       shipping_rate_data: {
         type: 'fixed_amount',
         fixed_amount: { amount: coldChainAmount, currency: 'thb' },
-        display_name: 'Cold-chain delivery',
+        display_name: thai ? 'จัดส่งแบบควบคุมอุณหภูมิ (กล่องเก็บความเย็น)' : 'Cold-chain delivery',
         delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
       },
     });
@@ -303,7 +350,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     shipping_rate_data: {
       type: 'fixed_amount',
       fixed_amount: { amount: HAND_DELIVERED_AMOUNT, currency: 'thb' },
-      display_name: 'Personally hand delivered',
+      display_name: thai ? 'จัดส่งถึงมือโดยทีม GingerBros' : 'Personally hand delivered',
       delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
     },
   });
@@ -324,7 +371,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
   if (multiBuyMinor > 0) metadata.multiBuyDiscount = String(multiBuyMinor);
-  if (multiBuyMinor + appliedMinor > 0) {
+
+  // A promo code from an ad link (?promo=FIRST50). Stripe Checkout takes one
+  // discount. The code is only ever applied as the real promotion code, so
+  // Stripe keeps enforcing its restrictions (first order only, expiry, limits);
+  // it is never folded into an ad-hoc coupon. When a multi-buy deal also
+  // applies, the bigger discount wins (the cart drawer shows the same choice).
+  // Store credit is owed money, so it keeps priority over a code.
+  const promo = promoLookup ? (await promoLookup)?.data[0] : undefined;
+  const promoCoupon = promo?.promotion?.coupon;
+  let promoMinor = 0;
+  if (promo && promoCoupon && typeof promoCoupon !== 'string' && promoCoupon.valid !== false) {
+    if (promoCoupon.amount_off && (!promoCoupon.currency || promoCoupon.currency === 'thb')) {
+      promoMinor = Math.min(promoCoupon.amount_off, subtotalMinor);
+    } else if (promoCoupon.percent_off) {
+      promoMinor = Math.round((subtotalMinor * promoCoupon.percent_off) / 100);
+    }
+    metadata.promoCode = promo.code;
+  }
+  const promoWins = !!promo && promoMinor > 0 && appliedMinor === 0 && promoMinor > multiBuyMinor;
+  if (promoWins && multiBuyMinor > 0) {
+    metadata.multiBuyReplacedByPromo = String(multiBuyMinor);
+    delete metadata.multiBuyDiscount;
+  }
+
+  if (promoWins) {
+    discounts = [{ promotion_code: promo!.id }];
+  } else if (multiBuyMinor + appliedMinor > 0) {
     const coupon = await stripe.coupons.create({
       amount_off: multiBuyMinor + appliedMinor,
       currency: 'thb',
@@ -334,26 +407,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     discounts = [{ coupon: coupon.id }];
   }
 
-  // Auto-apply a promo code carried over from the discount email. Only when no
-  // deal or store credit is already applied (Stripe Checkout allows one or the other
-  // here); an invalid or expired code just falls back to the typed-code box.
-  if (!discounts && promoCodeInput) {
-    try {
-      const found = promoLookup
-        ? await promoLookup
-        : await stripe.promotionCodes.list({ code: promoCodeInput, active: true, limit: 1 });
-      if (found?.data[0]) discounts = [{ promotion_code: found.data[0].id }];
-    } catch (err) {
-      console.error('Promo code lookup failed:', err);
-    }
-  }
-
   try {
     const session = await stripe.checkout.sessions.create({
       mode,
       line_items: lineItems,
-      success_url: `${origin}/order/success?session_id={CHECKOUT_SESSION_ID}${splitCheckout ? '&pending_subscription=1' : ''}`,
-      cancel_url: `${origin}/?checkout=cancelled`,
+      success_url: `${origin}${thai ? '/th' : ''}/order/success?session_id={CHECKOUT_SESSION_ID}${splitCheckout ? '&pending_subscription=1' : ''}`,
+      cancel_url: `${origin}${returnPath}?checkout=cancelled`,
+      ...(thai ? { locale: 'th' as const } : {}),
       shipping_address_collection: { allowed_countries: ['TH'] },
       phone_number_collection: { enabled: true },
       customer_email: customerEmail || undefined,
@@ -383,10 +443,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       promo_code: promoCodeInput || null,
       referral_code: referralCode || null,
       source: source || null,
+      utm_content: utmContent || null,
       delivery_method: deliveryMethod,
       has_gift: Boolean(giftInfo?.isGift),
       split_checkout: splitCheckout,
       is_prefetch: isPrefetch,
+      // QA traffic (automated browsers, ?internal=1); excluded by the project's test-account filter.
+      ...(req.body?.internal === true ? { is_internal: true } : {}),
     });
     res.status(200).json({ url: session.url });
   } catch (err) {

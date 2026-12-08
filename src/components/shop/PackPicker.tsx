@@ -45,9 +45,10 @@ export default function PackPicker({ options, value, onChange, tone = 'light', l
           >
             <span className="block font-display text-[1.15rem] font-extrabold leading-none">×{o.bottles}</span>
             <span className="mt-1 block font-body text-[11px] opacity-90">฿{o.price}</span>
-            {o.saving > 0 && i !== value && (
-              <span aria-hidden="true" className="absolute -top-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-green-ink px-1.5 text-[9px] font-bold text-white">
-                -฿{o.saving}
+            {/* Shown on the picked pack too: an ad landing on the 3-pack must still see what it saves. */}
+            {o.saving > 0 && (
+              <span className="absolute -top-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-green-ink px-1.5 text-[9px] font-bold text-white">
+                <span className="sr-only">{t('youSave')} </span>-฿{o.saving}
               </span>
             )}
           </button>

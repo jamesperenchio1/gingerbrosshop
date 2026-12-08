@@ -4,6 +4,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { useI18n } from '@/context/I18nContext';
 import { useCatalog } from '@/lib/catalog';
 import { captureEvent } from '@/lib/posthog';
+import { isPaidSocialVisit } from '@/lib/source';
 import { packOptions, mixOptions, groupEquipment } from '@/lib/drinks';
 import { useReviewSummaries } from '@/lib/reviews';
 import DrinkCard from '@/components/shop/DrinkCard';
@@ -24,7 +25,16 @@ function Loading() {
 }
 
 /** Ginger Fizz + Ginger Tea (with pack sizes), the mixed bundles, subscription strip. */
-export function DrinksLineup({ headingLevel = 'h3', priorityFirst = false }: { headingLevel?: 'h2' | 'h3'; priorityFirst?: boolean }) {
+export function DrinksLineup({
+  headingLevel = 'h3',
+  priorityFirst = false,
+  preferBottles,
+}: {
+  headingLevel?: 'h2' | 'h3';
+  priorityFirst?: boolean;
+  /** Pre-pick this pack size on each drink card (set after mount for ad visitors). */
+  preferBottles?: number;
+}) {
   const { t } = useI18n();
   const { products, loading, error, retry } = useCatalog();
   const ids = useMemo(() => products.map((p) => p.id), [products]);
@@ -52,8 +62,8 @@ export function DrinksLineup({ headingLevel = 'h3', priorityFirst = false }: { h
 
   return (
     <div className="space-y-8 md:space-y-10">
-      {fizz.length > 0 && <DrinkCard kind="fizz" options={fizz} review={reviews[fizz[0].product.id]} priority={priorityFirst} headingLevel={headingLevel} />}
-      {tea.length > 0 && <DrinkCard kind="tea" options={tea} review={reviews[tea[0].product.id]} headingLevel={headingLevel} />}
+      {fizz.length > 0 && <DrinkCard kind="fizz" options={fizz} review={reviews[fizz[0].product.id]} priority={priorityFirst} headingLevel={headingLevel} preferBottles={preferBottles} />}
+      {tea.length > 0 && <DrinkCard kind="tea" options={tea} review={reviews[tea[0].product.id]} headingLevel={headingLevel} preferBottles={preferBottles} />}
 
       {mix.length > 0 && (
         <div className="rounded-[28px] bg-cream/70 p-6 sm:p-8">
@@ -122,7 +132,16 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
   const { products } = useCatalog();
   const hasEquipment = products.some((p) => p.category === 'brewing-equipment');
   const [tab, setTab] = useState<Tab>('drinks');
+  // Visitors from a Meta/TikTok ad came for the drinks: no brewing-gear tab, and
+  // the 3-pack (same ฿130 a bottle as the 6-pack, half the spend) is pre-picked.
+  // Decided after mount so the prerendered HTML and hydration stay identical.
+  const [adVisit, setAdVisit] = useState(false);
   const trackedList = useRef(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only signal, read after hydration
+    if (isPaidSocialVisit()) setAdVisit(true);
+  }, []);
 
   useEffect(() => {
     if (!products.length || trackedList.current) return;
@@ -166,9 +185,11 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
           </Title>
           {/* Hidden on phones so the first product card, price and CTA land in the first screen. */}
           <p className="mt-4 hidden max-w-[560px] font-body text-[16px] leading-relaxed text-earth sm:block [@media(max-height:800px)]:hidden">{t('shopSub')}</p>
+          {/* One short line instead, on phones: what it is and the free-shipping promise. */}
+          {isPage && <p className="mt-2 font-body text-[14px] leading-snug text-earth sm:hidden">{t('shopValueLine')}</p>}
         </header>
 
-        {isPage && hasEquipment ? (
+        {isPage && hasEquipment && !adVisit ? (
           <Tabs.Root value={tab} onValueChange={changeTab}>
             <Tabs.List aria-label={L('Shop categories', 'หมวดหมู่สินค้า')} className="mb-4 flex gap-2 overflow-x-auto md:mb-10 [@media(max-height:900px)]:md:mb-6">
               {(['drinks', 'equipment'] as const).map((v) => (
@@ -189,7 +210,7 @@ export default function Shop({ variant = 'home' }: { variant?: 'home' | 'page' }
             </Tabs.Content>
           </Tabs.Root>
         ) : (
-          <DrinksLineup headingLevel={isPage ? 'h2' : 'h3'} priorityFirst={isPage} />
+          <DrinksLineup headingLevel={isPage ? 'h2' : 'h3'} priorityFirst={isPage} preferBottles={isPage && adVisit ? 3 : undefined} />
         )}
 
         {!isPage && hasEquipment && (

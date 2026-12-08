@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useI18n } from '@/context/I18nContext';
 import ResponsiveImage from '@/components/ResponsiveImage';
@@ -36,6 +36,8 @@ interface Props {
   /** First card on the page: load its image at high priority. */
   priority?: boolean;
   headingLevel?: 'h2' | 'h3';
+  /** Pack size to pre-pick (applied after mount, and only until the shopper picks one). */
+  preferBottles?: number;
 }
 
 /**
@@ -43,10 +45,18 @@ interface Props {
  * to that pack's own Stripe product, so "Ginger Fizz ×6" is one tap away
  * instead of a separate card further down the page.
  */
-export default function DrinkCard({ kind, options, review, priority, headingLevel = 'h3' }: Props) {
+export default function DrinkCard({ kind, options, review, priority, headingLevel = 'h3', preferBottles }: Props) {
   const { t } = useI18n();
   const add = useAddProduct();
   const [index, setIndex] = useState(0);
+  const touched = useRef(false);
+
+  useEffect(() => {
+    if (!preferBottles || touched.current) return;
+    const preferred = options.findIndex((o) => o.bottles === preferBottles);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- ad-visit default, decided after hydration
+    if (preferred >= 0) setIndex(preferred);
+  }, [preferBottles, options]);
   const [added, setAdded] = useState(false);
   const theme = THEME[kind];
   const selected = options[Math.min(index, options.length - 1)];
@@ -149,7 +159,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
         </div>
 
         <div className="relative z-10 mt-3 [@media(max-height:800px)]:mt-2 sm:mt-4">
-          <PackPicker options={options} value={index} onChange={setIndex} tone={kind === 'tea' ? 'dark' : 'light'} label={`${name}: ${t('packSize')}`} />
+          <PackPicker options={options} value={index} onChange={(i) => { touched.current = true; setIndex(i); }} tone={kind === 'tea' ? 'dark' : 'light'} label={`${name}: ${t('packSize')}`} />
         </div>
 
         <button
@@ -161,9 +171,9 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
         >
           {out ? t('outOfStock') : added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${selected.price}`}
         </button>
-        <p className={`mt-2 text-center font-body text-[11px] font-medium ${theme.sub}`}>
-          {selected.price >= 500 ? t('freeDelivery') : t('plusDelivery')}
-        </p>
+        {selected.price >= 500 && (
+          <p className={`mt-2 text-center font-body text-[11px] font-medium ${theme.sub}`}>{t('freeDelivery')}</p>
+        )}
 
         <p className={`mt-4 font-body text-[15px] leading-relaxed ${theme.sub}`}>{t(kind === 'fizz' ? 'fizzDesc' : 'teaDesc')}</p>
 

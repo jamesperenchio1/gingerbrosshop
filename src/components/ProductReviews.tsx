@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useProductReviews } from '@/lib/reviews';
+import { reviewFamily } from '@/lib/reviewFamily';
 import { useReveal } from '@/lib/reveal';
 import { Skeleton } from '@/components/ui/skeleton';
 import StarRating from '@/components/StarRating';
@@ -27,7 +28,7 @@ export default function ProductReviews({ productId, productName }: Props) {
       reveal(headerRef.current, { trigger: scopeRef.current, start: 'top 85%' });
       reveal(listRef.current, { trigger: scopeRef.current, start: 'top 85%', delay: 0.1 });
     },
-    [productId, loading],
+    [reviewFamily(productId), loading],
   );
 
   const handleSubmit = async (e: React.FormEvent) => {
