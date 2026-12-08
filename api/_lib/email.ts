@@ -59,7 +59,10 @@ const BRAND = {
 };
 
 const LOGO_URL = 'https://gingerbrosshop.com/images/logo-email.png';
-export const SITE_URL = 'https://gingerbrosshop.com';
+// Overridable so a non-production deployment (staging/preview) sends Stripe
+// success_url and email links to itself instead of the live shop. Production
+// never sets SITE_URL, so it keeps the canonical host.
+export const SITE_URL = process.env.SITE_URL || 'https://gingerbrosshop.com';
 const FONT = `'Helvetica Neue',Helvetica,Arial,sans-serif`;
 
 // ---------------------------------------------------------------------------

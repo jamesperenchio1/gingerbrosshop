@@ -27,6 +27,13 @@ const FALLBACK_IMAGE = DEFAULT_OG_IMAGE;
 const TH_PATHS = THAI_PATHS;
 
 /**
+ * Hosts that are meant to be crawled. Everything else is a preview or staging
+ * deployment on the same project, and must never end up in an index — Vercel's
+ * own `noindex` header only covers `*.vercel.app`, not a custom staging domain.
+ */
+const INDEXABLE_HOSTS = new Set(['gingerbrosshop.com', 'www.gingerbrosshop.com', 'link.gingerbrosshop.com']);
+
+/**
  * Static-route meta comes from src/seo/routes.ts, the same table the React pages
  * (<SEO route="…">), the sitemap and the audit read, so nothing is repeated here.
  */
@@ -425,6 +432,7 @@ export default async function middleware(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const headers = new Headers(res.headers);
   headers.append('Vary', 'Accept');
+  if (!INDEXABLE_HOSTS.has(url.hostname)) headers.set('X-Robots-Tag', 'noindex, nofollow');
   if (url.pathname === '/' || url.pathname === '/th' || url.pathname === '/th/') headers.set('Link', HOME_LINKS);
 
   if (request.method === 'GET' && res.status === 200 && prefersMarkdown(request.headers.get('Accept'))) {
