@@ -241,7 +241,7 @@ describe('checkout API handler', () => {
     expect(lastSessionCreateParams?.metadata).toMatchObject({ referralCode: 'BRO1234' });
   });
 
-  it('applies the multi-buy deal as a coupon (1 Fizz + 1 Tea = ฿240)', async () => {
+  it('applies the multi-buy deal and the small-order ฿50 as one coupon (1 Fizz + 1 Tea = ฿240 - ฿50)', async () => {
     const req = mockReq({
       body: {
         items: [
@@ -254,12 +254,12 @@ describe('checkout API handler', () => {
     await handler(req, res);
 
     expect(res.statusCode).toBe(200);
-    expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 1900, name: 'Multi-buy deal' }));
+    expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 6900, name: 'Multi-buy deal + Discount' }));
     expect(lastSessionCreateParams?.discounts).toEqual([{ coupon: 'coupon_test' }]);
     expect(lastSessionCreateParams?.allow_promotion_codes).toBeUndefined();
   });
 
-  it('applies an ad promo code as a real promotion code when no deal applies', async () => {
+  it('uses the ad code, not the silent ฿50, when they tie, so FIRST50 shows at checkout', async () => {
     const req = mockReq({
       body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'FIRST50', utmContent: '3pack' },
     });
@@ -274,7 +274,7 @@ describe('checkout API handler', () => {
     expect(metadata.utmContent).toBe('3pack');
   });
 
-  it('applies the bigger of the deal and the ad promo code, never both via an ad-hoc coupon', async () => {
+  it('applies the bigger of the automatic discounts and the ad promo code, never both', async () => {
     const req = mockReq({
       body: {
         items: [
@@ -287,18 +287,42 @@ describe('checkout API handler', () => {
     const res = mockRes();
     await handler(req, res);
 
-    // ฿50 code beats the ฿19 deal: the real promotion code is used so Stripe
-    // still enforces first-order-only, and no coupon is synthesised.
+    // ฿19 deal + ฿50 small-order = ฿69 beats the ฿50 code.
     expect(res.statusCode).toBe(200);
-    expect(createCouponMock).not.toHaveBeenCalled();
-    expect(lastSessionCreateParams?.discounts).toEqual([{ promotion_code: 'promo_first50' }]);
+    expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 6900 }));
+    expect(lastSessionCreateParams?.discounts).toEqual([{ coupon: 'coupon_test' }]);
     const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
-    expect(metadata.multiBuyReplacedByPromo).toBe('1900');
-    expect(metadata.multiBuyDiscount).toBeUndefined();
+    expect(metadata.multiBuyDiscount).toBe('1900');
+    expect(metadata.smallOrderDiscount).toBe('5000');
+  });
+
+  it('lets the automatic ฿80 on 3 Fizz beat the ฿50 code', async () => {
+    const req = mockReq({
+      body: { items: [{ priceId: 'price_fizz', quantity: 3, productId: 'ginger-fizz' }], promoCode: 'FIRST50' },
+    });
+    const res = mockRes();
+    await handler(req, res);
+
+    // 3 Fizz: ฿30 deal + ฿50 small-order = ฿80 beats the ฿50 code.
+    expect(res.statusCode).toBe(200);
+    expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 8000 }));
+  });
+
+  it('gives no small-order discount from 6 bottles up', async () => {
+    const req = mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 6, productId: 'ginger-fizz' }] } });
+    const res = mockRes();
+    await handler(req, res);
+
+    // 6 Fizz listed ฿840, deal ฿780: only the ฿60 deal, no ฿50.
+    expect(res.statusCode).toBe(200);
+    expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 6000, name: 'Multi-buy deal' }));
+    const metadata = lastSessionCreateParams?.metadata as Record<string, string>;
+    expect(metadata.smallOrderDiscount).toBeUndefined();
   });
 
   it('ignores an unknown promo code and leaves the code box open', async () => {
-    const req = mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'NOPE' } });
+    // A line with no bottles (equipment) gets no automatic discount.
+    const req = mockReq({ body: { items: [{ priceId: 'price_equipment', quantity: 1, productId: 'ginger-fizz' }], promoCode: 'NOPE' } });
     const res = mockRes();
     await handler(req, res);
 
@@ -307,13 +331,13 @@ describe('checkout API handler', () => {
     expect(lastSessionCreateParams?.allow_promotion_codes).toBe(true);
   });
 
-  it('offers cold-chain delivery for tea and adds no coupon for a single bottle', async () => {
+  it('offers cold-chain delivery for tea and takes the silent ฿50 off a single bottle', async () => {
     const req = mockReq({ body: { items: [{ priceId: 'price_tea', quantity: 1, productId: 'ginger-tea' }] } });
     const res = mockRes();
     await handler(req, res);
 
     expect(res.statusCode).toBe(200);
-    expect(createCouponMock).not.toHaveBeenCalled();
+    expect(createCouponMock).toHaveBeenCalledWith(expect.objectContaining({ amount_off: 5000, name: 'Discount' }));
     const options = (lastSessionCreateParams?.shipping_options as {
       shipping_rate_data: { display_name: string; fixed_amount: { amount: number } };
     }[]).map((o) => ({ name: o.shipping_rate_data.display_name, amount: o.shipping_rate_data.fixed_amount.amount }));
