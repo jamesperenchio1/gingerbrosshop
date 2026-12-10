@@ -70,6 +70,16 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      # The product page must render the product it was prerendered for even when
+      # the catalogue request fails. On 2026-12-10 a third of paid Facebook
+      # sessions got a spinner or "ไม่พบสินค้า" instead of the product because the
+      # page rendered from client state instead of its own HTML. Every existing
+      # check passed, because the HTML was right and nothing compared what users
+      # got against it. This serves the build with the catalogue seed stripped and
+      # the API dead, and fails if a product page blanks itself out.
+      - name: Product pages render without a catalogue
+        run: npm run verify:offline
+
       - name: Serve the build
         run: |
           npx vite preview --port 4173 --strictPort &
