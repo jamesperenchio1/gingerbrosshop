@@ -117,6 +117,10 @@ test('a subscribed cart shows delivery as free, not a shipping nudge', async ({ 
 test('switching pack keeps the plan and does not rebuild the gallery', async ({ page }) => {
   await freshVisitor(page);
   await page.goto('/product/ginger-fizz-3pack');
+  // Fail in 10s with a readable message if the catalogue has no subscription
+  // prices for this pack (a stale scripts/catalog.snapshot.json does exactly
+  // that, and a bare click() only ever reports a 60s timeout on CI).
+  await expect(page.getByTestId('plan-weekly')).toBeVisible();
   await page.getByTestId('plan-weekly').click();
   await expect(page).toHaveURL(/plan=weekly/);
   await page.evaluate(() => {
