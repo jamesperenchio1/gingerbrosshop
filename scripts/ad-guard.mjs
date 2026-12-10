@@ -226,6 +226,20 @@ async function main() {
     say(`site·24h/48h · missing ${missing?.[0]?.[0] ?? '?'}, checkouts ${c}, purchases ${p}, error signatures ${(errors ?? []).length}`);
   }
 
+  // ---- digest: always push, so a quiet day is still a report --------------
+  // Alerts above only fire on a problem; without this, "nothing arrived" is
+  // indistinguishable from "the guard never ran". Same ntfy topic the site
+  // alerts already use.
+  const spend3d = rows.reduce((n, r) => n + r.spend, 0);
+  const atc3d = rows.reduce((n, r) => n + r.atc, 0);
+  const day = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short' });
+  const body = [
+    `${APPLY ? 'APPLIED' : 'DRY RUN'} · ฿${spend3d.toFixed(0)} spent in 3d · ${atc3d} add-to-cart`,
+    ...log.filter((l) => l.startsWith('RULE') || l.startsWith('site·') || l.startsWith('note:') || l.startsWith('no ad spend')),
+  ].join('\n');
+  await notify(`GingerBros ad guard · ${day}`, body);
+  say(NOTIFY ? 'digest pushed to ntfy' : 'digest not pushed — no ntfy url at ~/cyber-substack/notify_url');
+
   // ---- record ------------------------------------------------------------
   const dir = join(home, '.local/state/gb-ad-guard');
   mkdirSync(dir, { recursive: true });
