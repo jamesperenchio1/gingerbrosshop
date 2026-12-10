@@ -227,6 +227,23 @@ export function initPostHog(): void {
   });
 }
 
+/**
+ * Start session replay for this page even if the visitor never interacts.
+ *
+ * Replay normally waits for the first tap (see `armInteraction`) so a passive
+ * page load costs nothing. That is exactly backwards for a product page: 94% of
+ * paid visitors never tap anything, so the sessions worth watching were the
+ * ones that were never recorded.
+ */
+export function startSessionReplay(): void {
+  if (suppressed || !isBrowser()) return;
+  if (client && ready) {
+    client.startSessionRecording();
+    return;
+  }
+  whenPostHogReady(() => client?.startSessionRecording());
+}
+
 /** Capture a custom event. No-ops outside the browser or without a key. */
 export function captureEvent(event: string, properties: EventProperties = {}): void {
   if (suppressed || !isBrowser() || !KEY) return;

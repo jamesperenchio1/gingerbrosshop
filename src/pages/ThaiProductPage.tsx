@@ -9,7 +9,7 @@ import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
 import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import { trackPixelEvent } from '@/lib/metaPixel';
-import { captureEvent } from '@/lib/posthog';
+import { captureEvent, startSessionReplay } from '@/lib/posthog';
 import { useProductRenderWatchdog } from '@/lib/productWatchdog';
 import { SITE_URL } from '@/constants/site';
 import PackPicker from '@/components/shop/PackPicker';
@@ -42,7 +42,7 @@ export default function ThaiProductPage() {
   const { plan, setPlanParam } = usePlanQuery();
   const { t } = useI18n();
   const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
-  const { addItem } = useCart();
+  const { addItem, openCart } = useCart();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
@@ -55,6 +55,9 @@ export default function ThaiProductPage() {
   const [buyingNow, setBuyingNow] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
   const buyingRef = useRef(false);
+  // Buy-now prefetch debounce (see onPressPrefetch). Declared here because
+  // hooks cannot sit below the loading/not-found early returns.
+  const pressTimer = useRef<number | null>(null);
   const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   const trackedPrice = useRef<{ productId: string; priceId: string } | null>(null);
@@ -119,6 +122,14 @@ export default function ThaiProductPage() {
 
   // Fail loud in analytics if this page can't render its product.
   useProductRenderWatchdog(id, !!product, loading);
+
+  // Record this page even when nobody touches it: 94% of paid visitors only look
+  // at the product, and an interaction-triggered recording never starts for
+  // them — which is exactly the session we need to watch.
+  useEffect(() => {
+    const timer = window.setTimeout(startSessionReplay, 2_500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Sticky buy bar on phones once the main button is off screen.
   useEffect(() => {
@@ -249,6 +260,10 @@ export default function ThaiProductPage() {
     if (!price || out) return;
     addItem(buildItem(price));
     setAdded(true);
+    // Take the shopper to the cart. The old behaviour flashed "✓ เพิ่มแล้ว" for
+    // 1.2s and left them on the page with nothing to do next; in the two days
+    // we measured, not one visitor opened the cart.
+    openCart();
     window.setTimeout(() => setAdded(false), 1200);
   };
 
@@ -279,6 +294,24 @@ export default function ThaiProductPage() {
     const promise = startCheckout([buildItem(price)], { prefetch: true });
     promise.catch(() => { if (buyNowSession.current?.promise === promise) buyNowSession.current = null; });
     buyNowSession.current = { key: buyNowKey, promise };
+  };
+
+  // A finger resting on the button while scrolling is not purchase intent, but
+  // touchstart used to be enough to create a Stripe session — 18 of those in two
+  // days with zero buy-now clicks behind them. Wait for the press to survive
+  // 150ms and cancel on movement: a tap produces no touchmove, a scroll does.
+  const cancelPress = () => {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+  };
+  const onPressPrefetch = () => {
+    cancelPress();
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      prefetchBuyNow();
+    }, 150);
   };
 
   const onBuyNow = async () => {
@@ -472,7 +505,8 @@ export default function ThaiProductPage() {
                     onClick={onBuyNow}
                     data-early-action="buy"
                     onPointerEnter={prefetchBuyNow}
-                    onTouchStart={prefetchBuyNow}
+                    onTouchStart={onPressPrefetch}
+                    onTouchMove={cancelPress}
                     onFocus={prefetchBuyNow}
                     disabled={buyingNow}
                     data-testid="buy-now"

@@ -24,7 +24,7 @@ import LineWidget from '@/components/LineWidget';
 import { getProductContent } from '@/lib/productContent';
 import { useReveal } from '@/lib/reveal';
 import { trackPixelEvent } from '@/lib/metaPixel';
-import { captureEvent } from '@/lib/posthog';
+import { captureEvent, startSessionReplay } from '@/lib/posthog';
 import CompactCard from '@/components/shop/CompactCard';
 import PackPicker from '@/components/shop/PackPicker';
 import TasteMeter from '@/components/shop/TasteMeter';
@@ -218,7 +218,7 @@ function MixStrip({ products, currentId }: { products: CatalogProduct[]; current
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const { plan, setPlanParam } = usePlanQuery();
-  const { addItem } = useCart();
+  const { addItem, openCart } = useCart();
   // Depends on the visitor's clock, so it can't be part of the prerendered HTML.
   const [deliveryEstimate, setDeliveryEstimate] = useState('');
   useEffect(() => setDeliveryEstimate(getDeliveryEstimateMessage()), []);
@@ -227,6 +227,9 @@ export default function ProductDetail() {
   const [buyingNow, setBuyingNow] = useState(false);
   const buyingRef = useRef(false);
   const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
+  // Buy-now prefetch debounce (see onPressPrefetch): hooks cannot sit below the
+  // loading/not-found early returns further down.
+  const pressTimer = useRef<number | null>(null);
   const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
 
   // The prerendered page ships its own product in `__product__`, so a slow or
@@ -284,6 +287,13 @@ export default function ProductDetail() {
 
   // Fail loud in analytics if this page can't render its product.
   useProductRenderWatchdog(id, !!product, loading);
+
+  // Record this page even when nobody touches it: paid visitors often only look,
+  // and an interaction-triggered recording never starts for them.
+  useEffect(() => {
+    const timer = window.setTimeout(startSessionReplay, 2_500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!product) return;
@@ -462,13 +472,35 @@ export default function ProductDetail() {
     if (stock === 'out_of_stock') return;
     addItem(buildItem());
     setAdded(true);
+    // Open the drawer. Before this, the only feedback was a toast and an 800ms
+    // button flash, and the shopper was left on the page with no route to
+    // checkout — nobody opened the cart in the two days we measured.
+    openCart();
     toast.success(`${product.name} added to cart`);
     setTimeout(() => setAdded(false), 800);
   };
 
   const buyNowKey = `${selectedPrice.priceId}:${quantity}:${isGift ? `${giftName}|${giftEmail}|${giftMessage}` : ''}`;
 
-  /** Start creating the checkout session early; safe to call repeatedly. */
+  // A finger resting on the button while scrolling is not purchase intent, but
+  // touchstart was enough to create a Stripe session — 18 of them in two days
+  // with zero buy-now clicks behind them, which is what made "checkout started"
+  // read as if people were checking out. Wait for the press to survive 150ms and
+  // cancel on movement; a real tap produces no touchmove, a scroll does.
+  const cancelPress = () => {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+  };
+  const onPressPrefetch = () => {
+    cancelPress();
+    pressTimer.current = window.setTimeout(() => {
+      pressTimer.current = null;
+      prefetchBuyNow();
+    }, 150);
+  };
+
   const prefetchBuyNow = () => {
     if (stock === 'out_of_stock' || buyNowSession.current?.key === buyNowKey) return;
     const promise = startCheckout([buildItem()], { prefetch: true });
@@ -791,7 +823,8 @@ export default function ProductDetail() {
                   onClick={handleBuyNow}
                   data-early-action="buy"
                   onPointerEnter={prefetchBuyNow}
-                  onTouchStart={prefetchBuyNow}
+                  onTouchStart={onPressPrefetch}
+                  onTouchMove={cancelPress}
                   onFocus={prefetchBuyNow}
                   disabled={buyingNow}
                   data-testid="buy-now"
