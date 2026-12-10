@@ -80,6 +80,7 @@ twins of server events — PostHog will show duplicates.
 | `product_list_viewed` | `sections/Shop.tsx` | `variant`, `product_count`, `product_ids`, `categories` |
 | `shop_tab_changed` | `sections/Shop.tsx` | `tab` |
 | `product_viewed` | `pages/ProductDetail.tsx` | `product_id`, `product_name`, `category`, `price`, `stock_status`, `badge` |
+| `product_page_missing` | `lib/productWatchdog.ts` (both product pages) | `product_id`, `path`, `phase` (`loading`/`not_found`), `has_inline_product` — fires 5 s after mount if the page still has no product. A non-zero count means a product page is showing a spinner or "not found" instead of the product its HTML already contains (the 2026-12-10 failure); alert on it, never ignore it |
 | `product_card_clicked` | `components/shop/DrinkCard.tsx`, `CompactCard.tsx` | `product_id`, `product_name`, `value`, `pack_bottles` (DrinkCard), `surface` (`shop_page`/`home`/`bundle_grid`/`compact_grid`) |
 | `product_option_selected` | `pages/ProductDetail.tsx` | `product_id`, `price_id`, `nickname`, `price`, `is_subscription`, `subscription_interval` |
 | `buy_now_clicked` | `pages/ProductDetail.tsx` | `product_id`, `price_id`, `quantity`, `value`, `is_subscription`, `is_gift` |

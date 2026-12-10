@@ -14,6 +14,7 @@ import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_
 import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
+import { useProductRenderWatchdog } from '@/lib/productWatchdog';
 import { Skeleton } from '@/components/ui/skeleton';
 import ProductGallery from '@/components/ProductGallery';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
@@ -280,6 +281,9 @@ export default function ProductDetail() {
 
   // Track this product as recently viewed.
   useRecentlyViewed(product?.id);
+
+  // Fail loud in analytics if this page can't render its product.
+  useProductRenderWatchdog(id, !!product, loading);
 
   useEffect(() => {
     if (!product) return;

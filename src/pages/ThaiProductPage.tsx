@@ -10,6 +10,7 @@ import { thumbUrl } from '@/lib/productImages';
 import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent } from '@/lib/posthog';
+import { useProductRenderWatchdog } from '@/lib/productWatchdog';
 import { SITE_URL } from '@/constants/site';
 import PackPicker from '@/components/shop/PackPicker';
 import PlanPicker from '@/components/shop/PlanPicker';
@@ -115,6 +116,9 @@ export default function ThaiProductPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product?.id]);
+
+  // Fail loud in analytics if this page can't render its product.
+  useProductRenderWatchdog(id, !!product, loading);
 
   // Sticky buy bar on phones once the main button is off screen.
   useEffect(() => {
