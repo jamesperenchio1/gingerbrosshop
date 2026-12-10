@@ -32,7 +32,9 @@ const ACCOUNT = 'act_2925961247554141';
 const PIXEL = '927558480333349';
 const DAILY_CAP = 350; // THB across all ad sets we may raise
 const GRAPH = 'https://graph.facebook.com/v26.0';
-const POSTHOG_HOST = 'https://us.i.posthog.com';
+// us.i.posthog.com resolves to 0.0.0.0 on this Mac (DNS blocker), so use the
+// app host, which serves the same query API.
+const POSTHOG_HOST = 'https://us.posthog.com';
 const PROJECT = '767811';
 
 const APPLY = process.argv.includes('--apply');
@@ -219,6 +221,9 @@ async function main() {
       say(`RULE 6 · ${n}× ${String(msg).slice(0, 160)}`);
       await notify('GingerBros: new error signature', `${n}× ${String(msg).slice(0, 200)}`);
     }
+    // Always show the numbers, so a quiet day is visibly quiet rather than
+    // looking like the checks never ran.
+    say(`site·24h/48h · missing ${missing?.[0]?.[0] ?? '?'}, checkouts ${c}, purchases ${p}, error signatures ${(errors ?? []).length}`);
   }
 
   // ---- record ------------------------------------------------------------
