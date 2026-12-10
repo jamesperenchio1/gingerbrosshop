@@ -108,3 +108,26 @@ export function nextDealHint(fizz: number, tea: number): { kind: 'fizz' | 'tea';
   const best = options.filter((o) => o.saving > 0).sort((a, b) => b.saving - a.saving)[0];
   return best ?? null;
 }
+
+/**
+ * Small-order discount: a flat ฿50 off any one-time order of 1 to 5 bottles.
+ * Silent on purpose (no marketing copy anywhere); the owner absorbs it. It
+ * stacks with multi-buy deals but not with a promo code: Stripe Checkout takes
+ * one discount, and the bigger of the two wins (see the checkout handler).
+ */
+export const SMALL_ORDER_MAX_BOTTLES = 5;
+export const SMALL_ORDER_DISCOUNT = 50;
+
+export function smallOrderDiscount(lines: BottleLine[]): number {
+  let bottles = 0;
+  let listed = 0;
+  for (const line of lines) {
+    const n = ((line.bottlesFizz ?? 0) + (line.bottlesTea ?? 0)) * line.quantity;
+    if (n <= 0) continue;
+    bottles += n;
+    listed += line.price * line.quantity;
+  }
+  if (bottles < 1 || bottles > SMALL_ORDER_MAX_BOTTLES) return 0;
+  const afterDeals = listed - multiBuyDiscount(lines);
+  return Math.max(0, Math.min(SMALL_ORDER_DISCOUNT, afterDeals));
+}

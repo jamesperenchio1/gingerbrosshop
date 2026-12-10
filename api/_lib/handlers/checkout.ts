@@ -3,7 +3,7 @@ import Stripe from 'stripe';
 import { getStripe } from '../stripe.js';
 import { rateLimit, getClientIp } from '../rateLimit.js';
 import { getCredit } from '../credits.js';
-import { multiBuyDiscount, bottlesFromMetadata, type BottleLine } from '../multiBuy.js';
+import { multiBuyDiscount, smallOrderDiscount, bottlesFromMetadata, type BottleLine } from '../multiBuy.js';
 import { captureServerEvent, anonymousId, cartProperties } from '../posthog.js';
 import { str } from '../input.js';
 import { SITE_URL } from '../email.js';
@@ -312,6 +312,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Multi-buy deals (2 Fizz ฿260, 1 Fizz + 1 Tea ฿240, ...) on one-time orders,
   // computed from Stripe's own prices and bottle metadata, never the client's.
   const multiBuyMinor = hasSubscription ? 0 : multiBuyDiscount(bottleLines) * 100;
+  // Silent ฿50 off one-time orders of 1-5 bottles (api/_lib/multiBuy.ts). It is
+  // not counted toward free shipping: that threshold stays on the deal price.
+  const smallOrderMinor = hasSubscription ? 0 : smallOrderDiscount(bottleLines) * 100;
+  const autoMinor = multiBuyMinor + smallOrderMinor;
 
   // Shipping: standard delivery is the default for everyone; cold-chain is an
   // optional upgrade when the cart contains drinks.
@@ -364,13 +368,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let appliedMinor = 0;
   if (customerEmail) {
     const creditMinor = await getCredit(customerEmail);
-    appliedMinor = Math.min(creditMinor, subtotalMinor - multiBuyMinor);
+    appliedMinor = Math.min(creditMinor, subtotalMinor - autoMinor);
     if (appliedMinor > 0) {
       metadata.creditEmail = customerEmail;
       metadata.creditApplied = String(appliedMinor);
     }
   }
   if (multiBuyMinor > 0) metadata.multiBuyDiscount = String(multiBuyMinor);
+  if (smallOrderMinor > 0) metadata.smallOrderDiscount = String(smallOrderMinor);
 
   // A promo code from an ad link (?promo=FIRST50). Stripe Checkout takes one
   // discount. The code is only ever applied as the real promotion code, so
@@ -389,20 +394,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     metadata.promoCode = promo.code;
   }
-  const promoWins = !!promo && promoMinor > 0 && appliedMinor === 0 && promoMinor > multiBuyMinor;
+  // On a tie with the small-order discount the code wins, so a shopper who came
+  // from the FIRST50 ad sees that code at checkout; the amount is the same.
+  const promoWins = !!promo && promoMinor > 0 && appliedMinor === 0
+    && (promoMinor > autoMinor || (promoMinor === autoMinor && smallOrderMinor > 0));
   if (promoWins && multiBuyMinor > 0) {
     metadata.multiBuyReplacedByPromo = String(multiBuyMinor);
     delete metadata.multiBuyDiscount;
   }
+  if (promoWins && smallOrderMinor > 0) {
+    metadata.smallOrderReplacedByPromo = String(smallOrderMinor);
+    delete metadata.smallOrderDiscount;
+  }
 
   if (promoWins) {
     discounts = [{ promotion_code: promo!.id }];
-  } else if (multiBuyMinor + appliedMinor > 0) {
+  } else if (autoMinor + appliedMinor > 0) {
     const coupon = await stripe.coupons.create({
-      amount_off: multiBuyMinor + appliedMinor,
+      amount_off: autoMinor + appliedMinor,
       currency: 'thb',
       duration: 'once',
-      name: [multiBuyMinor > 0 && 'Multi-buy deal', appliedMinor > 0 && 'Box-return credit'].filter(Boolean).join(' + '),
+      name: [
+        multiBuyMinor > 0 && 'Multi-buy deal',
+        smallOrderMinor > 0 && (thai ? 'ส่วนลด' : 'Discount'),
+        appliedMinor > 0 && 'Box-return credit',
+      ].filter(Boolean).join(' + '),
     });
     discounts = [{ coupon: coupon.id }];
   }

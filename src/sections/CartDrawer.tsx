@@ -26,7 +26,7 @@ import { useAddProduct } from '@/components/shop/useAddProduct';
 import InAppBrowserHint from '@/components/InAppBrowserHint';
 import type { CartItem } from '@/types/cart';
 import { usePromo, promoDiscount } from '@/lib/promo';
-import { nextDealHint } from '@/lib/multiBuy';
+import { nextDealHint, SMALL_ORDER_DISCOUNT, SMALL_ORDER_MAX_BOTTLES } from '@/lib/multiBuy';
 import { captureEvent } from '@/lib/posthog';
 
 
@@ -63,13 +63,22 @@ export default function CartDrawer() {
   // Stripe Checkout takes one discount: when a promo code and a multi-buy deal
   // both apply, the bigger one wins, exactly as api/_lib/handlers/checkout.ts
   // decides. Free shipping is still measured on the post-deal subtotal there too.
+  // Silent ฿50 off one-time orders of 1-5 bottles, mirroring smallOrderDiscount()
+  // in api/_lib/multiBuy.ts so the drawer total matches Stripe.
+  const cartHasSubscription = state.items.some(i => i.isSubscription);
+  const bottleCount = bottles.fizz + bottles.tea;
+  const smallOrder = !cartHasSubscription && bottleCount >= 1 && bottleCount <= SMALL_ORDER_MAX_BOTTLES
+    ? Math.max(0, Math.min(SMALL_ORDER_DISCOUNT, dealSubtotal))
+    : 0;
+  const autoDiscount = multiBuyDiscount + smallOrder;
   const promoRaw = promo ? promoDiscount(promo, subtotal) : 0;
-  const promoWins = promoRaw > 0 && promoRaw > multiBuyDiscount;
+  const promoWins = promoRaw > 0 && (promoRaw > autoDiscount || (promoRaw === autoDiscount && smallOrder > 0));
   const promoAmount = promoWins ? promoRaw : 0;
   const dealShown = promoWins ? 0 : multiBuyDiscount;
+  const smallOrderShown = promoWins ? 0 : smallOrder;
   const shippingFree = dealSubtotal >= FREE_SHIPPING_THRESHOLD;
   const shippingFee = shippingFree ? 0 : STANDARD_SHIPPING_FEE;
-  const orderTotal = subtotal - dealShown - promoAmount + shippingFee;
+  const orderTotal = subtotal - dealShown - smallOrderShown - promoAmount + shippingFee;
   // FIRST50 on an order under ฿500 cancels out the delivery fee: say so.
   const promoCoversShipping = promoAmount > 0 && shippingFee > 0 && promoAmount >= shippingFee;
   const dealHint = nextDealHint(bottles.fizz, bottles.tea);
@@ -463,6 +472,12 @@ export default function CartDrawer() {
                   {t('appliedAtCheckout', { amount: `${CURRENCY_SYMBOL}${dealSubtotal}` })}
                 </p>
               </>
+            )}
+            {smallOrderShown > 0 && (
+              <div data-testid="cart-order-discount" className="flex items-center justify-between font-body text-[14px] text-green-ink">
+                <span>{t('orderDiscount')}</span>
+                <span>-{CURRENCY_SYMBOL}{smallOrderShown}</span>
+              </div>
             )}
             {dealHint && (() => {
               const single = products.find((p) => p.id === (dealHint.kind === 'fizz' ? 'ginger-fizz' : 'ginger-tea'));

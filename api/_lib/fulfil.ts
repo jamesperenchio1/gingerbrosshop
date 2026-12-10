@@ -134,6 +134,12 @@ export async function fulfilPaidOrder(
     is_gift: order.isGift,
     referral_code: order.referralCode || null,
     source: order.source,
+    // Ad A/B attribution and what discount the shopper actually got, read from
+    // the Stripe session metadata the checkout handler wrote.
+    utm_content: session.metadata?.utmContent || null,
+    promo_code: session.metadata?.promoCode || null,
+    multi_buy_discount: Number(session.metadata?.multiBuyDiscount || 0) / 100,
+    small_order_discount: Number(session.metadata?.smallOrderDiscount || 0) / 100,
     payment_method: session.payment_method_types?.[0] ?? null,
   });
   if (order.mode === 'subscription') {
