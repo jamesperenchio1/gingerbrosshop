@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { PlusIcon, MinusIcon } from '@/components/Icons';
 import SEO from '@/components/SEO';
 import NotFound from '@/pages/NotFound';
-import { useCatalog, defaultPrice, intervalLabel, oneTimePrice, planName, planParam, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
+import { useCatalog, defaultPrice, inlineProduct, intervalLabel, oneTimePrice, planName, planParam, stockStatus, hasVariantPrices, resolvePlanPrice, type CatalogProduct } from '@/lib/catalog';
 import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
@@ -228,7 +228,12 @@ export default function ProductDetail() {
   const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
   const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
 
-  const product = products.find((p) => p.id === id);
+  // The prerendered page ships its own product in `__product__`, so a slow or
+  // failed catalogue request must never replace a page that already shows the
+  // product with "Loading…" or "not found".
+  const inline = products.length === 0 ? inlineProduct(id ?? '') : null;
+  const catalogue = inline ? [inline] : products;
+  const product = catalogue.find((p) => p.id === id);
   const content = getProductContent(id);
   // Packs of one drink share gallery, reviews and entrance animation, so a
   // pack switch only changes prices and labels.
@@ -411,7 +416,7 @@ export default function ProductDetail() {
   // The catalog failed to load (API down, offline, blocked request). Showing
   // "This page went flat" here told a real customer the product no longer
   // exists, so offer an explicit retry instead of a 404.
-  if (catalogError && products.length === 0) {
+  if (catalogError && products.length === 0 && !inline) {
     return (
       <div className="min-h-screen min-h-svh bg-warm-white flex items-center justify-center px-6">
         <div className="max-w-md text-center">

@@ -122,6 +122,13 @@ export function isBrowserNoise(message: string): boolean {
     /iabjs:/i.test(message) ||
     /navigation_performance_logger/i.test(message) ||
     /Error invoking postMessage/i.test(message) ||
+    // The Facebook/Instagram iOS in-app browser instruments itself through
+    // `window.webkit.messageHandlers` and throws from its own LCP reporter when
+    // that bridge isn't there. 208 of these arrived in 14 days from 136 people —
+    // enough on its own to trip the "more than 25 errors a day" alert every day,
+    // drowning the real ones.
+    /webkit\.messageHandlers/i.test(message) ||
+    /undefined is not an object \(evaluating 'window\.webkit'/i.test(message) ||
     /^Script error\.?$/i.test(message.trim()) ||
     /ResizeObserver loop (limit exceeded|completed with undelivered notifications)/i.test(message)
   );

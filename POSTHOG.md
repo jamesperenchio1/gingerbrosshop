@@ -149,7 +149,10 @@ They only deduplicate if the two share a `distinct_id` as well, which is why
   nothing (`VITE_POSTHOG_ALLOW_ANY_HOST=true` overrides for a deliberate test).
 - `isBrowserNoise()` drops Meta / Instagram in-app-browser errors
   (`iabjs://navigation_performance_logger_android`,
-  `Error invoking postMessage`, `Java object is gone`) before they leave the
+  `Error invoking postMessage`, `Java object is gone`,
+  `window.webkit.messageHandlers` — the iOS Facebook browser's own LCP
+  reporter throws this on every page load, 208 events from 136 people in the
+  fortnight to 2026-12-10) before they leave the
   browser. The project setting `autocapture_exceptions_errors_to_ignore` repeats
   those patterns server-side.
 - Conversations is **off** in project settings: the widget was never enabled,
@@ -160,6 +163,10 @@ They only deduplicate if the two share a `distinct_id` as well, which is why
   `lib/checkout.ts` into `handlers/checkout.ts`). The prefetch effect also
   skips `navigator.webdriver`, waits 2s, and holds off while an input inside the
   drawer is focused.
+
+  Always filter: in the two weeks to 2026-12-10, 79 of the 91
+  `checkout_session_created` events were prefetches (43 carried no flag at all).
+  Unfiltered, any "checkout started" count reads roughly 7× too high.
 
 ## Useful insights to create
 

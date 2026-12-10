@@ -15,7 +15,7 @@ import PackPicker from '@/components/shop/PackPicker';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { useCart } from '@/context/CartContext';
 import { useI18n } from '@/context/I18nContext';
-import { defaultPrice, intervalLabel, planName, planParam, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
+import { defaultPrice, inlineProduct, intervalLabel, planName, planParam, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
 import { usePlanQuery } from '@/lib/usePlanQuery';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, getDeliveryEstimate } from '@/constants/store';
 import { useProductReviews } from '@/lib/reviews';
@@ -40,7 +40,7 @@ export default function ThaiProductPage() {
   const { id = '' } = useParams();
   const { plan, setPlanParam } = usePlanQuery();
   const { t } = useI18n();
-  const { products, loading } = useCatalog();
+  const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
   const { addItem } = useCart();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
@@ -57,6 +57,13 @@ export default function ThaiProductPage() {
   const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   const trackedPrice = useRef<{ productId: string; priceId: string } | null>(null);
+  // A prerendered product page ships its own product in `__product__`, so it can
+  // render what its HTML already shows even if the catalogue request is slow or
+  // fails. Only the pack/plan switcher needs the full catalogue — and an empty
+  // catalogue is a moment, not an error page: the page must never blank itself
+  // out into "Loading…" or "Product not found." while the product is on screen.
+  const inline = products.length === 0 ? inlineProduct(id) : null;
+  const catalogue = inline ? [inline] : products;
   const { reviews, average, count } = useProductReviews(id);
 
   // Depends on the visitor's clock, so it is filled in after mount instead of
@@ -79,7 +86,7 @@ export default function ThaiProductPage() {
     return () => window.clearTimeout(timer);
   }, [t]);
 
-  const product = products.find((p) => p.id === id);
+  const product = catalogue.find((p) => p.id === id);
   const kind = product ? drinkKind(product) : null;
 
   // Same events as the English page, so Meta can optimise on Thai product views
@@ -121,10 +128,29 @@ export default function ThaiProductPage() {
     return () => observer.disconnect();
   }, [product?.id, loading]);
 
-  if (loading) {
+  if (loading && !product) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <p className="font-body text-earth">{t('Loading…')}</p>
+      </div>
+    );
+  }
+
+  if (catalogError && products.length === 0 && !inline) {
+    // Never tell a shopper the product is gone because our API hiccuped.
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center px-6">
+        <div className="max-w-md text-center">
+          <h1 className="mb-3 font-display text-3xl font-bold text-deep-brown">{t('catalogErrorTitle')}</h1>
+          <p className="mb-6 font-body text-earth">{t('catalogErrorBody')}</p>
+          <button
+            type="button"
+            onClick={retryCatalog}
+            className="rounded-full bg-charcoal px-6 py-3 font-body text-sm font-semibold uppercase tracking-[0.08em] text-cream"
+          >
+            {t('catalogRetry')}
+          </button>
+        </div>
       </div>
     );
   }
@@ -163,7 +189,7 @@ export default function ThaiProductPage() {
     );
   }
 
-  const options: PackOption[] = kind === 'mix' ? mixOptions(products) : packOptions(products, kind);
+  const options: PackOption[] = kind === 'mix' ? mixOptions(catalogue) : packOptions(catalogue, kind);
   const activeId = selectedId ?? id;
   const index = Math.max(0, options.findIndex((option) => option.product.id === activeId));
   const selected = options[index] ?? options[0];
@@ -367,13 +393,6 @@ export default function ThaiProductPage() {
                     {t('youSave')} ฿{selected.saving}
                   </span>
                 )}
-                <span
-                  className={`mb-1 rounded-full px-2.5 py-1 font-body text-[11px] font-semibold ${
-                    out ? 'bg-rust/10 text-rust' : stock === 'low_stock' ? 'bg-amber/20 text-deep-brown' : 'bg-accent-green/10 text-green-ink'
-                  }`}
-                >
-                  {t(stock === 'out_of_stock' ? 'outOfStock' : stock === 'low_stock' ? 'lowStock' : 'inStock')}
-                </span>
               </div>
 
               <PlanPicker

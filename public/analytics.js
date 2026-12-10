@@ -70,9 +70,12 @@
     inject('https://connect.facebook.net/en_US/fbevents.js');
   }
 
-  // Load on the first sign of intent. The queues above hold every event until
-  // then, so nothing is lost. No idle fallback: on slow pages it competed with
-  // the content the visitor was still waiting for.
+  // Load on the first sign of intent, plus an idle fallback. The queues above
+  // hold every event until then, so nothing is lost — but "nothing is lost"
+  // only holds if the vendor script eventually arrives. Two thirds of paid
+  // visitors never scroll, tap or type before leaving, so their PageView and
+  // ViewContent sat in the queue forever and Meta never saw them (and could
+  // never build a "viewed product, didn't buy" audience from them).
   var loadedVendors = false;
   function loadOnce() {
     if (loadedVendors) return;
@@ -87,4 +90,9 @@
   window.addEventListener('keydown', loadOnce);
   window.addEventListener('touchstart', loadOnce, { passive: true });
   window.addEventListener('scroll', loadOnce, { passive: true });
+
+  // Idle fallback: late enough to stay off the critical path, early enough to
+  // beat a bounce. `setTimeout` rather than `requestIdleCallback` so it also
+  // fires on browsers that never go idle (and on Safari, which lacks it).
+  setTimeout(loadOnce, 4000);
 })();

@@ -62,6 +62,30 @@ function readInlineCatalog(): CatalogProduct[] | null {
 }
 
 const inline = readInlineCatalog();
+
+/**
+ * The product a prerendered product page was built for.
+ *
+ * Prerendering writes the product into a `__product__` JSON tag on its own page.
+ * A product page reads that first, so it can render the thing it already shows
+ * in its HTML without waiting for — or depending on — the catalogue request.
+ * The catalogue is still used for the pack/plan switcher once it arrives.
+ */
+let inlineProductCache: CatalogProduct | null | undefined;
+
+export function inlineProduct(id: string): CatalogProduct | null {
+  if (typeof document === 'undefined') return null;
+  if (inlineProductCache === undefined) {
+    try {
+      const raw = document.getElementById('__product__')?.textContent;
+      inlineProductCache = raw ? (JSON.parse(raw) as CatalogProduct) : null;
+    } catch {
+      inlineProductCache = null;
+    }
+  }
+  return inlineProductCache && inlineProductCache.id === id ? inlineProductCache : null;
+}
+
 const stored = inline || typeof window === 'undefined' ? null : readStoredCache();
 let cache: CatalogProduct[] | null = inline ?? stored?.products ?? null;
 let cacheTimestamp = inline ? 0 : stored?.ts ?? 0;
@@ -73,21 +97,57 @@ export function seedCatalog(products: CatalogProduct[] | null): void {
 
 let inflight: Promise<CatalogProduct[]> | null = null;
 
+/**
+ * How long a single catalogue request may hang before it is abandoned.
+ *
+ * Without this, a request that never resolves (the Facebook/Instagram in-app
+ * browser suspending the tab, or a stalled edge response) left every product
+ * page on "Loading…" forever: PostHog showed ~a third of paid product-page
+ * sessions sitting 30 seconds on a page that never rendered a product and
+ * never showed an error.
+ */
+const FETCH_TIMEOUT_MS = 8_000;
+
+async function requestCatalog(): Promise<CatalogProduct[]> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetch('/api/products', { signal: abort.signal });
+    if (!res.ok) throw new Error(`Failed to load catalog (${res.status})`);
+    const data = (await res.json()) as { products?: CatalogProduct[] };
+    if (!Array.isArray(data.products) || data.products.length === 0) {
+      throw new Error('Failed to load catalog (empty)');
+    }
+    cache = data.products;
+    cacheTimestamp = Date.now();
+    writeStoredCache(cache);
+    return cache;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchCatalog(): Promise<CatalogProduct[]> {
   if (cache && Date.now() - cacheTimestamp < CACHE_TTL_MS) return cache;
   if (inflight) return inflight;
-  inflight = fetch('/api/products')
-    .then(async (res) => {
-      if (!res.ok) throw new Error('Failed to load catalog');
-      const data = (await res.json()) as { products: CatalogProduct[] };
-      cache = data.products ?? [];
-      cacheTimestamp = Date.now();
-      writeStoredCache(cache);
-      return cache;
-    })
-    .finally(() => {
-      inflight = null;
-    });
+  inflight = (async () => {
+    try {
+      return await requestCatalog();
+    } catch (first) {
+      // One immediate retry. The usual failure on a phone is a single request
+      // dying mid-flight, not the API being down.
+      try {
+        return await requestCatalog();
+      } catch {
+        // A stale catalogue still sells better than an error page or a spinner
+        // that never stops.
+        if (cache && cache.length > 0) return cache;
+        throw first;
+      }
+    }
+  })().finally(() => {
+    inflight = null;
+  });
   return inflight;
 }
 

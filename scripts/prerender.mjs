@@ -251,10 +251,21 @@ async function main() {
       const { body: html, head } = hoistHead(rendered.html);
       const lang = route === '/th' || route.startsWith('/th/') ? 'th' : 'en';
       const hints = await resourceHints(route, html, manifest);
+      // The product this page *is*, so a product page can render from its own
+      // HTML instead of waiting for the catalogue. The catalogue tag covers the
+      // pack/plan switcher; without this one, a product page whose catalogue
+      // request failed (or hadn't resolved) rendered "Loading…" or "Product not
+      // found." while the HTML below already showed the product. ~31% of paid
+      // product-page sessions hit that in Nov–Dec 2026.
+      const productId = /^\/(?:th\/)?product\/([^/]+)\/?$/.exec(route)?.[1];
+      const pageProduct = productId ? catalog?.find((p) => p.id === productId) : null;
+      const productTag = pageProduct
+        ? `<script id="__product__" type="application/json">${escapeJson(pageProduct)}</script>`
+        : '';
       let page = stripShellSeo(template)
         .replace('<html lang="en">', `<html lang="${lang}">`)
         .replace('</head>', `${rendered.head}${head}\n${hints}\n</head>`)
-        .replace('<div id="root"></div>', `${catalogTag}<div id="root" data-prerendered="${route}">${html}</div>`);
+        .replace('<div id="root"></div>', `${productTag}${catalogTag}<div id="root" data-prerendered="${route}">${html}</div>`);
       const out = route === '/' ? path.join(dist, 'index.html') : path.join(dist, route, 'index.html');
       await mkdir(path.dirname(out), { recursive: true });
       await writeFile(out, page);
