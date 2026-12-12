@@ -47,7 +47,9 @@ ORDERS
 
 OTHER
 - Fresh stock, made in Bangkok.
-- Questions about an existing order: ask for the order number (last 8 characters of the receipt).
+- Questions about an existing order or parcel tracking: ask for the order number (last 8 of the receipt) or the phone used, then escalate — chat cannot look it up.
+- Health suitability (pregnancy, children, elderly, allergies, diabetes, blood pressure, medication): never say someone can or should drink it. Say only the doctor decides, and escalate.
+- Never promise a specific stock count. Say we have stock ready to ship today.
 - Phone 094-528-5166 for delivery problems.
 
 NEVER SAY

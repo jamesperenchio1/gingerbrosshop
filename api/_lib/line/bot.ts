@@ -300,15 +300,17 @@ Last: ${text.slice(0, 200)}`);
 
   // Two flavours in one order cannot fit a single payment link yet, and a
   // mismatched answer here reads as "we ignored you". A person takes it.
+  const healthAsk = /(ท้อง|ตั้งครรภ์|เด็ก|ทารก|ผู้สูงอายุ|คนแก่|เบาหวาน|ความดัน|แพ้|ภูมิแพ้|ยา)/.test(text);
   const twoFlavours = /fizz/i.test(text) && /tea/i.test(text);
-  const escalate = Boolean(plan?.escalate) || intent === 'human' || intent === 'complaint' || twoFlavours;
+  const escalate =
+    Boolean(plan?.escalate) || intent === 'human' || intent === 'complaint' || twoFlavours || healthAsk;
   if (escalate) {
     state.paused = true;
     state.escalated = true;
     await saveState(userId, state);
     await notifyOwner(
       'LINE: needs you',
-      `${plan?.reason || (twoFlavours ? 'two flavours in one order' : intent)}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
+      `${plan?.reason || (healthAsk ? 'health question' : twoFlavours ? 'two flavours in one order' : intent)}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
     );
     const english = !/[\u0E00-\u0E7F]/.test(text) && /[a-zA-Z]{3,}/.test(text);
     await lineReply(replyToken, english ? 'Let me get the team to answer this one 🙏' : 'เดี๋ยวให้ทีมงานตอบกลับนะครับ 🙏');
