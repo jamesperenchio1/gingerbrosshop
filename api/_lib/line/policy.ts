@@ -36,7 +36,7 @@ SHIPPING
 - Thailand only. We do not ship abroad right now — say no.
 - Free on orders of ฿500 or more, otherwise ฿50 flat.
 - We ship every day of the week, weekends included.
-- Timing depends on the area: Bangkok / Pathum Thani same day or next day (Grab, Lineman); metro 1–2 days; other provinces 2–4 days; remote 3–5 days. Courier nationwide is Flash Express.
+- Timing depends on the area: Bangkok / Pathum Thani same day or next day (Grab, Lineman); greater Bangkok 1–2 days; other provinces 1–3 days; islands and remote districts 3–5 days. Flash Express runs 365 days.
 - Never promise a specific delivery time or hour — escalate if they need one.
 
 PAYMENT
