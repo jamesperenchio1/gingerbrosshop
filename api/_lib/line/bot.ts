@@ -112,7 +112,7 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
 
   const drinks = items.filter((i) => i.kind === 'drinks');
   const allowed = new Set<number>([
-    0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 15, 50, 65, 100, 330, 500, 2000, 3.5,
+    0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 15, 25, 30, 35, 40, 50, 65, 100, 330, 500, 2000, 3.5,
     ...allowedAmounts(drinks),
   ]);
   // A 10%-off quote is a real price the bot may offer, so those figures have
@@ -163,8 +163,8 @@ function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
     case 'stock':
       return 'มีของพร้อมส่งครับ';
     case 'price': {
-      const single = items.find((i) => !/pack/.test(i.id));
-      const six = items.find((i) => /6pack$/.test(i.id));
+      const single = items.find((i) => i.id === 'ginger-fizz');
+      const six = items.find((i) => i.id === 'ginger-fizz-6pack');
       const parts: string[] = [];
       if (single) parts.push(`ขวดละ ${currency(single.prices.find((p) => !p.interval)?.baht ?? 0)}`);
       if (six) parts.push(`6 ขวด ${currency(six.prices.find((p) => !p.interval)?.baht ?? 0)}`);
