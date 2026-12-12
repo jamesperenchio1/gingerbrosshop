@@ -110,10 +110,20 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
   const lower = text.toLowerCase();
   for (const word of BANNED) if (lower.includes(word)) return `banned:${word}`;
 
+  const drinks = items.filter((i) => i.kind === 'drinks');
   const allowed = new Set<number>([
     0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 50, 100, 330, 500, 2000, 3.5,
-    ...allowedAmounts(items.filter((i) => i.kind === 'drinks')),
+    ...allowedAmounts(drinks),
   ]);
+  // A 10%-off quote is a real price the bot may offer, so those figures have
+  // to pass too — otherwise every discount answer is thrown away.
+  for (const item of drinks) {
+    for (const p of item.prices) {
+      for (let pct = 1; pct <= POLICY.maxDiscountPct; pct += 1) {
+        allowed.add(Math.round(p.baht * (1 - pct / 100)));
+      }
+    }
+  }
   if (quote) {
     allowed.add(quote.unitBaht);
     allowed.add(quote.subtotal);
@@ -316,6 +326,17 @@ Last: ${text.slice(0, 200)}`);
   }
 
   let outgoing = plan?.reply ?? '';
+
+  // A customer writing English must not get a Thai wall of text.
+  const spokeEnglish = !/[\u0E00-\u0E7F]/.test(text) && /[a-zA-Z]{3,}/.test(text);
+  if (spokeEnglish && /[\u0E00-\u0E7F]/.test(outgoing)) {
+    const retry = await complete(
+      [...buildMessages(state, items, text), { role: 'user', content: 'Reply again, in English only.' }],
+      { temperature: 0.3, maxTokens: 700, session: `line-${userId}` },
+    );
+    const retryPlan = parseJsonObject<Plan>(retry);
+    if (retryPlan?.reply && !/[\u0E00-\u0E7F]/.test(retryPlan.reply)) outgoing = retryPlan.reply;
+  }
   const problem = validateReply(outgoing, items, quote);
   if (problem) {
     console.warn('[line] rejected reply', problem, outgoing.slice(0, 120));
