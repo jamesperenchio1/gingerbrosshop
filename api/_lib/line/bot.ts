@@ -119,8 +119,12 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
   // to pass too — otherwise every discount answer is thrown away.
   for (const item of drinks) {
     for (const p of item.prices) {
-      for (let pct = 1; pct <= POLICY.maxDiscountPct; pct += 1) {
-        allowed.add(Math.round(p.baht * (1 - pct / 100)));
+      for (let n = 1; n <= 12; n += 1) {
+        const gross = p.baht * n;
+        allowed.add(gross);
+        for (let pct = 1; pct <= POLICY.maxDiscountPct; pct += 1) {
+          allowed.add(Math.round(gross * (1 - pct / 100)));
+        }
       }
     }
   }
@@ -342,6 +346,9 @@ Last: ${text.slice(0, 200)}`);
     console.warn('[line] rejected reply', problem, outgoing.slice(0, 120));
     outgoing = fallback(intent, state, items);
     if (intent === 'objection') outgoing = fallback('price', state, items);
+    if (spokeEnglish) {
+      outgoing = 'Sorry — let me keep it simple: every price is on the site, and the biggest saving is the 6-pack. Which would you like?';
+    }
     // The model could not answer inside the rules, so a person should follow up.
     await notifyOwner('LINE: bot could not answer', `Rejected: ${problem}\nCustomer: ${text.slice(0, 200)}\nSent: ${outgoing}`);
   }
