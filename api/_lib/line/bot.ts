@@ -317,6 +317,9 @@ Last: ${text.slice(0, 200)}`);
     return;
   }
 
+  if (process.env.LINE_DEBUG) {
+    console.log('[line] plan ->', JSON.stringify({ intent: plan?.intent, esc: plan?.escalate, reason: plan?.reason }));
+  }
   const quote = await quoteFromSlots(state.slots, state.offer);
   const ready = SLOT_ORDER.every((k) => state.slots[k]) && quote;
 
