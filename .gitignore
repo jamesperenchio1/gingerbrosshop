@@ -47,3 +47,6 @@ scripts/shopee-assets/
 
 # Local backup of the Vercel project link
 .vercel.bak
+
+# Local previews (screenshots shown in the app browser)
+.preview/

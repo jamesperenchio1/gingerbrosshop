@@ -1,0 +1,236 @@
+import { complete, parseJsonObject } from './llm.js';
+import { allowedAmounts, shopItems, type ShopItem } from './catalogue.js';
+import { FACTS, POLICY, TONE, currency } from './policy.js';
+import { loadState, saveState, emptyState, type ChatState, type Slots } from './state.js';
+import { notifyOwner, push, reply as lineReply } from './client.js';
+import { createPaymentLink, quoteFromSlots, type OrderQuote } from './order.js';
+
+/**
+ * The router. A message is classified, the slots it fills are recorded, and the
+ * answer is either a template over live facts or one short persuasive line.
+ * Whatever the model writes is checked against the catalogue before it is sent,
+ * so the worst case is a boring correct answer, never a wrong price.
+ */
+
+export const INTENTS = [
+  'price', 'stock', 'shipping', 'payment', 'promo', 'objection',
+  'order', 'complaint', 'human', 'other',
+] as const;
+export type Intent = (typeof INTENTS)[number];
+
+interface Plan {
+  intent?: string;
+  slots?: Partial<Record<keyof Slots, unknown>>;
+  reply?: string;
+  offer?: { discountPct?: number; freeShipping?: boolean } | null;
+  escalate?: boolean;
+  reason?: string;
+}
+
+const BANNED = [
+  'probiotic', 'fermented', 'gut', 'immunity', 'immune', 'cure', 'treats', 'prevents',
+  'โพรไบโอติก', 'ลำไส้', 'ภูมิคุ้มกัน', 'รักษา', 'หมัก', ' probiotics',
+];
+
+const SLOT_ORDER: Array<keyof Slots> = ['product', 'qty', 'area', 'name', 'phone', 'address'];
+
+function priceBlock(items: ShopItem[]): string {
+  if (items.length === 0) return 'LIVE PRICES: unavailable right now — do not quote any price.';
+  const lines = items.slice(0, 12).map((item) => {
+    const one = item.prices.find((p) => !p.interval);
+    const subs = item.prices.filter((p) => p.interval).map((p) => `${p.interval} ${currency(p.baht)}`);
+    return `- ${item.name} [id: ${item.id}] ${one ? currency(one.baht) : 'n/a'}${subs.length ? ` | sub: ${subs.join(', ')}` : ''}${item.stock ? ` | stock: ${item.stock}` : ''}`;
+  });
+  return `LIVE PRICES (the only prices you may say):\n${lines.join('\n')}`;
+}
+
+function slotBlock(state: ChatState): string {
+  const known = Object.entries(state.slots).filter(([, v]) => v !== undefined && v !== '');
+  const knownText = known.length ? known.map(([k, v]) => `${k}=${String(v)}`).join(', ') : 'nothing yet';
+  const missing = SLOT_ORDER.filter((k) => !state.slots[k]);
+  return `ORDER SLOTS filled: ${knownText}\nStill missing: ${missing.length ? missing.join(', ') : 'none — ready to send a payment link'}`;
+}
+
+function buildMessages(state: ChatState, items: ShopItem[], text: string) {
+  const system = `${TONE}
+
+${FACTS}
+
+${priceBlock(items)}
+
+SALES ENVELOPE (hard limits, never breach):
+- Maximum discount you may offer on your own: ${POLICY.maxDiscountPct}%.
+- Free shipping at ${currency(POLICY.freeShippingThreshold)} or more. Below that shipping is ${currency(POLICY.flatShippingBaht)}.
+- Never offer cash on delivery.
+- Never discount an order that is already at a discount.
+
+${slotBlock(state)}
+
+Reply with JSON only:
+{"intent":"price|stock|shipping|payment|promo|objection|order|complaint|human|other",
+ "slots":{"product":"product id from LIVE PRICES","qty":number,"area":"province","name":"","phone":"","address":""},
+ "reply":"the message to send, Thai unless the customer writes English",
+ "offer":{"discountPct":0,"freeShipping":false},
+ "escalate":false,"reason":""}
+
+Rules:
+- Only include slot keys the customer actually gave or clearly implied.
+- offer must be null unless you are choosing to concede something to close this sale.
+- escalate true only for complaints, refunds, a person being asked for, abuse, or an order above ${currency(POLICY.maxAutoOrderBaht)}.
+- If the customer is ordering, ask for the single next missing slot, in one question.`;
+
+  const history = state.history.slice(-6).map((t) => ({
+    role: t.role === 'user' ? ('user' as const) : ('assistant' as const),
+    content: t.text,
+  }));
+
+  return [{ role: 'system' as const, content: system }, ...history, { role: 'user' as const, content: text }];
+}
+
+function extractNumbers(text: string): number[] {
+  const cleaned = text
+    .replace(/0\d{2}-\d{3}-\d{4}/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/\d{1,2}:\d{2}/g, ' ');
+  const out: number[] = [];
+  for (const m of cleaned.matchAll(/(\d+(?:\.\d+)?)/g)) out.push(Number(m[1]));
+  return out;
+}
+
+function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null): string | null {
+  if (!text || text.trim().length < 2) return 'empty';
+  if (text.length > 600) return 'too long';
+
+  const lower = text.toLowerCase();
+  for (const word of BANNED) if (lower.includes(word)) return `banned:${word}`;
+
+  const allowed = new Set<number>([
+    0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 50, 100, 330, 500, 2000, 3.5,
+    ...allowedAmounts(items),
+  ]);
+  if (quote) {
+    allowed.add(quote.unitBaht);
+    allowed.add(quote.subtotal);
+    allowed.add(quote.shipping);
+    allowed.add(quote.total);
+  }
+
+  for (const n of extractNumbers(text)) {
+    if (!allowed.has(n)) return `number:${n}`;
+  }
+  return null;
+}
+
+function nextSlotQuestion(state: ChatState): { text: string; quick?: Array<{ label: string; text: string }> } {
+  const s = state.slots;
+  if (!s.product) return { text: 'สนใจแบบไหนดีคะ — 6 ขวดคุ้มที่สุด 🍺', quick: [{ label: '6 ขวด', text: 'เอา 6 ขวด' }, { label: '3 ขวด', text: 'เอา 3 ขวด' }] };
+  if (!s.qty) return { text: 'เอากี่ชุดคะ?', quick: [{ label: '1 ชุด', text: '1 ชุด' }, { label: '2 ชุด', text: '2 ชุด' }] };
+  if (!s.area) return { text: 'ส่งจังหวัดไหนคะ?' };
+  if (!s.name) return { text: 'ขอชื่อผู้รับด้วยค่ะ' };
+  if (!s.phone) return { text: 'ขอเบอร์โทรด้วยค่ะ' };
+  if (!s.address) return { text: 'ขอที่อยู่จัดส่ง (บ้านเลขที่ / ถนน / เขต / รหัสไปรษณีย์) ค่ะ' };
+  return { text: 'ครบแล้วค่ะ' };
+}
+
+function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
+  switch (intent) {
+    case 'shipping':
+      return `ค่าส่ง ${currency(POLICY.flatShippingBaht)} ค่ะ สั่งครบ ${currency(POLICY.freeShippingThreshold)} ส่งฟรี • ถึงภายใน 2–4 วันทำการ`;
+    case 'payment':
+      return 'ชำระผ่าน PromptPay QR หรือบัตรได้เลยค่ะ เดี๋ยวส่งลิงก์ให้';
+    case 'promo':
+      return `ตอนนี้ส่งฟรีเมื่อสั่งครบ ${currency(POLICY.freeShippingThreshold)} ค่ะ`;
+    case 'stock':
+      return 'มีของพร้อมส่งค่ะ';
+    case 'price': {
+      const six = items.find((i) => /6/i.test(i.name));
+      const one = items.find((i) => !/6|3|2/.test(i.name));
+      const parts: string[] = [];
+      if (six) parts.push(`6 ขวด ${currency(six.prices[0]?.baht ?? 0)}`);
+      if (one) parts.push(`ขวดละ ${currency(one.prices.find((p) => !p.interval)?.baht ?? 0)}`);
+      return parts.length ? `${parts.join(' · ')} ค่ะ 6 ขวดคุ้มที่สุด` : 'เดี๋ยวเช็กให้ค่ะ';
+    }
+    case 'order':
+      return nextSlotQuestion(state).text;
+    default:
+      return 'ขอโทษค่ะ ขอเช็กแล้วตอบกลับนะคะ';
+  }
+}
+
+export async function handleText(userId: string, replyToken: string, text: string): Promise<void> {
+  const state = await loadState(userId);
+  if (state.paused) return; // a human owns this chat
+
+  const items = await shopItems();
+  const raw = await complete(buildMessages(state, items, text), { temperature: 0.35, maxTokens: 400 });
+  const plan = parseJsonObject<Plan>(raw);
+
+  const intent = (INTENTS as readonly string[]).includes(plan?.intent ?? '')
+    ? (plan!.intent as Intent)
+    : 'other';
+
+  // Merge only known slots, from what the customer said.
+  if (plan?.slots) {
+    for (const key of SLOT_ORDER) {
+      const value = plan.slots[key];
+      if (value === undefined || value === null || value === '') continue;
+      if (key === 'qty') {
+        const n = Number(value);
+        if (Number.isFinite(n)) state.slots.qty = Math.min(Math.max(Math.round(n), 1), 12);
+      } else {
+        state.slots[key] = String(value).slice(0, 300);
+      }
+    }
+  }
+
+  if (plan?.offer) {
+    const pct = Math.min(Math.max(Number(plan.offer.discountPct ?? 0), 0), POLICY.maxDiscountPct);
+    state.offer = { discountPct: pct, freeShipping: Boolean(plan.offer.freeShipping) };
+  }
+
+  state.turns += 1;
+  state.history.push({ role: 'user', text });
+
+  const escalate = Boolean(plan?.escalate) || intent === 'human' || intent === 'complaint';
+  if (escalate) {
+    state.paused = true;
+    state.escalated = true;
+    await saveState(userId, state);
+    await notifyOwner(
+      'LINE: needs you',
+      `${plan?.reason || intent}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
+    );
+    await lineReply(replyToken, 'เดี๋ยวให้ทีมงานตอบกลับนะคะ 🙏');
+    return;
+  }
+
+  const quote = await quoteFromSlots(state.slots, state.offer);
+  const ready = SLOT_ORDER.every((k) => state.slots[k]) && quote;
+
+  if (ready && quote) {
+    const link = await createPaymentLink(quote, state.slots);
+    if (link) {
+      const msg = `รวม ${currency(quote.total)} ค่ะ\n${quote.item.name} × ${quote.qty}${quote.shipping ? ` + ค่าส่ง ${currency(quote.shipping)}` : ' (ส่งฟรี)'}\nชำระผ่าน PromptPay หรือบัตรได้เลย 👉 ${link}`;
+      state.history.push({ role: 'bot', text: msg });
+      await saveState(userId, state);
+      await lineReply(replyToken, msg);
+      await notifyOwner('LINE order ready', `${state.slots.name} · ${quote.item.name} ×${quote.qty} · ${currency(quote.total)}\n${state.slots.phone} ${state.slots.address}`);
+      return;
+    }
+  }
+
+  let outgoing = plan?.reply ?? '';
+  const problem = validateReply(outgoing, items, quote);
+  if (problem) {
+    console.warn('[line] rejected reply', problem, outgoing.slice(0, 120));
+    outgoing = fallback(intent, state, items);
+    if (intent === 'objection') outgoing = fallback('price', state, items);
+  }
+
+  state.history.push({ role: 'bot', text: outgoing });
+  await saveState(userId, state);
+
+  const quick = !state.slots.product ? nextSlotQuestion(state).quick : undefined;
+  const sent = await lineReply(replyToken, outgoing, quick);
+  if (!sent) await push(userId, outgoing);
+}

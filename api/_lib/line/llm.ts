@@ -1,0 +1,73 @@
+// Thin client for the model that writes replies. Kept dumb on purpose: it
+// returns text (or null), and every fact the reply is allowed to state is
+// enforced by the caller, never by the model.
+
+const ZEN_URL = 'https://opencode.ai/zen/v1/chat/completions';
+const MODEL = process.env.LINE_LLM_MODEL || 'deepseek-v4.1-flash';
+const TIMEOUT_MS = 12_000;
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export async function complete(
+  messages: ChatMessage[],
+  opts: { temperature?: number; maxTokens?: number } = {},
+): Promise<string | null> {
+  const key = process.env.OPENCODE_API_KEY;
+  if (!key) {
+    console.error('[line] OPENCODE_API_KEY missing');
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(ZEN_URL, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        messages,
+        temperature: opts.temperature ?? 0.3,
+        max_tokens: opts.maxTokens ?? 500,
+        response_format: { type: 'json_object' },
+      }),
+      signal: controller.signal,
+    });
+
+    if (!res.ok) {
+      console.error('[line] llm http', res.status, (await res.text()).slice(0, 300));
+      return null;
+    }
+
+    const json = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    return json.choices?.[0]?.message?.content ?? null;
+  } catch (err) {
+    console.error('[line] llm failed', err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Models sometimes wrap JSON in prose or fences. Dig the object out. */
+export function parseJsonObject<T>(raw: string | null): T | null {
+  if (!raw) return null;
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+  const text = (fenced ? fenced[1] : raw).trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) return null;
+  try {
+    return JSON.parse(text.slice(start, end + 1)) as T;
+  } catch {
+    return null;
+  }
+}
