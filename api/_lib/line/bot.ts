@@ -112,7 +112,7 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
 
   const drinks = items.filter((i) => i.kind === 'drinks');
   const allowed = new Set<number>([
-    0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 50, 100, 330, 500, 2000, 3.5,
+    0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 15, 50, 65, 100, 330, 500, 2000, 3.5,
     ...allowedAmounts(drinks),
   ]);
   // A 10%-off quote is a real price the bot may offer, so those figures have
@@ -163,12 +163,12 @@ function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
     case 'stock':
       return 'มีของพร้อมส่งครับ';
     case 'price': {
-      const six = items.find((i) => /6/i.test(i.name));
-      const one = items.find((i) => !/6|3|2/.test(i.name));
+      const single = items.find((i) => !/pack/.test(i.id));
+      const six = items.find((i) => /6pack$/.test(i.id));
       const parts: string[] = [];
-      if (six) parts.push(`6 ขวด ${currency(six.prices[0]?.baht ?? 0)}`);
-      if (one) parts.push(`ขวดละ ${currency(one.prices.find((p) => !p.interval)?.baht ?? 0)}`);
-      return parts.length ? `${parts.join(' · ')} ครับ 6 ขวดคุ้มที่สุด` : 'เดี๋ยวเช็กให้ครับ';
+      if (single) parts.push(`ขวดละ ${currency(single.prices.find((p) => !p.interval)?.baht ?? 0)}`);
+      if (six) parts.push(`6 ขวด ${currency(six.prices.find((p) => !p.interval)?.baht ?? 0)}`);
+      return parts.length ? `${parts.join(' · ')} ครับ` : 'เดี๋ยวเช็กให้ครับ';
     }
     case 'order':
       return nextSlotQuestion(state).text;
@@ -245,12 +245,25 @@ export async function handleText(userId: string, replyToken: string, text: strin
 
   if (process.env.LINE_DEBUG) console.log('[line] in ->', JSON.stringify({ userId, text }));
 
-  const items = await shopItems();
+  // The bot only ever sells drinks; equipment in the same Stripe account must
+  // never reach a customer (2026-12-12: a tap was quoted as a 6-pack).
+  const items = (await shopItems()).filter((i) => i.kind === 'drinks');
   const raw = await complete(buildMessages(state, items, text), {
     temperature: 0.35,
     maxTokens: 900,
     session: `line-${userId}`,
   });
+  // Some answers must never be improvised: the Shopee URL gets mangled by the
+  // model, and a discount ceiling is a promise, not a suggestion.
+  if (/shopee|ช้อปปี้|เก็บเงินปลายทาง|\bcod\b/i.test(text)) {
+    await lineReply(replyToken, `ได้ครับ — สั่งผ่าน Shopee ร้านเราได้เลย https://shopee.co.th/drinkgingerbros (Shopee มีเก็บเงินปลายทาง) ถ้าอยากได้ทางเว็บเรา ส่งฟรีครบ ฿500 ครับ`);
+    return;
+  }
+  if (/(ลด|ส่วนลด|discount)/i.test(text) && /(1[1-9]|[2-9]\d)\s*%/.test(text)) {
+    await lineReply(replyToken, 'ลดเกิน 10% ไม่ได้ครับ สูงสุดคือ 10%');
+    return;
+  }
+
   const plan = parseJsonObject<Plan>(raw);
 
   const intent = (INTENTS as readonly string[]).includes(plan?.intent ?? '')
@@ -353,7 +366,7 @@ Last: ${text.slice(0, 200)}`);
     outgoing = fallback(intent, state, items);
     if (intent === 'objection') outgoing = fallback('price', state, items);
     if (spokeEnglish) {
-      outgoing = 'Sorry — let me keep it simple: every price is on the site, and the biggest saving is the 6-pack. Which would you like?';
+      outgoing = 'Ginger Fizz is our best seller — 6 bottles for ฿780. Shall I set one up for you?';
     }
     // The model could not answer inside the rules, so a person should follow up.
     await notifyOwner('LINE: bot could not answer', `Rejected: ${problem}\nCustomer: ${text.slice(0, 200)}\nSent: ${outgoing}`);
