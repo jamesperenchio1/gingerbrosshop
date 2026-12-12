@@ -353,7 +353,16 @@ Last: ${text.slice(0, 200)}`);
     ?? (/[\u0E00-\u0E7F]/.test(outgoing) && !/ครับ[^\u0E00-\u0E7F]*$/.test(outgoing.trim())
       ? 'reply must end with ครับ'
       : null);
-  if (problem) {
+  let fixed = outgoing;
+  if (problem === 'reply must end with ครับ') {
+    const redo = await complete(
+      [...buildMessages(state, items, text), { role: 'user', content: 'Rewrite that so the very last word is ครับ. Keep it the same length.' }],
+      { temperature: 0.2, maxTokens: 500, session: `line-${userId}` },
+    );
+    const redoPlan = parseJsonObject<Plan>(redo);
+    if (redoPlan?.reply && /ครับ[^\u0E00-\u0E7F]*$/.test(redoPlan.reply.trim())) fixed = redoPlan.reply;
+  }
+  if (problem && fixed === outgoing) {
     console.warn('[line] rejected reply', problem, outgoing.slice(0, 120));
     outgoing = fallback(intent, state, items);
     if (intent === 'objection') outgoing = fallback('price', state, items);
@@ -363,6 +372,8 @@ Last: ${text.slice(0, 200)}`);
     // The model could not answer inside the rules, so a person should follow up.
     await notifyOwner('LINE: bot could not answer', `Rejected: ${problem}\nCustomer: ${text.slice(0, 200)}\nSent: ${outgoing}`);
   }
+
+  if (problem === 'reply must end with ครับ' && fixed !== outgoing) outgoing = fixed;
 
   state.history.push({ role: 'bot', text: outgoing });
   await saveState(userId, state);
