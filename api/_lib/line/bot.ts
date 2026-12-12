@@ -155,13 +155,13 @@ function nextSlotQuestion(state: ChatState): { text: string; quick?: Array<{ lab
 function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
   switch (intent) {
     case 'shipping':
-      return `ค่าส่ง ${currency(POLICY.flatShippingBaht)} ครับ สั่งครบ ${currency(POLICY.freeShippingThreshold)} ส่งฟรี • ถึงภายใน 2–4 วันทำการ`;
+      return `ค่าส่ง ${currency(POLICY.flatShippingBaht)} ครับ สั่งครบ ${currency(POLICY.freeShippingThreshold)} ส่งฟรี ถึงภายใน 2–4 วันทำการครับ`;
     case 'payment':
       return 'ระบบยืนยันการชำระเงินอัตโนมัติครับ ไม่ต้องส่งสลิป เดี๋ยวมีอีเมลยืนยันคำสั่งซื้อตามมาครับ';
     case 'promo':
       return `ตอนนี้ส่งฟรีเมื่อสั่งครบ ${currency(POLICY.freeShippingThreshold)} ครับ`;
     case 'stock':
-      return 'มีของพร้อมส่งครับ';
+      return 'มีของพร้อมส่งวันนี้ครับ';
     case 'price': {
       const single = items.find((i) => i.id === 'ginger-fizz');
       const six = items.find((i) => i.id === 'ginger-fizz-6pack');
@@ -253,17 +253,6 @@ export async function handleText(userId: string, replyToken: string, text: strin
     maxTokens: 900,
     session: `line-${userId}`,
   });
-  // Some answers must never be improvised: the Shopee URL gets mangled by the
-  // model, and a discount ceiling is a promise, not a suggestion.
-  if (/shopee|ช้อปปี้|เก็บเงินปลายทาง|\bcod\b/i.test(text)) {
-    await lineReply(replyToken, `ได้ครับ — สั่งผ่าน Shopee ร้านเราได้เลย https://shopee.co.th/drinkgingerbros (Shopee มีเก็บเงินปลายทาง) ถ้าอยากได้ทางเว็บเรา ส่งฟรีครบ ฿500 ครับ`);
-    return;
-  }
-  if (/(ลด|ส่วนลด|discount)/i.test(text) && /(1[1-9]|[2-9]\d)\s*%/.test(text)) {
-    await lineReply(replyToken, 'ลดเกิน 10% ไม่ได้ครับ สูงสุดคือ 10%');
-    return;
-  }
-
   const plan = parseJsonObject<Plan>(raw);
 
   const intent = (INTENTS as readonly string[]).includes(plan?.intent ?? '')
@@ -360,7 +349,10 @@ Last: ${text.slice(0, 200)}`);
     const retryPlan = parseJsonObject<Plan>(retry);
     if (retryPlan?.reply && !/[\u0E00-\u0E7F]/.test(retryPlan.reply)) outgoing = retryPlan.reply;
   }
-  const problem = validateReply(outgoing, items, quote);
+  const problem = validateReply(outgoing, items, quote)
+    ?? (/[\u0E00-\u0E7F]/.test(outgoing) && !/ครับ[^\u0E00-\u0E7F]*$/.test(outgoing.trim())
+      ? 'reply must end with ครับ'
+      : null);
   if (problem) {
     console.warn('[line] rejected reply', problem, outgoing.slice(0, 120));
     outgoing = fallback(intent, state, items);
