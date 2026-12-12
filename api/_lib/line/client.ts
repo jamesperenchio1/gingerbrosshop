@@ -28,6 +28,9 @@ function message(text: string, quick?: QuickReply[]) {
 export async function reply(replyToken: string, text: string, quick?: QuickReply[]): Promise<boolean> {
   const t = token();
   if (!t) return false;
+  // Set LINE_DEBUG=1 to see exactly what a customer was sent in the logs; the
+  // reply text is the only way to audit the bot without a transcript store.
+  if (process.env.LINE_DEBUG) console.log('[line] reply ->', JSON.stringify({ text, quick: quick?.map((q) => q.label) }));
   try {
     const res = await fetch(`${API}/message/reply`, {
       method: 'POST',
@@ -49,6 +52,7 @@ export async function reply(replyToken: string, text: string, quick?: QuickReply
 export async function push(userId: string, text: string): Promise<void> {
   const t = token();
   if (!t) return;
+  if (process.env.LINE_DEBUG) console.log('[line] push ->', JSON.stringify({ userId, text }));
   try {
     await fetch(`${API}/message/push`, {
       method: 'POST',

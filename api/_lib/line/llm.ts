@@ -2,7 +2,10 @@
 // returns text (or null), and every fact the reply is allowed to state is
 // enforced by the caller, never by the model.
 
-const ZEN_URL = 'https://opencode.ai/zen/v1/chat/completions';
+// The Go subscription is served from /zen/go, not /zen: the plain /zen route
+// bills against a prepaid balance and answers 402 once it is empty, which is
+// how the bot ended up sending "let me check" to every customer.
+const ZEN_URL = 'https://opencode.ai/zen/go/v1/chat/completions';
 const MODEL = process.env.LINE_LLM_MODEL || 'deepseek-v4.1-flash';
 const TIMEOUT_MS = 12_000;
 
@@ -13,7 +16,7 @@ export interface ChatMessage {
 
 export async function complete(
   messages: ChatMessage[],
-  opts: { temperature?: number; maxTokens?: number } = {},
+  opts: { temperature?: number; maxTokens?: number; session?: string } = {},
 ): Promise<string | null> {
   const key = process.env.OPENCODE_API_KEY;
   if (!key) {
@@ -29,6 +32,8 @@ export async function complete(
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${key}`,
+        // The Go gateway refuses requests it cannot route to a session.
+        'x-opencode-session': opts.session || 'gingerbros-line-bot',
       },
       body: JSON.stringify({
         model: MODEL,

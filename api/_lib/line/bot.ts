@@ -218,7 +218,11 @@ export async function handleText(userId: string, replyToken: string, text: strin
   if (state.paused) return; // a human owns this chat
 
   const items = await shopItems();
-  const raw = await complete(buildMessages(state, items, text), { temperature: 0.35, maxTokens: 400 });
+  const raw = await complete(buildMessages(state, items, text), {
+    temperature: 0.35,
+    maxTokens: 400,
+    session: `line-${userId}`,
+  });
   const plan = parseJsonObject<Plan>(raw);
 
   const intent = (INTENTS as readonly string[]).includes(plan?.intent ?? '')
