@@ -35,6 +35,9 @@ const BANNED = [
 const SLOT_ORDER: Array<keyof Slots> = ['product', 'qty', 'area', 'name', 'phone', 'address'];
 
 function priceBlock(items: ShopItem[]): string {
+  // Drinks only. Equipment prices (a ฿159 tap, a ฿659 keg) once leaked into a
+  // drinks answer and the numeric validator happily accepted them.
+  items = items.filter((i) => i.kind === 'drinks');
   if (items.length === 0) return 'LIVE PRICES: unavailable right now — do not quote any price.';
   const lines = items.slice(0, 12).map((item) => {
     const one = item.prices.find((p) => !p.interval);
@@ -106,7 +109,7 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
 
   const allowed = new Set<number>([
     0, 1, 2, 3, 4, 5, 6, 7, 10, 12, 50, 100, 330, 500, 2000, 3.5,
-    ...allowedAmounts(items),
+    ...allowedAmounts(items.filter((i) => i.kind === 'drinks')),
   ]);
   if (quote) {
     allowed.add(quote.unitBaht);
@@ -242,6 +245,10 @@ export async function handleText(userId: string, replyToken: string, text: strin
       }
     }
   }
+
+  // If they said a bottle count but never a product, sell the house drink
+  // instead of asking "Fizz or Tea?" for the fourth time.
+  if (!state.slots.product && state.slots.qty) state.slots.product = 'ginger-fizz';
 
   if (plan?.offer) {
     const pct = Math.min(Math.max(Number(plan.offer.discountPct ?? 0), 0), POLICY.maxDiscountPct);

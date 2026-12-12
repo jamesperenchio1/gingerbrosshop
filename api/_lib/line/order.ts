@@ -30,15 +30,31 @@ export async function quoteFromSlots(
     items.find((i) => i.name.toLowerCase().includes((slots.product ?? '').toLowerCase()));
   if (!item || item.prices.length === 0) return null;
 
-  const base = item.prices.find((p) => !p.interval) ?? item.prices[0];
-  const qty = Math.min(Math.max(slots.qty ?? 1, 1), 12);
+  // "6 ขวด" means one 6-pack, not six 2-packs. If the customer gave a bottle
+  // count that matches a pack of the same drink, sell that pack.
+  let chosen = item;
+  let qtyWanted = Math.min(Math.max(slots.qty ?? 1, 1), 12);
+  const family = item.id.replace(/\d+pack$/, '');
+  if (qtyWanted >= 2) {
+    const pack = items.find((i) => {
+      const m = /^(.*?)(\d+)pack$/.exec(i.id);
+      return m && m[1] === family && Number(m[2]) === qtyWanted;
+    });
+    if (pack) {
+      chosen = pack;
+      qtyWanted = 1;
+    }
+  }
+
+  const base = chosen.prices.find((p) => !p.interval) ?? chosen.prices[0];
+  const qty = qtyWanted;
   const discountPct = Math.min(offer?.discountPct ?? 0, POLICY.maxDiscountPct);
   const unitBaht = Math.round(base.baht * (1 - discountPct / 100));
   const subtotal = unitBaht * qty;
   const freeShipping = offer?.freeShipping || subtotal >= POLICY.freeShippingThreshold;
   const shipping = freeShipping ? 0 : POLICY.flatShippingBaht;
 
-  return { item, qty, unitBaht, subtotal, shipping, total: subtotal + shipping, discountPct };
+  return { item: chosen, qty, unitBaht, subtotal, shipping, total: subtotal + shipping, discountPct };
 }
 
 export async function createPaymentLink(quote: OrderQuote, slots: Slots): Promise<string | null> {
