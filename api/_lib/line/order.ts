@@ -24,7 +24,9 @@ export async function quoteFromSlots(
   offer?: { discountPct: number; freeShipping: boolean } | null,
 ): Promise<OrderQuote | null> {
   if (!slots.product) return null;
-  const items = await shopItems();
+  // Drinks only. Without this, a mis-read product id can quote a tap (฿159)
+  // or a keg (฿659) as if it were a bottle of ginger ale.
+  const items = (await shopItems()).filter((i) => i.kind === 'drinks');
   const item =
     items.find((i) => i.id === slots.product) ??
     items.find((i) => i.name.toLowerCase().includes((slots.product ?? '').toLowerCase()));
