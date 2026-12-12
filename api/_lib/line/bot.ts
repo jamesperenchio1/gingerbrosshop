@@ -104,6 +104,9 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
   if (!text || text.trim().length < 2) return 'empty';
   if (text.length > 600) return 'too long';
 
+  // Thai or English only. One reply came back half in Chinese.
+  if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/.test(text)) return 'wrong-script';
+
   const lower = text.toLowerCase();
   for (const word of BANNED) if (lower.includes(word)) return `banned:${word}`;
 
