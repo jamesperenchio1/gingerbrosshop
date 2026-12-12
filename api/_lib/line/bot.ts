@@ -1,7 +1,7 @@
 import { complete, parseJsonObject } from './llm.js';
 import { allowedAmounts, shopItems, type ShopItem } from './catalogue.js';
 import { FACTS, POLICY, TONE, currency } from './policy.js';
-import { loadState, saveState, emptyState, type ChatState, type Slots } from './state.js';
+import { loadState, saveState, isBotOff, setBotOff, type ChatState, type Slots } from './state.js';
 import { notifyOwner, push, reply as lineReply } from './client.js';
 import { createPaymentLink, quoteFromSlots, type OrderQuote } from './order.js';
 
@@ -157,7 +157,63 @@ function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
   }
 }
 
+const OWNER_HELP = [
+  'คำสั่งของเจ้าของร้าน:',
+  '• หยุด — ปิดบอท ตอบเองทุกแชท',
+  '• เปิด — ให้บอทกลับมาทำงาน',
+  '• ปล่อย <userId> — คืนแชทที่ถูกส่งต่อให้บอท',
+  '• สถานะ — ดูสถานะตอนนี้',
+].join('\n');
+
+/**
+ * Commands from the shop owner's own LINE account (LINE_OWNER_USER_ID). This is
+ * the takeover that actually works: the Messaging API never reports messages
+ * an operator sends from the OA manager, so "a human replied" has to be
+ * something the owner tells the bot.
+ */
+async function handleOwner(text: string, replyToken: string): Promise<void> {
+  const trimmed = text.trim();
+  const command = trimmed.toLowerCase();
+
+  if (/^(หยุด|ปิดบอท|pause|stop)$/.test(command)) {
+    await setBotOff(true);
+    await lineReply(replyToken, 'ปิดบอทแล้วค่ะ 🙋 ตอบเองได้เลย — พิมพ์ "เปิด" เมื่ออยากให้บอทกลับมาขาย');
+    return;
+  }
+
+  if (/^(เปิด|เปิดบอท|resume|start)$/.test(command)) {
+    await setBotOff(false);
+    await lineReply(replyToken, 'เปิดบอทแล้วค่ะ 🤖');
+    return;
+  }
+
+  const release = trimmed.match(/^ปล่อย\s+(U[0-9a-f]{32})$/i);
+  if (release) {
+    const userId = release[1];
+    const state = await loadState(userId);
+    state.paused = false;
+    state.escalated = false;
+    await saveState(userId, state);
+    await lineReply(replyToken, `คืนแชท ${userId} ให้บอทแล้วค่ะ`);
+    return;
+  }
+
+  if (/^(สถานะ|status)$/.test(command)) {
+    const off = await isBotOff();
+    await lineReply(replyToken, `บอท: ${off ? 'ปิดอยู่ (ตอบเอง)' : 'ทำงานอยู่ 🤖'}`);
+    return;
+  }
+
+  await lineReply(replyToken, OWNER_HELP);
+}
+
 export async function handleText(userId: string, replyToken: string, text: string): Promise<void> {
+  const owner = process.env.LINE_OWNER_USER_ID;
+  if (owner && userId === owner) {
+    await handleOwner(text, replyToken);
+    return;
+  }
+  if (await isBotOff()) return; // the team is answering by hand
   const state = await loadState(userId);
   if (state.paused) return; // a human owns this chat
 

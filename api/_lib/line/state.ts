@@ -83,6 +83,34 @@ export async function saveState(userId: string, state: ChatState): Promise<void>
   }
 }
 
+const OFF_KEY = 'line:bot:off';
+
+/**
+ * The owner's kill switch. LINE never tells us when a human answers a chat from
+ * the OA manager, so the only honest takeover is explicit: while this flag is
+ * set the bot stays silent and every chat is answered by hand.
+ */
+export async function setBotOff(off: boolean): Promise<void> {
+  const r = redis();
+  if (!r) return;
+  try {
+    if (off) await r.set(OFF_KEY, 1, { ex: 60 * 60 * 24 });
+    else await r.del(OFF_KEY);
+  } catch (err) {
+    console.error('[line] kill switch failed', err);
+  }
+}
+
+export async function isBotOff(): Promise<boolean> {
+  const r = redis();
+  if (!r) return false;
+  try {
+    return (await r.get(OFF_KEY)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * LINE redelivers a webhook when our function is slow or returns non-2xx. One
  * claim per event id keeps a shopper from being answered twice.
