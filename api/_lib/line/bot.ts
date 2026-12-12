@@ -177,20 +177,20 @@ const OWNER_HELP = [
  * an operator sends from the OA manager, so "a human replied" has to be
  * something the owner tells the bot.
  */
-async function handleOwner(text: string, replyToken: string): Promise<void> {
+async function handleOwner(text: string, replyToken: string): Promise<boolean> {
   const trimmed = text.trim();
   const command = trimmed.toLowerCase();
 
   if (/^(หยุด|ปิดบอท|pause|stop)$/.test(command)) {
     await setBotOff(true);
     await lineReply(replyToken, 'ปิดบอทแล้วค่ะ 🙋 ตอบเองได้เลย — พิมพ์ "เปิด" เมื่ออยากให้บอทกลับมาขาย');
-    return;
+    return true;
   }
 
   if (/^(เปิด|เปิดบอท|resume|start)$/.test(command)) {
     await setBotOff(false);
     await lineReply(replyToken, 'เปิดบอทแล้วค่ะ 🤖');
-    return;
+    return true;
   }
 
   const release = trimmed.match(/^ปล่อย\s+(U[0-9a-f]{32})$/i);
@@ -201,27 +201,33 @@ async function handleOwner(text: string, replyToken: string): Promise<void> {
     state.escalated = false;
     await saveState(userId, state);
     await lineReply(replyToken, `คืนแชท ${userId} ให้บอทแล้วค่ะ`);
-    return;
+    return true;
   }
 
   if (/^(สถานะ|status)$/.test(command)) {
     const off = await isBotOff();
     await lineReply(replyToken, `บอท: ${off ? 'ปิดอยู่ (ตอบเอง)' : 'ทำงานอยู่ 🤖'}`);
-    return;
+    return true;
   }
 
-  await lineReply(replyToken, OWNER_HELP);
+  if (/^(ช่วย|help|\?|\/help)$/i.test(command)) {
+    await lineReply(replyToken, OWNER_HELP);
+    return true;
+  }
+
+  // Not a command: the owner is also a customer. Let the sale flow answer.
+  return false;
 }
 
 export async function handleText(userId: string, replyToken: string, text: string): Promise<void> {
   const owner = process.env.LINE_OWNER_USER_ID;
-  if (owner && userId === owner) {
-    await handleOwner(text, replyToken);
-    return;
-  }
-  if (await isBotOff()) return; // the team is answering by hand
+  const isOwner = !!owner && userId === owner;
+  // Owner commands first; any other message from the owner is a normal chat
+  // with the bot (the shop owner tests it like a customer, and pays himself).
+  if (isOwner && (await handleOwner(text, replyToken))) return;
+  if (!isOwner && (await isBotOff())) return; // the team is answering by hand
   const state = await loadState(userId);
-  if (state.paused) return; // a human owns this chat
+  if (state.paused && !isOwner) return; // a human owns this chat
 
   const items = await shopItems();
   const raw = await complete(buildMessages(state, items, text), {
