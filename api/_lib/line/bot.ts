@@ -143,7 +143,7 @@ function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
     case 'shipping':
       return `ค่าส่ง ${currency(POLICY.flatShippingBaht)} ครับ สั่งครบ ${currency(POLICY.freeShippingThreshold)} ส่งฟรี • ถึงภายใน 2–4 วันทำการ`;
     case 'payment':
-      return 'ชำระผ่าน PromptPay QR หรือบัตรได้เลยครับ เดี๋ยวส่งลิงก์ให้';
+      return 'ระบบยืนยันการชำระเงินอัตโนมัติครับ ไม่ต้องส่งสลิป เดี๋ยวมีอีเมลยืนยันคำสั่งซื้อตามมาครับ';
     case 'promo':
       return `ตอนนี้ส่งฟรีเมื่อสั่งครบ ${currency(POLICY.freeShippingThreshold)} ครับ`;
     case 'stock':
@@ -284,14 +284,17 @@ Last: ${text.slice(0, 200)}`);
   state.turns += 1;
   state.history.push({ role: 'user', text });
 
-  const escalate = Boolean(plan?.escalate) || intent === 'human' || intent === 'complaint';
+  // Two flavours in one order cannot fit a single payment link yet, and a
+  // mismatched answer here reads as "we ignored you". A person takes it.
+  const twoFlavours = /fizz/i.test(text) && /tea/i.test(text);
+  const escalate = Boolean(plan?.escalate) || intent === 'human' || intent === 'complaint' || twoFlavours;
   if (escalate) {
     state.paused = true;
     state.escalated = true;
     await saveState(userId, state);
     await notifyOwner(
       'LINE: needs you',
-      `${plan?.reason || intent}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
+      `${plan?.reason || (twoFlavours ? 'two flavours in one order' : intent)}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
     );
     await lineReply(replyToken, 'เดี๋ยวให้ทีมงานตอบกลับนะครับ 🙏');
     return;
