@@ -310,7 +310,8 @@ Last: ${text.slice(0, 200)}`);
       'LINE: needs you',
       `${plan?.reason || (twoFlavours ? 'two flavours in one order' : intent)}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
     );
-    await lineReply(replyToken, 'เดี๋ยวให้ทีมงานตอบกลับนะครับ 🙏');
+    const english = !/[\u0E00-\u0E7F]/.test(text) && /[a-zA-Z]{3,}/.test(text);
+    await lineReply(replyToken, english ? 'Let me get the team to answer this one 🙏' : 'เดี๋ยวให้ทีมงานตอบกลับนะครับ 🙏');
     return;
   }
 
