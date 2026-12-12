@@ -300,7 +300,7 @@ Last: ${text.slice(0, 200)}`);
 
   // Two flavours in one order cannot fit a single payment link yet, and a
   // mismatched answer here reads as "we ignored you". A person takes it.
-  const healthAsk = /(ท้อง|ตั้งครรภ์|เด็ก|ทารก|ผู้สูงอายุ|คนแก่|เบาหวาน|ความดัน|แพ้|ภูมิแพ้|กินยา|ประจำตัว)/.test(text);
+  const healthAsk = /(เด็ก|ทารก|ขวบ)/.test(text);
   const twoFlavours = /fizz/i.test(text) && /tea/i.test(text);
   const escalate =
     Boolean(plan?.escalate) || intent === 'human' || intent === 'complaint' || twoFlavours || healthAsk;
