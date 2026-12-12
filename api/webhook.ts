@@ -8,6 +8,7 @@ import { getResend } from './_lib/email.js';
 import { getStockAlertSubscribers, removeStockAlertSubscriber } from './_lib/stockAlerts.js';
 import { sendOrQueue, withUnsubscribe } from './_lib/mailer.js';
 import { captureServerEvent } from './_lib/posthog.js';
+import { notifyLineSale } from './_lib/line/client.js';
 import { claimOnce, releaseClaim } from './_lib/idempotency.js';
 import { buildOrder, fulfilPaidOrder, isSettled, loadLineItems, report } from './_lib/fulfil.js';
 import { recordSamplePayment, type SampleStatus } from './_lib/samples.js';
@@ -278,6 +279,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       res.status(200).json({ received: true, fulfilled: false, paymentStatus: session.payment_status });
       return;
+    }
+
+    // A sale that came from the LINE bot: the owner's phone buzzes in LINE with
+    // exactly what to pack. Claimed once so a Stripe redelivery cannot repeat it.
+    if (session.metadata?.source === 'line_bot' && (await claimOnce(`line-sale:${session.id}`))) {
+      await notifyLineSale(session).catch((err) => report('webhook', 'lineSale', err));
     }
 
     const failures = await fulfilPaidOrder(stripe, session, order, lineItems);

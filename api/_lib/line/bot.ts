@@ -82,7 +82,7 @@ Rules:
 - escalate true only for complaints, refunds, a person being asked for, abuse, or an order above ${currency(POLICY.maxAutoOrderBaht)}.
 - If the customer is ordering, ask for the single next missing slot, in one question.`;
 
-  const history = state.history.slice(-6).map((t) => ({
+  const history = state.history.slice(-10).map((t) => ({
     role: t.role === 'user' ? ('user' as const) : ('assistant' as const),
     content: t.text,
   }));
@@ -129,37 +129,37 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
 
 function nextSlotQuestion(state: ChatState): { text: string; quick?: Array<{ label: string; text: string }> } {
   const s = state.slots;
-  if (!s.product) return { text: 'สนใจแบบไหนดีคะ — 6 ขวดคุ้มที่สุด 🍺', quick: [{ label: '6 ขวด', text: 'เอา 6 ขวด' }, { label: '3 ขวด', text: 'เอา 3 ขวด' }] };
-  if (!s.qty) return { text: 'เอากี่ชุดคะ?', quick: [{ label: '1 ชุด', text: '1 ชุด' }, { label: '2 ชุด', text: '2 ชุด' }] };
-  if (!s.area) return { text: 'ส่งจังหวัดไหนคะ?' };
-  if (!s.name) return { text: 'ขอชื่อผู้รับด้วยค่ะ' };
-  if (!s.phone) return { text: 'ขอเบอร์โทรด้วยค่ะ' };
-  if (!s.address) return { text: 'ขอที่อยู่จัดส่ง (บ้านเลขที่ / ถนน / เขต / รหัสไปรษณีย์) ค่ะ' };
-  return { text: 'ครบแล้วค่ะ' };
+  if (!s.product) return { text: 'สนใจแบบไหนดีครับ — 6 ขวดคุ้มที่สุด 🍺', quick: [{ label: '6 ขวด', text: 'เอา 6 ขวด' }, { label: '3 ขวด', text: 'เอา 3 ขวด' }] };
+  if (!s.qty) return { text: 'เอากี่ชุดครับ?', quick: [{ label: '1 ชุด', text: '1 ชุด' }, { label: '2 ชุด', text: '2 ชุด' }] };
+  if (!s.area) return { text: 'ส่งจังหวัดไหนครับ?' };
+  if (!s.name) return { text: 'ขอชื่อผู้รับด้วยครับ' };
+  if (!s.phone) return { text: 'ขอเบอร์โทรด้วยครับ' };
+  if (!s.address) return { text: 'ขอที่อยู่จัดส่ง (บ้านเลขที่ / ถนน / เขต / รหัสไปรษณีย์) ครับ' };
+  return { text: 'ครบแล้วครับ' };
 }
 
 function fallback(intent: Intent, state: ChatState, items: ShopItem[]): string {
   switch (intent) {
     case 'shipping':
-      return `ค่าส่ง ${currency(POLICY.flatShippingBaht)} ค่ะ สั่งครบ ${currency(POLICY.freeShippingThreshold)} ส่งฟรี • ถึงภายใน 2–4 วันทำการ`;
+      return `ค่าส่ง ${currency(POLICY.flatShippingBaht)} ครับ สั่งครบ ${currency(POLICY.freeShippingThreshold)} ส่งฟรี • ถึงภายใน 2–4 วันทำการ`;
     case 'payment':
-      return 'ชำระผ่าน PromptPay QR หรือบัตรได้เลยค่ะ เดี๋ยวส่งลิงก์ให้';
+      return 'ชำระผ่าน PromptPay QR หรือบัตรได้เลยครับ เดี๋ยวส่งลิงก์ให้';
     case 'promo':
-      return `ตอนนี้ส่งฟรีเมื่อสั่งครบ ${currency(POLICY.freeShippingThreshold)} ค่ะ`;
+      return `ตอนนี้ส่งฟรีเมื่อสั่งครบ ${currency(POLICY.freeShippingThreshold)} ครับ`;
     case 'stock':
-      return 'มีของพร้อมส่งค่ะ';
+      return 'มีของพร้อมส่งครับ';
     case 'price': {
       const six = items.find((i) => /6/i.test(i.name));
       const one = items.find((i) => !/6|3|2/.test(i.name));
       const parts: string[] = [];
       if (six) parts.push(`6 ขวด ${currency(six.prices[0]?.baht ?? 0)}`);
       if (one) parts.push(`ขวดละ ${currency(one.prices.find((p) => !p.interval)?.baht ?? 0)}`);
-      return parts.length ? `${parts.join(' · ')} ค่ะ 6 ขวดคุ้มที่สุด` : 'เดี๋ยวเช็กให้ค่ะ';
+      return parts.length ? `${parts.join(' · ')} ครับ 6 ขวดคุ้มที่สุด` : 'เดี๋ยวเช็กให้ครับ';
     }
     case 'order':
       return nextSlotQuestion(state).text;
     default:
-      return 'ขอโทษค่ะ ขอเช็กแล้วตอบกลับนะคะ';
+      return 'ขอโทษครับ ขอเช็กแล้วตอบกลับนะครับ';
   }
 }
 
@@ -183,13 +183,13 @@ async function handleOwner(text: string, replyToken: string): Promise<boolean> {
 
   if (/^(หยุด|ปิดบอท|pause|stop)$/.test(command)) {
     await setBotOff(true);
-    await lineReply(replyToken, 'ปิดบอทแล้วค่ะ 🙋 ตอบเองได้เลย — พิมพ์ "เปิด" เมื่ออยากให้บอทกลับมาขาย');
+    await lineReply(replyToken, 'ปิดบอทแล้วครับ 🙋 ตอบเองได้เลย — พิมพ์ "เปิด" เมื่ออยากให้บอทกลับมาขาย');
     return true;
   }
 
   if (/^(เปิด|เปิดบอท|resume|start)$/.test(command)) {
     await setBotOff(false);
-    await lineReply(replyToken, 'เปิดบอทแล้วค่ะ 🤖');
+    await lineReply(replyToken, 'เปิดบอทแล้วครับ 🤖');
     return true;
   }
 
@@ -200,7 +200,7 @@ async function handleOwner(text: string, replyToken: string): Promise<boolean> {
     state.paused = false;
     state.escalated = false;
     await saveState(userId, state);
-    await lineReply(replyToken, `คืนแชท ${userId} ให้บอทแล้วค่ะ`);
+    await lineReply(replyToken, `คืนแชท ${userId} ให้บอทแล้วครับ`);
     return true;
   }
 
@@ -276,7 +276,7 @@ export async function handleText(userId: string, replyToken: string, text: strin
       'LINE: needs you',
       `${plan?.reason || intent}\nFrom: ${userId}\nLast: ${text.slice(0, 200)}`,
     );
-    await lineReply(replyToken, 'เดี๋ยวให้ทีมงานตอบกลับนะคะ 🙏');
+    await lineReply(replyToken, 'เดี๋ยวให้ทีมงานตอบกลับนะครับ 🙏');
     return;
   }
 
@@ -286,7 +286,7 @@ export async function handleText(userId: string, replyToken: string, text: strin
   if (ready && quote) {
     const link = await createPaymentLink(quote, state.slots);
     if (link) {
-      const msg = `รวม ${currency(quote.total)} ค่ะ\n${quote.item.name} × ${quote.qty}${quote.shipping ? ` + ค่าส่ง ${currency(quote.shipping)}` : ' (ส่งฟรี)'}\nชำระผ่าน PromptPay หรือบัตรได้เลย 👉 ${link}`;
+      const msg = `รวม ${currency(quote.total)} ครับ\n${quote.item.name} × ${quote.qty}${quote.shipping ? ` + ค่าส่ง ${currency(quote.shipping)}` : ' (ส่งฟรี)'}\nชำระผ่าน PromptPay หรือบัตรได้เลย 👉 ${link}`;
       state.history.push({ role: 'bot', text: msg });
       await saveState(userId, state);
       await lineReply(replyToken, msg);

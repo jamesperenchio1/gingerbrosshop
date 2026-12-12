@@ -81,3 +81,24 @@ export async function notifyOwner(title: string, body: string): Promise<void> {
     console.error('[line] notify failed', err);
   }
 }
+
+/** A paid LINE sale: tell the owner in LINE (and on ntfy) what to ship. */
+export async function notifyLineSale(session: {
+  id: string;
+  amount_total?: number | null;
+  metadata?: Record<string, string> | null;
+}): Promise<void> {
+  const m = session.metadata ?? {};
+  const baht = ((session.amount_total ?? 0) / 100).toLocaleString('en-US');
+  const body = [
+    '🛒 ออเดอร์ใหม่จาก LINE',
+    `${m.product ?? 'สินค้า'} × ${m.qty ?? '1'} — ฿${baht}`,
+    `ชื่อ: ${m.customer_name || '-'}`,
+    `โทร: ${m.phone || '-'}`,
+    `ที่อยู่: ${m.address || '-'}${m.area ? ` (${m.area})` : ''}`,
+    `ออเดอร์: ${session.id.slice(-8).toUpperCase()}`,
+  ].join('\n');
+  const owner = process.env.LINE_OWNER_USER_ID;
+  if (owner) await push(owner, body);
+  await notifyOwner('ออเดอร์ใหม่จาก LINE', body);
+}
