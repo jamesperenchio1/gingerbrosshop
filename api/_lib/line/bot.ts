@@ -129,7 +129,7 @@ function validateReply(text: string, items: ShopItem[], quote: OrderQuote | null
 
 function nextSlotQuestion(state: ChatState): { text: string; quick?: Array<{ label: string; text: string }> } {
   const s = state.slots;
-  if (!s.product) return { text: 'สนใจแบบไหนดีครับ — 6 ขวดคุ้มที่สุด 🍺', quick: [{ label: '6 ขวด', text: 'เอา 6 ขวด' }, { label: '3 ขวด', text: 'เอา 3 ขวด' }] };
+  if (!s.product) return { text: 'สนใจแบบไหนดีครับ — 6 ขวดคุ้มที่สุด 🥤', quick: [{ label: '6 ขวด', text: 'เอา 6 ขวด' }, { label: '3 ขวด', text: 'เอา 3 ขวด' }] };
   if (!s.qty) return { text: 'เอากี่ชุดครับ?', quick: [{ label: '1 ชุด', text: '1 ชุด' }, { label: '2 ชุด', text: '2 ชุด' }] };
   if (!s.area) return { text: 'ส่งจังหวัดไหนครับ?' };
   if (!s.name) return { text: 'ขอชื่อผู้รับด้วยครับ' };
@@ -229,6 +229,8 @@ export async function handleText(userId: string, replyToken: string, text: strin
   const state = await loadState(userId);
   if (state.paused && !isOwner) return; // a human owns this chat
 
+  if (process.env.LINE_DEBUG) console.log('[line] in ->', JSON.stringify({ userId, text }));
+
   const items = await shopItems();
   const raw = await complete(buildMessages(state, items, text), {
     temperature: 0.35,
@@ -248,7 +250,22 @@ export async function handleText(userId: string, replyToken: string, text: strin
       if (value === undefined || value === null || value === '') continue;
       if (key === 'qty') {
         const n = Number(value);
-        if (Number.isFinite(n)) state.slots.qty = Math.min(Math.max(Math.round(n), 1), 12);
+        if (Number.isFinite(n)) {
+          const wanted = Math.round(n);
+          if (wanted > 12) {
+            // Not a retail order. Hand it to a human rather than quietly
+            // selling them 12 and losing the wholesale lead.
+            state.paused = true;
+            state.escalated = true;
+            await saveState(userId, state);
+            await notifyOwner('LINE: bulk order', `${wanted} bottles
+From: ${userId}
+Last: ${text.slice(0, 200)}`);
+            await lineReply(replyToken, `ได้เลยครับ ${wanted} ขวด เดี๋ยวทีมงานส่งราคาส่งให้ทางแชทนี้นะครับ 🙏`);
+            return;
+          }
+          state.slots.qty = Math.min(Math.max(wanted, 1), 12);
+        }
       } else {
         state.slots[key] = String(value).slice(0, 300);
       }
@@ -301,6 +318,8 @@ export async function handleText(userId: string, replyToken: string, text: strin
     console.warn('[line] rejected reply', problem, outgoing.slice(0, 120));
     outgoing = fallback(intent, state, items);
     if (intent === 'objection') outgoing = fallback('price', state, items);
+    // The model could not answer inside the rules, so a person should follow up.
+    await notifyOwner('LINE: bot could not answer', `Rejected: ${problem}\nCustomer: ${text.slice(0, 200)}\nSent: ${outgoing}`);
   }
 
   state.history.push({ role: 'bot', text: outgoing });
