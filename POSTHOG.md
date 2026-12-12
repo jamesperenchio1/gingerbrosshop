@@ -101,6 +101,7 @@ twins of server events — PostHog will show duplicates.
 | `purchase` | `pages/OrderSuccess.tsx` | `$insert_id`, `order_id`, `session_id`, `revenue`, `currency`, `contents` |
 | `subscription_started` | `pages/OrderSuccess.tsx` | `$insert_id`, `subscription_id`, `revenue`, `currency` |
 | `promo_notice_viewed` | `components/PromoNotice.tsx` | `promo_code`, `percent_off`, `amount_off` |
+| `line_order_clicked` | `components/OrderOnLine.tsx` | `product_id`, `value`, `path` |
 | `newsletter_signup_started` | `components/Newsletter.tsx` | `verification_required` |
 | `article_viewed` | `pages/BlogPage.tsx` | `article_slug`, `article_title`, `article_category`, `article_author` |
 | `banner_viewed` | `components/AnnouncementBar.tsx` | `banner` (`site-banner`), `locale` |

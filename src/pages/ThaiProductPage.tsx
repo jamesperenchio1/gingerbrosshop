@@ -5,6 +5,7 @@ import SEO from '@/components/SEO';
 import ProductGallery from '@/components/ProductGallery';
 import StarRating from '@/components/StarRating';
 import LineWidget from '@/components/LineWidget';
+import OrderOnLine from '@/components/OrderOnLine';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
 import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
@@ -515,6 +516,14 @@ export default function ThaiProductPage() {
                     {buyingNow ? t('buyNowLoading') : t('buyNow')}
                   </button>
                 )}
+                {/* The only shopper who reached Stripe left at its address form
+                    (2026-12-11). Thai buyers message before they type a card. */}
+                <OrderOnLine
+                  label={t('orderOnLine')}
+                  lines={[`${name} × ${quantity} — ฿${lineTotal}`]}
+                  value={lineTotal}
+                  productId={product.id}
+                />
               </div>
 
               {deliveryEstimate && (

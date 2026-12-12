@@ -39,6 +39,16 @@ const LINE_ID = '@852nqred';
 export const LINE_WEB_URL = `https://line.me/R/ti/p/${LINE_ID}`;
 
 /**
+ * A LINE chat URL that opens the shop's account with the message already
+ * written. LINE prefills the composer from `?text`, so the shopper only presses
+ * send — the difference between "open a chat and describe your order" and
+ * "this order is ready to send".
+ */
+export function lineOrderUrl(message: string): string {
+  return `https://line.me/R/oaMessage/${LINE_ID}/?${encodeURIComponent(message)}`;
+}
+
+/**
  * Opens the shop's LINE account in the LINE app. In the Facebook/Instagram
  * in-app browsers a line.me link only loads LINE's web page (WebViews don't
  * hand universal links to apps) and takes the shopper off the shop. There we
@@ -47,19 +57,23 @@ export const LINE_WEB_URL = `https://line.me/R/ti/p/${LINE_ID}`;
  * if the app didn't take over. Inside LINE itself, and in normal browsers, the
  * line.me link already works, so the click is left alone.
  */
-export function openLine(event: MouseEvent<HTMLAnchorElement>): void {
+export function openLine(event: MouseEvent<HTMLAnchorElement>, message?: string): void {
   if (typeof navigator === 'undefined') return;
   const ua = navigator.userAgent;
   if (!isInAppBrowser() || /Line\//i.test(ua)) return;
   event.preventDefault();
+  // With a message we open the chat composer pre-filled; without one we just
+  // open the account (the floating button's behaviour, unchanged).
+  const path = message ? `oaMessage/${LINE_ID}/?${encodeURIComponent(message)}` : `ti/p/${LINE_ID}`;
+  const web = message ? lineOrderUrl(message) : LINE_WEB_URL;
   if (/Android/i.test(ua)) {
-    window.location.href = `intent://ti/p/${LINE_ID}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(LINE_WEB_URL)};end`;
+    window.location.href = `intent://${path}#Intent;scheme=line;package=jp.naver.line.android;S.browser_fallback_url=${encodeURIComponent(web)};end`;
     return;
   }
   const started = Date.now();
-  window.location.href = `line://ti/p/${LINE_ID}`;
+  window.location.href = `line://${path}`;
   window.setTimeout(() => {
     // Still here and visible: LINE isn't installed (or the prompt was refused).
-    if (!document.hidden && Date.now() - started < 3000) window.location.href = LINE_WEB_URL;
+    if (!document.hidden && Date.now() - started < 3000) window.location.href = web;
   }, 1500);
 }

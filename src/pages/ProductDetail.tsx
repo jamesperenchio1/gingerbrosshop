@@ -21,6 +21,7 @@ import { galleryHero, gallerySlides } from '@/lib/gallery';
 import StockAlertForm from '@/components/StockAlertForm';
 import ProductReviews from '@/components/ProductReviews';
 import LineWidget from '@/components/LineWidget';
+import OrderOnLine from '@/components/OrderOnLine';
 import { getProductContent } from '@/lib/productContent';
 import { useReveal } from '@/lib/reveal';
 import { trackPixelEvent } from '@/lib/metaPixel';
@@ -833,6 +834,15 @@ export default function ProductDetail() {
                   {buyingNow ? 'Taking you to checkout…' : 'Buy now'}
                 </button>
               )}
+              {/* The only shopper who reached Stripe left at its address form
+                  (2026-12-11). Thai buyers message before they type a card. */}
+              <OrderOnLine
+                label="Order on LINE"
+                lines={[`${product.name} × ${quantity} — ฿${lineTotal}`]}
+                value={lineTotal}
+                productId={product.id}
+                className="mt-3"
+              />
 
               {/* Processing time notice (equipment only) */}
               {isEquipment && (

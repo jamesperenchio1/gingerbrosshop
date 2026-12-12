@@ -6,6 +6,7 @@ import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } 
 import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, claimPrefetchedCheckout, type DeliveryMethod } from '@/lib/checkout';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, HAND_DELIVERED_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
+import OrderOnLine from '@/components/OrderOnLine';
 import { ApiError } from '@/lib/http';
 
 /** Server `code` → i18n key, so checkout failures speak the shopper's language. */
@@ -737,6 +738,18 @@ export default function CartDrawer() {
                 </>
               )}
             </button>
+
+            {/* Highest-intent moment: the cart is open and the address form at
+                Stripe is what stopped the only shopper who got that far. */}
+            {state.items.length > 0 && (
+              <OrderOnLine
+                label={t('orderOnLine')}
+                lines={state.items.map((item) => `${item.name}${item.variant ? ` ${item.variant}` : ''} × ${item.quantity} — ฿${item.price * item.quantity}`)}
+                value={state.items.reduce((sum, item) => sum + item.price * item.quantity, 0)}
+                testId="cart-order-on-line"
+                className="mt-2"
+              />
+            )}
 
             {checkoutError && (
               <p role="alert" aria-live="assertive" className="font-body text-[13px] text-center text-rust">{checkoutError}</p>
