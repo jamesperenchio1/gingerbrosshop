@@ -39,7 +39,7 @@ export async function complete(
         model: MODEL,
         messages,
         temperature: opts.temperature ?? 0.3,
-        max_tokens: opts.maxTokens ?? 500,
+        max_tokens: opts.maxTokens ?? 900,
         response_format: { type: 'json_object' },
       }),
       signal: controller.signal,
@@ -51,9 +51,16 @@ export async function complete(
     }
 
     const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
     };
-    return json.choices?.[0]?.message?.content ?? null;
+    const content = json.choices?.[0]?.message?.content ?? null;
+    // This model spends the same budget on its private reasoning, so a tight
+    // max_tokens can end the answer before the JSON starts. Retry once bigger
+    // rather than sending "let me check" to a customer.
+    if (!content && json.choices?.[0]?.finish_reason === 'length') {
+      return complete(messages, { ...opts, maxTokens: (opts.maxTokens ?? 900) * 2 });
+    }
+    return content;
   } catch (err) {
     console.error('[line] llm failed', err);
     return null;

@@ -220,7 +220,7 @@ export async function handleText(userId: string, replyToken: string, text: strin
   const items = await shopItems();
   const raw = await complete(buildMessages(state, items, text), {
     temperature: 0.35,
-    maxTokens: 400,
+    maxTokens: 900,
     session: `line-${userId}`,
   });
   const plan = parseJsonObject<Plan>(raw);
