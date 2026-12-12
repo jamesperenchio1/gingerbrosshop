@@ -30,9 +30,9 @@ PRICES
 - Subscription prices (weekly / every 2 weeks / monthly) are also in that block.
 
 SHIPPING
+- We ship every day of the week, including weekends — say this when asked.
 - Flat ฿50. FREE on orders of ฿500 or more.
-- Ships every day, seven days a week. No dispatch cut-off days; nothing waits for Monday.
-- 2–4 business days nationwide; Bangkok/Pathum Thani same day via Grab or Lineman.
+- 2–4 days nationwide; Bangkok/Pathum Thani same day via Grab or Lineman.
 - Cold-chain upgrade +฿100.
 
 PAYMENT
