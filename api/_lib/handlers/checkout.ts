@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createHash } from 'node:crypto';
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
 import { getStripe } from '../stripe.js';
@@ -222,14 +223,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Which attempt this is. Required: without it there is nothing to dedupe on,
   // and a press that can't be identified is exactly how six sessions became
   // "six checkouts".
-  const attemptId = str(req.body?.attemptId).trim();
-  if (!ATTEMPT_ID_PATTERN.test(attemptId)) {
-    res.status(400).json({
-      error: 'We could not identify this checkout. Please refresh the page and try again.',
-      code: 'BAD_ATTEMPT',
-    });
-    return;
-  }
+  // A press has to be identifiable, or six taps become six sessions. A client
+  // that predates this field (an open tab, a cached bundle) still has to be able
+  // to buy, so derive a stable id from what it sent instead of refusing it.
+  const attemptIdRaw = str(req.body?.attemptId).trim();
+  const attemptId = ATTEMPT_ID_PATTERN.test(attemptIdRaw)
+    ? attemptIdRaw
+    : `att_${createHash('sha1')
+        .update(JSON.stringify({
+          items: req.body?.items ?? null,
+          email: str(req.body?.email) || null,
+          note: str(req.body?.orderNote) || null,
+        }))
+        .digest('hex')
+        .slice(0, 16)}`;
   const attemptKey = `attempt:${attemptId}`;
 
   // A retry of an attempt that already started (a second tap, the click that

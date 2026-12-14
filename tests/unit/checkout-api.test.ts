@@ -542,25 +542,31 @@ describe('checkout API handler', () => {
     expect(captureServerEventMock).not.toHaveBeenCalled();
   });
 
-  it('rejects a checkout it cannot identify (no attempt id)', async () => {
-    const res = mockRes();
-    await handler(
-      mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: '' } }),
-      res,
-    );
-    expect(res.statusCode).toBe(400);
-    expect(res._json).toMatchObject({ code: 'BAD_ATTEMPT' });
-    expect(createSessionMock).not.toHaveBeenCalled();
+  it('still sells to a client that sends no attempt id, using a derived one', async () => {
+    const body = { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: '' };
+
+    const first = mockRes();
+    await handler(mockReq({ body }), first);
+    // A cached bundle or an open tab predates attemptId; refusing it would be a
+    // checkout that cannot be completed at all.
+    expect(first.statusCode).toBe(200);
+    expect(first._json).toMatchObject({ reused: false });
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+
+    // The derived id is stable, so a double press still reuses the session.
+    const second = mockRes();
+    await handler(mockReq({ body }), second);
+    expect(second._json).toMatchObject({ reused: true });
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
   });
 
   it.each(['att_', 'att_UPPER', 'attempt_1234', 'att_has-dashes', 42])(
-    'rejects a malformed attempt id (%s)',
+    'accepts and replaces a malformed attempt id (%s)',
     async (attemptId) => {
       const res = mockRes();
       await handler(mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1 }], attemptId } }), res);
-      expect(res.statusCode).toBe(400);
-      expect(res._json).toMatchObject({ code: 'BAD_ATTEMPT' });
-      expect(createSessionMock).not.toHaveBeenCalled();
+      expect(res.statusCode).toBe(200);
+      expect(createSessionMock).toHaveBeenCalledTimes(1);
     },
   );
 
