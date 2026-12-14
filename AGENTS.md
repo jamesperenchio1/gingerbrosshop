@@ -3,6 +3,20 @@
 React 19 + Vite SPA, prerendered to static HTML, deployed on Vercel. Stripe Checkout is **LIVE**.
 Deeper docs: `CLAUDE.md` (brand/hydration rules), `GINGERBROS_DEV_REFERENCE.md` (all routes, endpoints, price IDs), `POSTHOG.md` (analytics: env, events, warehouse).
 
+## Before you touch anything
+
+`main` moves fast and Vercel deploys every push to it. Work started on a stale base
+silently reverts whatever landed in between, so make this the first command of a session:
+
+```bash
+git fetch origin && git rev-list --count HEAD..origin/main   # must print 0
+```
+
+If it prints anything else, rebase before editing (`git stash -u`, `git rebase origin/main`,
+`git stash pop`) — do not "rebase later". The repo has two worktrees sharing one `.git`
+(`~/Desktop/AI_Coding/Projects/gingerbrosshop-vite` is the primary checkout); a stale `main`
+ref in one hides real upstream commits from the other, so check the count, not just the folder.
+
 ## Commands
 
 ```bash
