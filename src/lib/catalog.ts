@@ -86,7 +86,9 @@ export function inlineProduct(id: string): CatalogProduct | null {
   return inlineProductCache && inlineProductCache.id === id ? inlineProductCache : null;
 }
 
-const stored = inline || typeof window === 'undefined' ? null : readStoredCache();
+// Parenthesised on purpose: the inline catalog already matches the server HTML,
+// so sessionStorage is only consulted when there is no inline seed.
+const stored = (inline || typeof window === 'undefined') ? null : readStoredCache();
 let cache: CatalogProduct[] | null = inline ?? stored?.products ?? null;
 let cacheTimestamp = inline ? 0 : stored?.ts ?? 0;
 /** Build-time / server render: seed the catalog so pages render with data. */

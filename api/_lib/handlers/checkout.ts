@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Stripe from 'stripe';
+import { Redis } from '@upstash/redis';
 import { getStripe } from '../stripe.js';
 import { rateLimit, getClientIp } from '../rateLimit.js';
 import { getCredit } from '../credits.js';
@@ -15,6 +16,87 @@ interface CheckoutLine {
   quantity: number;
   // The app-level product ID (e.g. "ginger-fizz") used to determine shipping.
   productId?: string;
+}
+
+/**
+ * A checkout attempt: the client's id for one press of the pay button, and the
+ * unit of both idempotency and the checkout metric.
+ *
+ * The id is a hash of the cart, plan, email, delivery and note, so a reload, a
+ * double tap, a background prefetch and the click that consumes it all land on
+ * the same Stripe Checkout Session. Without this, every press created another
+ * session: on 12 Dec one shopper produced six ฿780 sessions in 2.5 minutes and
+ * the alert read them as six separate checkouts.
+ */
+const ATTEMPT_TTL_SECONDS = 1800;
+const ATTEMPT_ID_PATTERN = /^att_[a-z0-9]{4,32}$/;
+
+interface AttemptRecord {
+  sessionId: string;
+  url: string;
+  createdAt: number;
+  /** The session was pre-created in the background, before anyone pressed pay. */
+  prefetch?: boolean;
+}
+
+let redisClient: Redis | null = null;
+let redisResolved = false;
+
+/** Null when Redis isn't configured: checkout then works, just without dedupe. */
+function redis(): Redis | null {
+  if (redisResolved) return redisClient;
+  redisResolved = true;
+  try {
+    redisClient = Redis.fromEnv();
+  } catch {
+    redisClient = null;
+  }
+  return redisClient;
+}
+
+/**
+ * The session already created for an attempt, if any. A read failure is
+ * reported as "nothing stored": losing the shopper's checkout to a
+ * bookkeeping lookup would be far worse than opening one extra session.
+ */
+async function readAttempt(key: string): Promise<AttemptRecord | null> {
+  const client = redis();
+  if (!client) return null;
+  try {
+    // Upstash deserialises JSON automatically, but a plain-string store (or a
+    // different client build) returns the raw text, so accept both.
+    const raw = await client.get<AttemptRecord | string>(key);
+    if (!raw) return null;
+    const record = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (record && typeof record.sessionId === 'string' && typeof record.url === 'string') {
+      return record;
+    }
+    return null;
+  } catch (err) {
+    console.error('[checkout] attempt lookup failed', err);
+    return null;
+  }
+}
+
+async function writeAttempt(key: string, record: AttemptRecord): Promise<void> {
+  const client = redis();
+  if (!client) return;
+  try {
+    await client.set(key, JSON.stringify(record), { ex: ATTEMPT_TTL_SECONDS });
+  } catch (err) {
+    // Never lose a shopper's checkout over bookkeeping: log and let them pay.
+    console.error('[checkout] attempt write failed', err);
+  }
+}
+
+async function clearAttempt(key: string): Promise<void> {
+  const client = redis();
+  if (!client) return;
+  try {
+    await client.del(key);
+  } catch (err) {
+    console.error('[checkout] attempt delete failed', err);
+  }
 }
 
 /**
@@ -50,9 +132,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  // A click that reuses a background (prefetched) session. That session was
-  // reported with is_prefetch:true; this reports the real checkout intent, so
-  // funnels filtered on is_prefetch=false count buy-now and instant checkouts.
+  // Our own QA traffic (automated browsers, ?internal=1): tagged so the
+  // project's test-account filter can exclude it from every metric below.
+  const internal = req.body?.internal === true;
+
+  // A click that reuses a background (prefetched) session, from a client bundle
+  // cached before attempt ids existed. The current client dedupes on attemptId
+  // instead, so this is only raw telemetry, never a checkout count.
   const claim = str(req.body?.claimSession);
   if (claim) {
     if (!/^cs_(live|test)_[A-Za-z0-9]{10,200}$/.test(claim)) {
@@ -75,7 +161,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         utm_content: session.metadata?.utmContent || null,
         is_prefetch: false,
         from_prefetch: true,
-        ...(req.body?.internal === true ? { is_internal: true } : {}),
+        ...(internal ? { is_internal: true } : {}),
       });
       res.status(204).end();
     } catch (err) {
@@ -119,12 +205,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.status(400).json({ error: "That recipient email doesn't look right. Please check it.", code: 'GIFT_EMAIL_INVALID' });
     return;
   }
-  // Chosen in the cart drawer. Only meaningful for subscriptions, where Stripe
-  // Checkout has no shipping_options — one-time orders pick it on Stripe's page.
-  const deliveryMethod = str(req.body?.deliveryMethod) || 'standard';
-  // The drawer pre-creates a session in the background so the redirect is
-  // instant. Those sessions are real (a click reuses them) but they inflate
-  // `checkout_session_created`, so they are tagged instead of hidden.
+  // A background pre-creation: the shopper pressed the pay button down but may
+  // never complete the tap. Those sessions are real (the click reuses them by
+  // attempt id) but they are not checkouts, so they are tagged rather than
+  // hidden — `checkout_session_ready` carries the same flag.
   const isPrefetch = req.body?.prefetch === true;
   // Thai shoppers get Stripe's page, shipping names and buttons in Thai.
   const thai = req.body?.locale === 'th';
@@ -134,6 +218,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const returnPath = /^\/[A-Za-z0-9/_-]{0,200}$/.test(returnPathRaw) && !returnPathRaw.startsWith('//') ? returnPathRaw : '/';
 
   const stripe = getStripe(secret);
+
+  // Which attempt this is. Required: without it there is nothing to dedupe on,
+  // and a press that can't be identified is exactly how six sessions became
+  // "six checkouts".
+  const attemptId = str(req.body?.attemptId).trim();
+  if (!ATTEMPT_ID_PATTERN.test(attemptId)) {
+    res.status(400).json({
+      error: 'We could not identify this checkout. Please refresh the page and try again.',
+      code: 'BAD_ATTEMPT',
+    });
+    return;
+  }
+  const attemptKey = `attempt:${attemptId}`;
+
+  // A retry of an attempt that already started (a second tap, the click that
+  // consumes a prefetched session, a reload) gets the same Stripe page back
+  // instead of opening another session. `checkout_session_ready` is the
+  // checkout metric, so it is only reported for a request a shopper made —
+  // `reused` says the session already existed, `from_prefetch` says a
+  // background pre-creation built it.
+  const stored = await readAttempt(attemptKey);
+  if (stored) {
+    let session: Stripe.Checkout.Session | null = null;
+    try {
+      session = await stripe.checkout.sessions.retrieve(stored.sessionId);
+    } catch (err) {
+      // Deleted, or Stripe blinked: forget the attempt and build a new session.
+      console.error('[checkout] stored session lookup failed', err);
+    }
+    if (session?.status === 'open') {
+      await captureServerEvent('checkout_session_ready', customerEmail || anonymousId(req), {
+        attempt_id: attemptId,
+        session_id: session.id,
+        mode: session.mode,
+        value: (session.amount_total ?? 0) / 100,
+        currency: 'THB',
+        promo_code: session.metadata?.promoCode || null,
+        source: session.metadata?.source || null,
+        utm_content: session.metadata?.utmContent || null,
+        reused: true,
+        from_prefetch: stored.prefetch === true,
+        is_internal: internal,
+      });
+      res.status(200).json({ url: session.url ?? stored.url, reused: true });
+      return;
+    }
+    // Closed, expired or unreachable: drop the key so this request creates the
+    // replacement session below.
+    await clearAttempt(attemptKey);
+  }
 
   // The promo lookup doesn't depend on the cart, so when no store credit can
   // apply (no email) start it now and let it overlap the price lookups below.
@@ -240,30 +374,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
 
-  // Stripe Checkout subscription mode doesn't support shipping_options, so a
-  // recurring delivery charge has to be injected as a matching recurring line
-  // item. Standard delivery is free on every subscription plan, so there is
-  // nothing to add for it — only the premium hand-delivered upgrade bills.
-  const HAND_DELIVERED_AMOUNT = 500000; // ฿5,000 in satang
-  const hasDrinkSub = recurringCount > 0 && hasDrinks;
-  if (hasDrinkSub && subInterval && deliveryMethod === 'hand-delivered') {
-    // Inline recurring price so no pre-created Stripe price is needed, and the
-    // cadence matches the subscription itself.
-    lineItems.push({
-      price_data: {
-        currency: 'thb',
-        unit_amount: HAND_DELIVERED_AMOUNT,
-        recurring: {
-          interval: subInterval.interval as 'day' | 'week' | 'month' | 'year',
-          interval_count: subInterval.intervalCount,
-        },
-        product_data: { name: thai ? 'จัดส่งถึงมือโดยทีม GingerBros' : 'Personally hand delivered' },
-      },
-      quantity: 1,
-    });
-    recurringCount++; // delivery is recurring, keep hasOneTime accurate
-  }
-
+  // Delivery is free on every subscription plan, and Stripe Checkout
+  // subscription mode supports no shipping_options — so a subscription cart
+  // bills for the drinks only. Hand delivery is arranged by message, never in
+  // checkout (a ฿5,000 line item next to a ฿390 cart scared buyers off).
   const hasSubscription = recurringCount > 0;
   const hasOneTime = recurringCount < lineItems.length;
 
@@ -302,6 +416,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (source) metadata.source = source;
   if (utmContent) metadata.utmContent = utmContent;
   if (thai) metadata.locale = 'th';
+  // Lets the order reconciler recognise (and skip) QA traffic without guessing
+  // from the browser.
+  if (internal) metadata.isInternal = 'true';
   if (giftInfo?.isGift) {
     metadata.isGift = 'true';
     metadata.recipientEmail = giftInfo.recipientEmail ?? '';
@@ -348,16 +465,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   }
 
-  // Premium white-glove option: a GingerBros team member delivers the order by
-  // hand. Flat ฿5,000 regardless of order size, available on every one-time order.
-  shippingOptions.push({
-    shipping_rate_data: {
-      type: 'fixed_amount',
-      fixed_amount: { amount: HAND_DELIVERED_AMOUNT, currency: 'thb' },
-      display_name: thai ? 'จัดส่งถึงมือโดยทีม GingerBros' : 'Personally hand delivered',
-      delivery_estimate: { minimum: { unit: 'business_day', value: 2 }, maximum: { unit: 'business_day', value: 4 } },
-    },
-  });
+  // Standard and cold-chain only. Hand delivery used to sit here as a flat
+  // ฿5,000 third option, which read as a threat on a ฿390 cart; it is now
+  // arranged offline by message instead.
 
   // Auto-apply the returnable-box store credit when the shopper's email has a
   // balance. Capped to the product subtotal so none is wasted (coupons discount
@@ -439,10 +549,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // a promo code. The two are mutually exclusive in Stripe Checkout.
       ...(discounts ? { discounts } : { allow_promotion_codes: true }),
       // One-time orders: collect shipping via Stripe's shipping_options (not
-      // supported in subscription mode — see the hand-delivered line item above),
-      // always create a Customer for the self-service portal, and generate a
-      // hosted invoice + PDF receipt. Stripe handles all three automatically for
-      // recurring payments.
+      // supported in subscription mode), always create a Customer for the
+      // self-service portal, and generate a hosted invoice + PDF receipt.
+      // Stripe handles all three automatically for recurring payments.
       ...(mode === 'payment'
         ? {
             shipping_options: shippingOptions,
@@ -451,6 +560,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         : {}),
     });
+    // Remember the attempt before responding: a double tap or the click that
+    // consumes a prefetched session must find this session, not open another.
+    await writeAttempt(attemptKey, {
+      sessionId: session.id,
+      url: session.url ?? '',
+      createdAt: Date.now(),
+      prefetch: isPrefetch,
+    });
+    // A background pre-creation is not a checkout: it reports only the raw
+    // `checkout_session_created` below. The click that reuses it reports
+    // `checkout_session_ready` with reused:true, so one press counts once.
+    if (!isPrefetch) {
+      await captureServerEvent('checkout_session_ready', customerEmail || anonymousId(req), {
+        attempt_id: attemptId,
+        session_id: session.id,
+        mode,
+        value: (session.amount_total ?? 0) / 100,
+        currency: 'THB',
+        promo_code: metadata.promoCode || promoCodeInput || null,
+        source: source || null,
+        utm_content: utmContent || null,
+        reused: false,
+        from_prefetch: false,
+        is_internal: internal,
+      });
+    }
     await captureServerEvent('checkout_session_created', customerEmail || anonymousId(req), {
       ...cartProperties(analyticsItems),
       session_id: session.id,
@@ -460,14 +595,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       referral_code: referralCode || null,
       source: source || null,
       utm_content: utmContent || null,
-      delivery_method: deliveryMethod,
       has_gift: Boolean(giftInfo?.isGift),
       split_checkout: splitCheckout,
       is_prefetch: isPrefetch,
+      // Raw telemetry only — count checkouts from `checkout_session_ready`.
+      attempt_id: attemptId,
       // QA traffic (automated browsers, ?internal=1); excluded by the project's test-account filter.
-      ...(req.body?.internal === true ? { is_internal: true } : {}),
+      ...(internal ? { is_internal: true } : {}),
     });
-    res.status(200).json({ url: session.url });
+    res.status(200).json({ url: session.url, reused: false });
   } catch (err) {
     if (err instanceof CheckoutError) {
       res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });

@@ -8,7 +8,7 @@ import LineWidget from '@/components/LineWidget';
 import OrderOnLine from '@/components/OrderOnLine';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
-import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
+import { startCheckout } from '@/lib/checkout';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent, startSessionReplay } from '@/lib/posthog';
 import { useProductRenderWatchdog } from '@/lib/productWatchdog';
@@ -55,6 +55,8 @@ export default function ThaiProductPage() {
   const [deliveryEstimate, setDeliveryEstimate] = useState('');
   const [buyingNow, setBuyingNow] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
+  // The bar waits for a real scroll so it never sits on the first screen.
+  const [scrolledPast, setScrolledPast] = useState(false);
   const buyingRef = useRef(false);
   // Buy-now prefetch debounce (see onPressPrefetch). Declared here because
   // hooks cannot sit below the loading/not-found early returns.
@@ -132,7 +134,10 @@ export default function ThaiProductPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Sticky buy bar on phones once the main button is off screen.
+  // Sticky buy bar on phones once the main button is off screen — and only
+  // after the shopper has actually scrolled, so it never covers the first
+  // screen (the CTA starts below the fold, so the observer reports
+  // not-intersecting immediately).
   useEffect(() => {
     const el = ctaRef.current;
     if (!el || !('IntersectionObserver' in window)) return;
@@ -141,7 +146,13 @@ export default function ThaiProductPage() {
       { threshold: 0, rootMargin: '-1px 0px 0px 0px' },
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    const onScroll = () => setScrolledPast(window.scrollY > 160);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+    };
   }, [product?.id, loading]);
 
   if (loading && !product) {
@@ -332,18 +343,14 @@ export default function ThaiProductPage() {
     });
     try {
       const item = buildItem(price);
-      trackInitiateCheckout([item]);
-      const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
+      // The prefetch below is keyed by the same cart, so `startCheckout` reuses
+      // (and waits for) that session; it also reports the click exactly once.
+      const prefetched = buyNowSession.current?.key === buyNowKey;
       let url: string;
       try {
-        if (pending) {
-          url = await pending;
-          claimPrefetchedCheckout(url);
-        } else {
-          url = await startCheckout([item], { skipTracking: true });
-        }
+        url = await startCheckout([item], { fromPrefetch: prefetched || undefined });
       } catch {
-        url = await startCheckout([item], { skipTracking: true });
+        url = await startCheckout([item]);
       }
       window.location.href = url;
     } catch (err) {
@@ -378,7 +385,7 @@ export default function ThaiProductPage() {
       />
 
       <div className="bg-warm-white min-h-screen">
-        <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 sm:px-6 sm:pt-8 lg:py-14">
+        <div className="mx-auto max-w-6xl px-4 pb-28 pt-4 sm:px-6 sm:pt-8 lg:py-14 md:pb-8">
           <nav className="mb-6 hidden font-body text-sm text-earth sm:block" aria-label={t('Breadcrumb')}>
             <Link to="/" className="hover:text-rust">
               {t('Home')}
@@ -636,7 +643,7 @@ export default function ThaiProductPage() {
         </div>
       </div>
 
-      {showSticky && !out && price && (
+      {showSticky && scrolledPast && !out && price && (
         <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-soft-peach/50 bg-warm-white/95 px-4 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-xl md:hidden">
           <div className="mx-auto flex max-w-[1280px] items-center gap-3">
             <img

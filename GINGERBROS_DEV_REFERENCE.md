@@ -38,7 +38,7 @@ this table rots, the API does not.
 
 ### Delivery Fee Prices (Subscriptions only)
 
-**Standard delivery is free on every subscription plan**, so checkout adds no delivery line item — the line items are just the drink. `DELIVERY_PRICE` was removed from `api/_lib/handlers/checkout.ts`; only the premium hand-delivered upgrade still bills, as an inline recurring `price_data` line of ฿5,000.
+**Standard delivery is free on every subscription plan**, so checkout adds no delivery line item — the line items are just the drink. `DELIVERY_PRICE` was removed from `api/_lib/handlers/checkout.ts`, and the ฿5,000 hand-delivery upgrade was removed from checkout in Dec 2026 (it is arranged by message now; a ฿5,000 third shipping option next to a ฿390 cart was scaring buyers off).
 
 Unused ฿50 prices left active on the hidden `Delivery` product (`prod_Ukz7DypaSsM0mD`, `metadata.hidden: true`) so re-introducing a fee is one line of code rather than a Stripe console trip:
 
@@ -119,13 +119,12 @@ hidden:            "true"   ← Set to hide from catalog (e.g. delivery fees)
   subscription line when another plan is added, and the API still refuses a
   mixed-cadence cart with `400 code: MIXED_SUBSCRIPTION_INTERVALS`. Same-cadence
   multi-item carts (weekly fizz + weekly tea) are fine.
-- **COD not available for subscriptions** (`COD_SUBSCRIPTION`) and not for
-  hand-delivery of a subscription.
+- **COD not available for subscriptions** (`COD_SUBSCRIPTION`).
 - **Free shipping** at ฿500 subtotal (standard delivery).
 - **Standard delivery is free on subscriptions.** `SUBSCRIPTION_DELIVERY_FEE`
-  is `0` and no recurring delivery line is added. Only the premium
-  hand-delivered upgrade bills, as an inline recurring `price_data` line of
-  ฿5,000.
+  is `0` and no recurring delivery line is added.
+- **Hand delivery is not offered in checkout** — it is arranged by message.
+  A stale client that still sends `deliveryMethod` gets the normal cart.
 - **Cold-chain delivery** available when cart contains ginger fizz products (`ginger-fizz` or `ginger-fizz-6pack`)
 - **Gifts + subscriptions** are supported: `giftInfo` (recipient email/name/message)
   is accepted on either mode; the recipient gets the delivery email.

@@ -28,6 +28,25 @@ export interface Order {
    * has, which is what the review-request cron keys off.
    */
   reviewRequestedAt?: string | null;
+  /**
+   * Set when `reconcileOrders` found a settled Stripe session that the webhook
+   * never recorded and wrote the order from Stripe. Absent on every order the
+   * webhook delivered normally, so this is the flag that says "this record came
+   * from the safety net, not from Stripe's event".
+   */
+  recovered?: boolean;
+  recoveredAt?: string | null;
+  /**
+   * `'historical'` when a recovered order was written without its customer /
+   * seller emails and analytics, because a backfill of old sessions must not
+   * email anyone. Later runs with `applyEffects` can clear it.
+   */
+  effectsSkipped?: string | null;
+  /**
+   * Reserved: the Checkout Session exposes no distinct paid-at timestamp, so
+   * nothing writes this today. `createdAt` is when the record was written.
+   */
+  paidAt?: string | null;
 }
 
 /**

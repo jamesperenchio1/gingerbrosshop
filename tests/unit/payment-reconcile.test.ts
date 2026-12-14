@@ -6,8 +6,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
  * possible failure: a PromptPay order is charged but Stripe's
  * `async_payment_succeeded` webhook never arrives, so the order stays `unpaid`
  * and the shop never hears about it. These tests prove the cron asks Stripe,
- * fulfils a now-paid order exactly once, and leaves settled/pending orders
- * alone.
+ * fulfils a now-paid order exactly once through the shared paid-order path, and
+ * leaves settled/pending orders alone.
  */
 
 interface StoredOrder {
@@ -24,25 +24,26 @@ interface StripeSession {
 const m = vi.hoisted(() => ({
   getOrders: vi.fn(async (): Promise<StoredOrder[]> => []),
   saveOrder: vi.fn(async (order: StoredOrder) => order),
+  getOrderBySessionId: vi.fn(async (): Promise<StoredOrder | undefined> => undefined),
+  updateOrder: vi.fn(async (_id: string, patch: Record<string, unknown>) => patch),
   retrieve: vi.fn(async (_id: string): Promise<StripeSession> => ({ id: _id })),
-  fulfilPaidOrder: vi.fn(async (): Promise<string[]> => []),
-  buildOrder: vi.fn((session: StripeSession) => ({
-    sessionId: session.id,
-    status: session.payment_status,
-    customerEmail: 'buyer@example.com',
-    amountTotal: 14000,
+  processPaidSession: vi.fn(async (): Promise<{ order: unknown; failures: string[]; fulfilled: boolean }> => ({
+    order: { sessionId: 'cs_test_unpaid' },
+    failures: [],
+    fulfilled: true,
   })),
-  loadLineItems: vi.fn(async (): Promise<unknown[]> => []),
   reportCronProblem: vi.fn(),
 }));
 
 vi.mock('../../api/_lib/orders.js', () => ({
   getOrders: m.getOrders,
   saveOrder: m.saveOrder,
+  getOrderBySessionId: m.getOrderBySessionId,
+  updateOrder: m.updateOrder,
 }));
 
 vi.mock('../../api/_lib/stripe.js', () => ({
-  getStripe: () => ({ checkout: { sessions: { retrieve: m.retrieve } } }),
+  getStripe: () => ({ checkout: { sessions: { retrieve: m.retrieve, list: vi.fn() } } }),
 }));
 
 vi.mock('../../api/_lib/cron.js', () => ({
@@ -52,9 +53,7 @@ vi.mock('../../api/_lib/cron.js', () => ({
 
 vi.mock('../../api/_lib/fulfil.js', () => ({
   isSettled: (session: StripeSession) => session?.payment_status === 'paid',
-  buildOrder: m.buildOrder,
-  loadLineItems: m.loadLineItems,
-  fulfilPaidOrder: m.fulfilPaidOrder,
+  processPaidSession: m.processPaidSession,
 }));
 
 import handler from '../../api/_lib/handlers/payment-reconcile.js';
@@ -96,7 +95,11 @@ describe('payment-reconcile cron', () => {
     vi.clearAllMocks();
     process.env.STRIPE_SECRET_KEY = 'sk_test_x';
     m.getOrders.mockResolvedValue([unpaidOrder, paidOrder]);
-    m.fulfilPaidOrder.mockResolvedValue([]);
+    m.processPaidSession.mockResolvedValue({
+      order: { sessionId: 'cs_test_unpaid' },
+      failures: [],
+      fulfilled: true,
+    });
   });
 
   it('fulfils an order Stripe now reports as paid', async () => {
@@ -104,8 +107,12 @@ describe('payment-reconcile cron', () => {
     const res = await run();
 
     expect(m.retrieve).toHaveBeenCalledWith('cs_test_unpaid');
-    expect(m.saveOrder).toHaveBeenCalledTimes(1);
-    expect(m.fulfilPaidOrder).toHaveBeenCalledTimes(1);
+    expect(m.processPaidSession).toHaveBeenCalledTimes(1);
+    expect(m.processPaidSession).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ id: 'cs_test_unpaid' }),
+      { trigger: 'reconcile' },
+    );
     expect(res.statusCode).toBe(200);
     expect(res._json).toMatchObject({ checked: 1, settled: 1 });
   });
@@ -114,8 +121,7 @@ describe('payment-reconcile cron', () => {
     m.retrieve.mockResolvedValue({ id: 'cs_test_unpaid', payment_status: 'unpaid' });
     const res = await run();
 
-    expect(m.saveOrder).not.toHaveBeenCalled();
-    expect(m.fulfilPaidOrder).not.toHaveBeenCalled();
+    expect(m.processPaidSession).not.toHaveBeenCalled();
     expect(res._json).toMatchObject({ checked: 1, settled: 0 });
   });
 
@@ -127,12 +133,16 @@ describe('payment-reconcile cron', () => {
 
     expect(m.retrieve).toHaveBeenCalledTimes(1);
     expect(m.retrieve).toHaveBeenCalledWith('cs_test_unpaid');
-    expect(m.fulfilPaidOrder).not.toHaveBeenCalled();
+    expect(m.processPaidSession).not.toHaveBeenCalled();
   });
 
   it('reports a fulfilment failure and returns 500 so the next run retries', async () => {
     m.retrieve.mockResolvedValue({ id: 'cs_test_unpaid', payment_status: 'paid' });
-    m.fulfilPaidOrder.mockResolvedValue(['sellerNotification']);
+    m.processPaidSession.mockResolvedValue({
+      order: { sessionId: 'cs_test_unpaid' },
+      failures: ['sellerNotification'],
+      fulfilled: false,
+    });
     const res = await run();
 
     expect(res.statusCode).toBe(500);

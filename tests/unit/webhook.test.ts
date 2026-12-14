@@ -6,8 +6,13 @@ const m = vi.hoisted(() => {
   // A real-ish claim store: the first call for a key wins, later calls lose.
   // That is what makes a duplicate Stripe delivery observable in these tests.
   const claimed = new Set<string>();
+  // The durable effect record (`effect:<id>:<name>`), same shape effects.ts
+  // keeps in Redis. A key present here means that effect already happened and
+  // must not run again — including on a replay long after the claim expired.
+  const effects = new Map<string, string>();
   return {
     claimed,
+    effects,
     claimOnce: vi.fn(async (key: string) => {
       if (claimed.has(key)) return false;
       claimed.add(key);
@@ -16,6 +21,17 @@ const m = vi.hoisted(() => {
     releaseClaim: vi.fn(async (key: string) => {
       claimed.delete(key);
     }),
+    hasEffect: vi.fn(async (id: string, effect: string) => effects.has(`${id}:${effect}`)),
+    markEffect: vi.fn(async (id: string, effect: string) => {
+      effects.set(`${id}:${effect}`, new Date().toISOString());
+    }),
+    getEffects: vi.fn(async (id: string) =>
+      Object.fromEntries(
+        [...effects]
+          .filter(([key]) => key.startsWith(`${id}:`))
+          .map(([key, value]) => [key.slice(id.length + 1), value]),
+      ),
+    ),
     saveOrder: vi.fn(async (order: unknown) => order),
     recordSamplePayment: vi.fn(async (args: unknown) => args),
     markCartRecovered: vi.fn(async () => {}),
@@ -35,6 +51,12 @@ const m = vi.hoisted(() => {
 vi.mock('../../api/_lib/idempotency.js', () => ({
   claimOnce: m.claimOnce,
   releaseClaim: m.releaseClaim,
+}));
+
+vi.mock('../../api/_lib/effects.js', () => ({
+  hasEffect: m.hasEffect,
+  markEffect: m.markEffect,
+  getEffects: m.getEffects,
 }));
 
 vi.mock('../../api/_lib/orders.js', () => ({
@@ -207,6 +229,10 @@ async function deliver(type: string, object: Record<string, unknown>) {
 
 beforeEach(() => {
   m.claimed.clear();
+  m.effects.clear();
+  m.hasEffect.mockClear();
+  m.markEffect.mockClear();
+  m.getEffects.mockClear();
   m.constructEvent.mockReset();
   m.saveOrder.mockClear();
   m.sendOrQueue.mockClear();
@@ -362,7 +388,101 @@ describe('webhook handler', () => {
       expect.objectContaining({ order_id: 'cs_test_123' }),
     );
   });
+
+  it('stores the session totals and items, and records each effect once', async () => {
+    const res = await deliver('checkout.session.completed', session());
+
+    expect(res.statusCode).toBe(200);
+    expect(m.saveOrder).toHaveBeenCalledOnce();
+    const saved = m.saveOrder.mock.calls[0][0] as Record<string, unknown>;
+    expect(saved).toMatchObject({
+      sessionId: 'cs_test_123',
+      amountTotal: 14000,
+      currency: 'THB',
+      status: 'paid',
+      items: [{ description: 'Ginger Fizz', quantity: 1, amountTotal: 14000 }],
+    });
+    // The durable marks are what stop a replay from repeating any of this.
+    expect(m.getEffects('cs_test_123')).resolves.toMatchObject({
+      purchase: expect.any(String),
+      seller_notified: expect.any(String),
+      meta_capi: expect.any(String),
+    });
+  });
+
+  it('does not repeat a recorded effect when Stripe redelivers the same event', async () => {
+    await deliver('checkout.session.completed', session());
+    const second = await deliver('checkout.session.completed', session());
+
+    expect(second.statusCode).toBe(200);
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    // `purchase` is recorded, so the replay sends no second analytics event.
+    expect(purchaseCaptures()).toHaveLength(1);
+    expect(m.hasEffect).toHaveBeenCalledWith('cs_test_123', 'purchase');
+  });
+
+  it('keeps the effects that already succeeded when a retry follows a partial failure', async () => {
+    m.sendOrQueue.mockResolvedValueOnce('lost');
+    const first = await deliver('checkout.session.completed', session());
+    expect(first.statusCode).toBe(500);
+
+    const retry = await deliver('checkout.session.completed', session());
+    expect(retry.statusCode).toBe(200);
+
+    // Analytics succeeded on the first attempt and is not sent twice; the
+    // seller notification failed, so that is the only thing retried.
+    expect(purchaseCaptures()).toHaveLength(1);
+    expect(m.sendOrQueue).toHaveBeenCalledTimes(2);
+    expect(m.getEffects('cs_test_123')).resolves.toMatchObject({ seller_notified: expect.any(String) });
+  });
+
+  it('treats a PromptPay sale as pending until async_payment_succeeded, then fulfils it once', async () => {
+    // What PromptPay looks like: `completed` arrives with the money still in
+    // flight, and only `async_payment_succeeded` reports it settled.
+    const pending = await deliver(
+      'checkout.session.completed',
+      session({ payment_status: 'unpaid', payment_method_types: ['promptpay'] }),
+    );
+    expect(pending.statusCode).toBe(200);
+    expect(pending._json).toMatchObject({ fulfilled: false });
+    expect(m.sendOrQueue).not.toHaveBeenCalled();
+    expect(purchaseCaptures()).toHaveLength(0);
+
+    const paid = await deliver(
+      'checkout.session.async_payment_succeeded',
+      session({ payment_status: 'paid', payment_method_types: ['promptpay'] }),
+    );
+    expect(paid.statusCode).toBe(200);
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(purchaseCaptures()).toHaveLength(1);
+
+    // Stripe can deliver the settled event more than once; nothing is added.
+    const duplicate = await deliver(
+      'checkout.session.async_payment_succeeded',
+      session({ payment_status: 'paid', payment_method_types: ['promptpay'] }),
+    );
+    expect(duplicate.statusCode).toBe(200);
+    expect(m.sendOrQueue).toHaveBeenCalledOnce();
+    expect(purchaseCaptures()).toHaveLength(1);
+    // One record either way: each delivery merges onto the same session key.
+    const sessionIds = new Set(m.saveOrder.mock.calls.map(([order]) => (order as Record<string, unknown>).sessionId));
+    expect(sessionIds.size).toBe(1);
+  });
+
+  it('acknowledges an event type it does not handle instead of failing the delivery', async () => {
+    const res = await deliver('invoice.paid', { id: 'in_test_1' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ received: true });
+    expect(m.saveOrder).not.toHaveBeenCalled();
+    expect(m.captureServerEvent).not.toHaveBeenCalled();
+  });
 });
+
+/** Every server-side `purchase` capture made so far. */
+function purchaseCaptures(): unknown[][] {
+  return m.captureServerEvent.mock.calls.filter(([event]) => event === 'purchase');
+}
 
 describe('sample delivery payment', () => {
   const paidSession = () =>

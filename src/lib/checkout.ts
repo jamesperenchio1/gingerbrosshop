@@ -3,7 +3,7 @@ import type { CartItem } from '@/types/cart';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { getStoredSource, getStoredUtmContent } from '@/lib/source';
 import { captureEvent, isInternalVisitor } from '@/lib/posthog';
-import { postJson } from '@/lib/http';
+import { ApiError, postJson } from '@/lib/http';
 import { localeFromPath } from '@/lib/locale';
 
 // Set right before redirecting to the first (one-time) leg of a split checkout.
@@ -27,12 +27,6 @@ export function getGiftInfo(items: CartItem[]) {
 }
 
 export const REFERRAL_CODE_STORAGE_KEY = 'gbros-referral-code';
-
-/** Delivery method chosen in the cart. Only used for subscriptions — one-time
- *  orders pick their shipping rate on Stripe's own checkout page. */
-export type DeliveryMethod = 'standard' | 'hand-delivered';
-
-export const DELIVERY_METHOD_STORAGE_KEY = 'gbros-delivery-method';
 
 /**
  * Orders whose confirmation page has already been processed on this device.
@@ -91,40 +85,204 @@ export function trackInitiateCheckout(items: CartItem[]): void {
   });
 }
 
+/**
+ * The parts of a cart that must mint a new checkout attempt when they change:
+ * which price (plan), how many, and the gift dedication that a background
+ * session bakes into Stripe metadata.
+ */
+export function checkoutAttemptParts(items: CartItem[]): string[] {
+  return items.map((item) =>
+    [
+      item.priceId ?? item.id,
+      item.quantity,
+      item.isGift ? [item.recipientEmail ?? '', item.recipientName ?? '', item.giftMessage ?? ''].join(':') : '',
+    ].join(':'),
+  );
+}
+
+/**
+ * Identity of one checkout attempt, as a stable id.
+ *
+ * FNV-1a (32-bit) over the parts, hex-encoded: the same cart, plan and contact
+ * details hash to the same id on every render and after a reload, so a
+ * background prefetch, the click that consumes it, a double tap and a
+ * reload-retry all resolve to one Stripe Checkout Session. A real change
+ * (another pack, plan, email, delivery or note) deliberately produces a new id
+ * and therefore a new session.
+ *
+ * Not `crypto.randomUUID()`: a random id would make every reload look like a
+ * brand-new attempt. That is the duplicate-session bug this replaces — on 12 Dec
+ * one shopper created six ฿780 sessions in 2.5 minutes, and the alert read them
+ * as six separate checkouts.
+ */
+export function checkoutAttemptId(parts: Array<string | number | null | undefined>): string {
+  // A separator no cart field contains, so ["ab", "c"] and ["a", "bc"] differ.
+  const input = parts.map((part) => String(part ?? '')).join('\u001f');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `att_${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+/**
+ * A background session older than this is no longer worth reusing: the API has
+ * forgotten the attempt (30-minute key) and Stripe's page may have gone stale,
+ * so clicking through it rebuilds one instead.
+ */
+export const PREFETCH_MAX_AGE_MS = 45 * 60 * 1000;
+
+export function isFreshPrefetch(createdAt: number, now: number = Date.now()): boolean {
+  return now - createdAt < PREFETCH_MAX_AGE_MS;
+}
+
+/**
+ * Automated browsers (Playwright, SEO crawlers) never buy. A background
+ * session per interaction only inflates the session count, which is how QA
+ * traffic got read as shopper checkouts.
+ */
+export function canPrefetchCheckout(): boolean {
+  return typeof navigator === 'undefined' || !navigator.webdriver;
+}
+
+/**
+ * The last request for each attempt id. A second press shares it outright; a
+ * press that consumes a background prefetch waits for that request to land and
+ * then sends its own, so only one request is ever on the wire for an attempt and
+ * the server records exactly one human click per attempt.
+ */
+const inFlight = new Map<string, { promise: Promise<string>; prefetch: boolean }>();
+
+/**
+ * Attempts already reported as `checkout_attempted` in this page load, so two
+ * rapid calls with the same id count once. A retry after an error keeps its
+ * attempt id on purpose, so it stays part of the same attempt.
+ */
+const reportedAttempts = new Set<string>();
+const REPORTED_ATTEMPTS_MAX = 100;
+
+export interface StartCheckoutOptions {
+  email?: string;
+  referralCode?: string;
+  orderNote?: string;
+  /**
+   * First (one-time) leg of a mixed cart: the API appends
+   * `pending_subscription=1` to the success URL so the success page knows a
+   * subscription checkout still has to run, even if the shopper is handed off
+   * to a different browser.
+   */
+  splitCheckout?: boolean;
+  /**
+   * Background session pre-creation: nobody has pressed pay yet, so this must
+   * not be reported as an attempt (and must not mark the attempt as reported).
+   */
+  prefetch?: boolean;
+  /** Stable identity for this attempt. Derived from the cart when omitted. */
+  attemptId?: string;
+  /** This click is finishing a session that was pre-created in the background. */
+  fromPrefetch?: boolean;
+}
+
+/** The attempt id a caller gets when it doesn't derive its own. */
+function derivedAttemptId(items: CartItem[], options?: StartCheckoutOptions): string {
+  return checkoutAttemptId([
+    'checkout',
+    ...checkoutAttemptParts(items),
+    options?.email?.trim().toLowerCase() ?? '',
+    options?.referralCode?.trim() ?? '',
+    options?.orderNote?.trim() ?? '',
+  ]);
+}
+
+/**
+ * `checkout_attempted` is the honest "a human pressed pay" milestone: once per
+ * attempt id, never for a background prefetch. `checkout_started` (and the Meta
+ * pixel) fire from this same call site so the old metric keeps working without
+ * ever double-counting a click.
+ */
+function trackCheckoutAttempt(
+  items: CartItem[],
+  attemptId: string,
+  opts: { prefetch?: boolean; fromPrefetch?: boolean; pathname: string },
+): void {
+  if (opts.prefetch) return;
+  if (reportedAttempts.has(attemptId)) return;
+  reportedAttempts.add(attemptId);
+  if (reportedAttempts.size > REPORTED_ATTEMPTS_MAX) {
+    const oldest = reportedAttempts.values().next().value;
+    if (oldest) reportedAttempts.delete(oldest);
+  }
+
+  const hasSubscription = items.some((item) => item.isSubscription);
+  const hasOneTime = items.some((item) => !item.isSubscription);
+  captureEvent('checkout_attempted', {
+    attempt_id: attemptId,
+    value: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    currency: 'THB',
+    item_count: items.reduce((sum, item) => sum + item.quantity, 0),
+    has_subscription: hasSubscription,
+    has_mixed_cart: hasSubscription && hasOneTime,
+    from_prefetch: !!opts.fromPrefetch,
+    pathname: opts.pathname,
+    source: getStoredSource() ?? null,
+    utm_content: getStoredUtmContent() ?? null,
+  });
+  trackInitiateCheckout(items);
+}
+
+/**
+ * Post one checkout attempt. A 409 SESSION_CLOSED means the session behind this
+ * attempt was paid or expired between the prefetch and the click; the server
+ * has already dropped its attempt key, so one retry with the same id builds a
+ * fresh session instead of stranding the shopper.
+ */
+async function postCheckout(body: Record<string, unknown>): Promise<{ url?: string }> {
+  try {
+    return await postJson<{ url?: string }>('/api/checkout', body);
+  } catch (err) {
+    if (err instanceof ApiError && (err.code === 'SESSION_CLOSED' || err.status === 409)) {
+      return await postJson<{ url?: string }>('/api/checkout', body);
+    }
+    throw err;
+  }
+}
+
 export async function startCheckout(
   items: CartItem[],
-  options?: {
-    email?: string;
-    referralCode?: string;
-    orderNote?: string;
-    deliveryMethod?: DeliveryMethod;
-    /**
-     * First (one-time) leg of a mixed cart: the API appends
-     * `pending_subscription=1` to the success URL so the success page knows a
-     * subscription checkout still has to run, even if the shopper is handed off
-     * to a different browser.
-     */
-    splitCheckout?: boolean;
-    /** Background session pre-creation: the shopper hasn't clicked checkout yet, so don't report InitiateCheckout. */
-    prefetch?: boolean;
-    /** The caller already reported InitiateCheckout for this click. */
-    skipTracking?: boolean;
-  },
+  options?: StartCheckoutOptions,
 ): Promise<string> {
-  if (!options?.prefetch && !options?.skipTracking) trackInitiateCheckout(items);
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const attemptId = options?.attemptId ?? derivedAttemptId(items, options);
 
-  const data = await postJson<{ url?: string }>('/api/checkout', {
+  trackCheckoutAttempt(items, attemptId, {
+    prefetch: options?.prefetch,
+    fromPrefetch: options?.fromPrefetch,
+    pathname: path,
+  });
+
+  // The prefetch for this attempt may still be on the wire. A second press of
+  // the same button shares that request; the click that consumes a background
+  // session waits for it, then posts its own so the server can record the click.
+  const pending = inFlight.get(attemptId);
+  if (pending) {
+    if (!pending.prefetch || options?.prefetch) return pending.promise;
+    await pending.promise.catch(() => undefined);
+  }
+
+  const entry = { prefetch: options?.prefetch === true, promise: Promise.resolve('') as Promise<string> };
+  entry.promise = postCheckout({
     items: items.map((i) => ({ priceId: i.priceId ?? i.id, quantity: i.quantity, productId: i.productId })),
     giftInfo: getGiftInfo(items),
     email: options?.email?.trim() || undefined,
     referralCode: options?.referralCode?.trim() || undefined,
     orderNote: options?.orderNote?.trim() || undefined,
-    deliveryMethod: options?.deliveryMethod,
     splitCheckout: options?.splitCheckout || undefined,
     // Tells the API this session is a background pre-creation, so its
     // `checkout_session_created` event can be excluded from checkout funnels.
     prefetch: options?.prefetch || undefined,
+    // The unit of idempotency, and the unit of the checkout metric.
+    attemptId,
     promoCode: getStoredPromo() ?? undefined,
     // Thai pages get Stripe's page in Thai, and "back" returns to this page.
     locale: localeFromPath(path),
@@ -133,28 +291,15 @@ export async function startCheckout(
     utmContent: getStoredUtmContent(),
     // Our own QA traffic: lets the server tag its checkout event as internal.
     internal: isInternalVisitor() || undefined,
-  });
+  })
+    .then((data) => {
+      if (!data?.url) throw new Error('Checkout is unavailable right now. Please try again.');
+      return data.url;
+    })
+    .finally(() => {
+      if (inFlight.get(attemptId) === entry) inFlight.delete(attemptId);
+    });
 
-  if (!data?.url) throw new Error('Checkout is unavailable right now. Please try again.');
-  return data.url;
-}
-
-/**
- * The shopper clicked and is being sent to a session that was created in the
- * background (reported with is_prefetch:true). Tell the API so the checkout is
- * counted as a real one. Fire and forget: it must never delay the redirect.
- */
-export function claimPrefetchedCheckout(url: string): void {
-  const id = url.match(/cs_(?:live|test)_[A-Za-z0-9]+/)?.[0];
-  if (!id) return;
-  try {
-    void fetch('/api/checkout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ claimSession: id, internal: isInternalVisitor() || undefined }),
-      keepalive: true,
-    }).catch(() => {});
-  } catch {
-    // analytics only
-  }
+  inFlight.set(attemptId, entry);
+  return entry.promise;
 }

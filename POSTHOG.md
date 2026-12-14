@@ -92,12 +92,13 @@ twins of server events — PostHog will show duplicates.
 | `cart_shared` | `CartDrawer.tsx` | `item_count`, `shared_cart_id` |
 | `shared_cart_opened` | `App.tsx` CartLinkLoader | `shared_cart_id`, `item_count` |
 | `cart_note_added` | `CartDrawer.tsx` | `length` (first non-empty only) |
-| `delivery_method_selected` | `CartDrawer.tsx` | `delivery_method` |
+| ~~`delivery_method_selected`~~ | `CartDrawer.tsx` | Removed Dec 2026 — hand delivery left checkout |
 | `referral_code_entered` | `CartDrawer.tsx` | `referral_code` |
 | `referral_link_visited` | `App.tsx` ReferralCapture | `referral_code` |
 | `referral_card_viewed` | `components/ReferralCard.tsx` | `referral_code`, `credit_baht`, `referrals` |
 | `referral_share_clicked` | `components/ReferralCard.tsx` | `method` (`copy_code`/`copy_link`), `referral_code` |
-| `checkout_started` | `lib/checkout.ts` | `product_ids`, `contents`, `num_items`, `value`, `has_subscription`, `is_gift` |
+| `checkout_attempted` | `lib/checkout.ts` | `attempt_id`, `value`, `currency` (`THB`), `item_count`, `has_subscription`, `has_mixed_cart`, `from_prefetch`, `pathname`, `source`, `utm_content` |
+| `checkout_started` | `lib/checkout.ts` | `product_ids`, `contents`, `num_items`, `value`, `has_subscription`, `is_gift` (legacy twin of `checkout_attempted`, fired from the same call site) |
 | `purchase` | `pages/OrderSuccess.tsx` | `$insert_id`, `order_id`, `session_id`, `revenue`, `currency`, `contents` |
 | `subscription_started` | `pages/OrderSuccess.tsx` | `$insert_id`, `subscription_id`, `revenue`, `currency` |
 | `promo_notice_viewed` | `components/PromoNotice.tsx` | `promo_code`, `percent_off`, `amount_off` |
@@ -123,7 +124,8 @@ and link-page signups.
 
 | Event | Handler | Distinct id | Key properties |
 |---|---|---|---|
-| `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | `session_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `delivery_method`, `contents`, `value`, `has_gift`, `has_subscription`, `split_checkout`, `is_prefetch` |
+| `checkout_session_ready` | `handlers/checkout.ts` | email, else hashed IP | `attempt_id`, `session_id`, `mode`, `value`, `currency` (`THB`), `promo_code`, `source`, `utm_content`, `reused`, `from_prefetch`, `is_internal` |
+| `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | **Raw telemetry, not a checkout count.** `session_id`, `attempt_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `contents`, `value`, `has_gift`, `has_subscription`, `split_checkout`, `is_prefetch` |
 | `purchase` | `api/webhook.ts` (Stripe) | email, else `session:<id>` | `$insert_id "<session>-purchase"`, `order_id`, `revenue`, `currency`, `contents`, `mode`, `is_subscription`, `is_gift` |
 | `subscription_created` | `api/webhook.ts` | same | `$insert_id "<session>-subscription"`, `subscription_id`, `revenue`, `currency` |
 | `newsletter_subscribed` | `handlers/subscribe.ts` | email | `verification_required` |
@@ -144,6 +146,30 @@ They only deduplicate if the two share a `distinct_id` as well, which is why
 `OrderSuccess` calls `identifyUser(email ?? 'session:<id>')` before capturing —
 `api/_lib/fulfil.ts` uses exactly that same fallback.
 
+### Checkout milestones and attempt ids
+
+A checkout **attempt** is one press of pay. The client derives `attempt_id` from
+the cart (items, plan, quantity, gift, email, delivery, note) with FNV-1a
+(`att_` + 8 hex chars, `checkoutAttemptId()` in `lib/checkout.ts`): the same cart
+hashes to the same id on every render, after a reload and across a prefetch, a
+click and a retry, so the API can hand back the one Stripe session it already
+created instead of opening another (`attempt:<id>` in Redis, 30 min).
+
+Three milestones, in order:
+
+| Milestone | Where | Means |
+|---|---|---|
+| `checkout_attempted` | client | a human pressed pay. Fires **once per `attempt_id`** (a module-level Set stops a double tap counting twice) and **never for a prefetch**. `from_prefetch` = this press is consuming a session the button prepared on pointer-down. |
+| `checkout_session_ready` | server | the API has a session for this attempt and is sending the shopper to it. `reused: true` = the session already existed (the click that followed a prefetch, a retry, a reload). `from_prefetch` = that session was created in the background. |
+| `purchase` | webhook (+ client) | money. Unchanged. |
+
+Count a funnel on `attempt_id` (PostHog: aggregate by unique `attempt_id`), or
+filter `reused = false` / `from_prefetch = false` when you want only the Stripe
+sessions created by a real press. `checkout_session_created` is raw telemetry
+(it still carries `is_prefetch`) and must not be used as the checkout metric:
+background pre-creations never emit `checkout_session_ready`, which is why the
+12 Dec "six checkouts, zero buys" reading cannot happen again.
+
 ## Noise, hostnames and volume
 
 - `src/lib/posthog.ts` only initialises on `gingerbrosshop.com` /
@@ -159,12 +185,12 @@ They only deduplicate if the two share a `distinct_id` as well, which is why
   those patterns server-side.
 - Conversations is **off** in project settings: the widget was never enabled,
   and it cost a `$conversations_loaded` event on every pageload.
-- The cart drawer pre-creates a Stripe session in the background so the
-  redirect is instant. Those events carry `is_prefetch: true` — filter them out
-  of conversion funnels (UI in `CartDrawer.tsx`, flag threaded through
-  `lib/checkout.ts` into `handlers/checkout.ts`). The prefetch effect also
-  skips `navigator.webdriver`, waits 2s, and holds off while an input inside the
-  drawer is focused.
+- The pay button starts the checkout session on **pointer down** (and touch
+  start), so the round trip overlaps the tap; opening the drawer or hovering the
+  button creates nothing. Those background sessions carry `is_prefetch: true` on
+  `checkout_session_created` and never emit `checkout_session_ready`. The
+  prefetch skips `navigator.webdriver` — automated browsers never buy, and a
+  session per interaction was how QA traffic got read as shopper checkouts.
 
   Always filter: in the two weeks to 2026-12-10, 79 of the 91
   `checkout_session_created` events were prefetches (43 carried no flag at all).
@@ -172,18 +198,18 @@ They only deduplicate if the two share a `distinct_id` as well, which is why
 
 ## Useful insights to create
 
-- Funnel: `product_viewed` → `add_to_cart` → `checkout_started` → `purchase`
+- Funnel: `product_viewed` → `add_to_cart` → `checkout_attempted` → `purchase`
+  (unique on `attempt_id`). `checkout_started` still works for older dashboards.
 - Subscription funnel: `add_to_cart` filtered to `is_subscription: true` →
-  `checkout_session_created` (`mode: subscription`, `is_prefetch` false) →
-  `subscription_created`. A mixed cart pays in two sessions, so a
-  `checkout_session_created` with `split_checkout: true` is the one-time leg —
-  do not read it as the whole order.
-  (break down by `product_id`, `source`, `referral_code`).
+  `checkout_session_ready` (`mode: subscription`) → `subscription_created`. A
+  mixed cart pays in two sessions, so a `checkout_session_ready` from the
+  one-time leg is not the whole order.
+  (break down by `mode`, `source`, `referral_code`).
 - Revenue trend from `purchase` (`revenue` property), split by
   `is_subscription`.
-- Subscription funnel: `checkout_session_created` → `subscription_created`.
-- Cart abandonment: `checkout_started` in session minus `purchase`.
-- Channel performance: `source` on checkout/purchase vs `referral_code`.
+- Cart abandonment: `checkout_attempted` in session minus `purchase` — and do
+  not bound it above, or a healthy day trips it.
+- Channel performance: `source` on `checkout_attempted` / `purchase` vs `referral_code`.
 - Content: `article_viewed` → `add_to_cart` on sessions that read a guide.
 
 ## Data warehouse (Stripe, Resend, Upstash, Vercel)

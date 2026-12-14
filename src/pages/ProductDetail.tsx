@@ -11,7 +11,7 @@ import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
-import { startCheckout, claimPrefetchedCheckout, trackInitiateCheckout } from '@/lib/checkout';
+import { startCheckout } from '@/lib/checkout';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
 import { useProductRenderWatchdog } from '@/lib/productWatchdog';
@@ -528,19 +528,15 @@ export default function ProductDetail() {
     });
     try {
       const item = buildItem();
-      trackInitiateCheckout([item]);
-      const pending = buyNowSession.current?.key === buyNowKey ? buyNowSession.current.promise : null;
+      // The prefetch below is keyed by the same cart, so `startCheckout` reuses
+      // (and waits for) that session; it also reports the click exactly once.
+      const prefetched = buyNowSession.current?.key === buyNowKey;
       let url: string;
       try {
-        if (pending) {
-          url = await pending;
-          claimPrefetchedCheckout(url);
-        } else {
-          url = await startCheckout([item], { skipTracking: true });
-        }
+        url = await startCheckout([item], { fromPrefetch: prefetched || undefined });
       } catch {
         // The early attempt failed (e.g. rate limited): try once more for real.
-        url = await startCheckout([item], { skipTracking: true });
+        url = await startCheckout([item]);
       }
       window.location.href = url;
     } catch (err) {
@@ -635,7 +631,7 @@ export default function ProductDetail() {
         jsonLd={[productJsonLd, breadcrumbJsonLd]}
       />
 
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-20 sm:pt-24 md:pt-28 pb-[calc(3rem_+_env(safe-area-inset-bottom,0px))] md:pb-16">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-20 sm:pt-24 md:pt-28 pb-[calc(6.5rem_+_env(safe-area-inset-bottom,0px))] md:pb-16">
 
         {/* ── Hero: Gallery + Info ── */}
         <div ref={galleryScopeRef} className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16">
@@ -799,10 +795,10 @@ export default function ProductDetail() {
             {/* ── Quantity + Add to Cart ── */}
             <div ref={atcRef} className="mb-8">
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                <div className="flex items-center gap-2 border-2 border-soft-peach rounded-full py-1.5 px-3">
-                  <button onClick={() => setQuantity(Math.max(1, quantity - 1))} aria-label="Decrease quantity" className="text-earth hover:text-deep-brown transition-colors p-2"><MinusIcon /></button>
+                <div className="flex items-center gap-1 border-2 border-soft-peach rounded-full py-1 px-2">
+                  <button onClick={() => setQuantity(Math.max(1, quantity - 1))} disabled={quantity <= 1} aria-label="Decrease quantity" className="flex h-9 w-9 items-center justify-center rounded-full text-earth hover:text-deep-brown transition-colors disabled:text-earth/40"><MinusIcon /></button>
                   <span className="font-body font-medium text-earth min-w-[24px] text-center">{quantity}</span>
-                  <button onClick={() => setQuantity(Math.min(24, quantity + 1))} aria-label="Increase quantity" className="text-earth hover:text-deep-brown transition-colors p-2"><PlusIcon /></button>
+                  <button onClick={() => setQuantity(Math.min(24, quantity + 1))} disabled={quantity >= 24} aria-label="Increase quantity" className="flex h-9 w-9 items-center justify-center rounded-full text-earth hover:text-deep-brown transition-colors disabled:text-earth/40"><PlusIcon /></button>
                 </div>
                 <button
                   onClick={handleAdd}
@@ -1121,10 +1117,11 @@ export default function ProductDetail() {
             <div className="flex items-center gap-3 max-w-[1280px] mx-auto">
               <img src={thumbUrl(heroName ?? product.id, product.images[0] ?? '')} alt="" loading="lazy" decoding="async" className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5" />
               <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold text-deep-brown">{product.name}</span>
-              <div className="flex items-center gap-3 border-2 border-soft-peach rounded-full py-2 px-3 flex-shrink-0">
+              <div className="flex items-center gap-1 border-2 border-soft-peach rounded-full py-1 px-2 flex-shrink-0">
                 <button
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  className="text-earth hover:text-deep-brown transition-colors"
+                  disabled={quantity <= 1}
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-earth hover:text-deep-brown transition-colors disabled:text-earth/40"
                   aria-label="Decrease quantity"
                 >
                   <MinusIcon className="w-4 h-4" />
@@ -1132,7 +1129,8 @@ export default function ProductDetail() {
                 <span className="font-body font-medium text-earth min-w-[20px] text-center text-sm">{quantity}</span>
                 <button
                   onClick={() => setQuantity(Math.min(24, quantity + 1))}
-                  className="text-earth hover:text-deep-brown transition-colors"
+                  disabled={quantity >= 24}
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-earth hover:text-deep-brown transition-colors disabled:text-earth/40"
                   aria-label="Increase quantity"
                 >
                   <PlusIcon className="w-4 h-4" />

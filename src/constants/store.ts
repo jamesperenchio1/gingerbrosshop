@@ -19,16 +19,9 @@ export const CURRENCY_SYMBOL = '฿';
  * Standard delivery on subscription plans is free — the per-delivery fee was
  * dropped so the subscription price is the price the shopper sees. Keep this at
  * 0 (rather than deleting the idea) so the cart and the product page agree with
- * `api/_lib/handlers/checkout.ts`, which now adds no delivery line item unless
- * the shopper picks the hand-delivered upgrade.
+ * `api/_lib/handlers/checkout.ts`, which adds no delivery line item at all.
  */
 export const SUBSCRIPTION_DELIVERY_FEE = 0;
-
-/**
- * Hand-delivered option, charged in full on every order. Mirrors
- * `HAND_DELIVERED_AMOUNT` in `api/_lib/handlers/checkout.ts` (satang there).
- */
-export const HAND_DELIVERED_FEE = 5000;
 
 /**
  * Delivery estimate rules.

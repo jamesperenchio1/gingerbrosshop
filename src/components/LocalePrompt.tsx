@@ -89,10 +89,12 @@ export default function LocalePrompt() {
       aria-label={COPY.title}
       // Above the back-to-top button on phones (it sits 5.5rem up and is
       // 2.75rem tall), clear of the LINE button, and a centred card on desktop
-      // where there is room for one.
-      className="fixed bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-40 md:bottom-6 md:left-1/2 md:right-auto md:w-[26rem] md:-translate-x-1/2"
+      // where there is room for one. The wrapper is click-through so the card
+      // only ever blocks the pixels it actually covers — it used to swallow
+      // taps aimed at the buy button underneath it.
+      className="pointer-events-none fixed bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] left-4 right-4 z-40 md:bottom-6 md:left-1/2 md:right-auto md:w-[26rem] md:-translate-x-1/2"
     >
-      <div className="flex items-start gap-3 rounded-2xl border border-soft-peach bg-warm-white p-3.5 shadow-card">
+      <div className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-soft-peach bg-warm-white p-3.5 shadow-card">
         <span
           aria-hidden="true"
           className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-deep-brown font-body text-[11px] font-bold uppercase tracking-[0.06em] text-cream"

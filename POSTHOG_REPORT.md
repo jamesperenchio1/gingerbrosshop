@@ -122,7 +122,7 @@ SKU-level demand and the choices made on the product page.
 | View → cart rate by product | The cleanest per-SKU conversion measure. |
 | One-time vs subscription option mix | Whether the subscription price is being seen and chosen. |
 | Buy-now clicks | Shortcut adoption. |
-| Delivery method mix | Standard vs hand-delivered demand; hand-delivered is a premium signal. |
+| Delivery method mix | Retired Dec 2026: hand delivery left checkout, so `delivery_method_selected` no longer fires. |
 | Gift purchases | Gifting share of orders. |
 | Cart sharing | Shared-cart feature usage (`cart_shared` + `shared_cart_opened`). |
 | Promo code exposure | Which promos are actually surfaced to users. |

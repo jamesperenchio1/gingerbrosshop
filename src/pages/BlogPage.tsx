@@ -799,11 +799,20 @@ A strong zero-proof section makes your whole drinks program look more thoughtful
 
 const ALL_CATEGORIES: ('All' | Category)[] = ['All', 'Guide', 'Recipe', 'Drinks', 'Culture'];
 
+// Post dates are plain `YYYY-MM-DD` calendar dates, not instants. `new Date(iso)`
+// parses them as UTC midnight, so any visitor west of UTC formatted the previous
+// day — a hydration mismatch (#418) against the prerendered HTML. Pin the parse
+// and the format to Bangkok so every browser and the build agree.
 function formatDate(iso: string, locale: string) {
-  return new Date(iso).toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-US', {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const date = parts
+    ? new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 5))
+    : new Date(iso);
+  return date.toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+    timeZone: 'Asia/Bangkok',
   });
 }
 

@@ -3,8 +3,8 @@ import { useCart } from '@/context/CartContext';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } from '@/components/Icons';
-import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, DELIVERY_METHOD_STORAGE_KEY, startCheckout, trackInitiateCheckout, claimPrefetchedCheckout, type DeliveryMethod } from '@/lib/checkout';
-import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, HAND_DELIVERED_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
+import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, startCheckout, checkoutAttemptId, canPrefetchCheckout, isFreshPrefetch } from '@/lib/checkout';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
 import OrderOnLine from '@/components/OrderOnLine';
 import { ApiError } from '@/lib/http';
@@ -106,13 +106,22 @@ export default function CartDrawer() {
   const { products } = useCatalog();
   const addProduct = useAddProduct();
   const [mounted, setMounted] = useState(state.isOpen);
+  // The backdrop below is a full-screen close button. It used to be tappable
+  // from the first animation frame, while the panel was still sliding in from
+  // the right — so on a phone the tap that followed "add to cart" closed the
+  // drawer instead of reaching it (the ใส่ตะกร้า ragefix). It only becomes
+  // interactive once the slide has finished.
+  const [drawerSettled, setDrawerSettled] = useState(false);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   // Synchronous latch, unlike the isCheckingOut state: two taps in the same
   // tick both used to pass the state check and create two Stripe sessions
   // (and two orphaned coupons).
   const submittingRef = useRef(false);
   const [checkoutError, setCheckoutError] = useState('');
-  const [prefetched, setPrefetched] = useState<{ url: string; key: string } | null>(null);
+  // The last background session this drawer started, so the click can say it
+  // reused one. The request itself lives in `startCheckout`'s single-flight
+  // map, keyed by attempt id — a second tap can't even send a second request.
+  const prefetchRef = useRef<{ attemptId: string; at: number } | null>(null);
   const [referralInput, setReferralInput] = useState(false);
   const [referralCode, setReferralCode] = useState(
     () => readLocal(REFERRAL_CODE_STORAGE_KEY) ?? '',
@@ -127,16 +136,7 @@ export default function CartDrawer() {
   // the visitor verified through the newsletter double opt-in.
   const [email, setEmail] = useState('');
   const [isSharing, setIsSharing] = useState(false);
-  const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(
-    () => (readLocal(DELIVERY_METHOD_STORAGE_KEY) === 'hand-delivered' ? 'hand-delivered' : 'standard'),
-  );
   const navigate = useNavigate();
-
-  const handleDeliveryMethodChange = (value: DeliveryMethod) => {
-    setDeliveryMethod(value);
-    writeLocal(DELIVERY_METHOD_STORAGE_KEY, value);
-    captureEvent('delivery_method_selected', { delivery_method: value });
-  };
 
   const handleNoteChange = (value: string) => {
     const next = value.slice(0, 500);
@@ -190,9 +190,14 @@ export default function CartDrawer() {
 
   useEffect(() => {
     if (!state.isOpen) {
+      setDrawerSettled(false);
       const id = window.setTimeout(() => setMounted(false), 300);
       return () => window.clearTimeout(id);
     }
+    // 350ms: the panel's own slide is 300ms, so the backdrop is only clickable
+    // once it sits under a drawer that has actually arrived.
+    const id = window.setTimeout(() => setDrawerSettled(true), 350);
+    return () => window.clearTimeout(id);
   }, [state.isOpen]);
 
   // Dialog focus management: move focus in on open, keep Tab inside the
@@ -241,77 +246,100 @@ export default function CartDrawer() {
   const hasMixedCart = state.items.some(i => i.isSubscription) && state.items.some(i => !i.isSubscription);
   const hasSubscription = state.items.some(i => i.isSubscription);
 
-  // Pre-create the Stripe checkout session in the background while the drawer is
-  // open, so clicking "Checkout" redirects instantly instead of waiting for the
-  // API. Debounced so typing a referral code or note doesn't create a session per
-  // keystroke, and only used on click if it was built from exactly what's on
-  // screen now. Mixed carts pre-fetch the one-time leg, which is the first step.
+  // Everything that must invalidate a checkout attempt. Opening the drawer
+  // creates nothing: a session is only ever started by a real interaction (the
+  // pay button going down, or the click itself). The 2s idle prefetch that used
+  // to live here opened a Stripe session for every visitor who merely looked at
+  // their cart.
   const cartKey = state.items.map(i => `${i.id}:${i.quantity}`).join('|');
   // Gift details are sent from the cart items, so editing a dedication after
   // the background session was created must invalidate that session.
   const giftKey = state.items
     .map(i => (i.isGift ? `${i.recipientEmail ?? ''}:${i.recipientName ?? ''}:${i.giftMessage ?? ''}` : ''))
     .join('|');
-  const checkoutKey = `${cartKey}|${giftKey}|${referralCode}|${orderNote}|${deliveryMethod}|${email.trim().toLowerCase()}`;
-  useEffect(() => {
-    if (!state.isOpen || state.items.length === 0) return;
-    // Automated browsers (Playwright, SEO crawlers) were creating a session per
-    // interaction and inflating checkout_session_created; they never buy.
-    if (typeof navigator !== 'undefined' && navigator.webdriver) return;
-    let cancelled = false;
-    const itemsToPrefetch = hasMixedCart
-      ? state.items.filter(i => !i.isSubscription)
-      : state.items;
-    // 2s of stillness, and never while a field in the drawer has focus: the
-    // session is only worth creating once the visitor has stopped editing.
-    const timer = window.setTimeout(() => {
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && drawerRef.current?.contains(active) && active.matches('input, textarea, select')) return;
-      startCheckout(itemsToPrefetch, { email, referralCode, orderNote, deliveryMethod, splitCheckout: hasMixedCart, prefetch: true })
-        .then(url => { if (!cancelled) setPrefetched({ url, key: checkoutKey }); })
-        .catch(() => { /* retry on click */ });
-    }, 2000);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.isOpen, checkoutKey, hasMixedCart]);
-  const prefetchedUrl = prefetched && prefetched.key === checkoutKey ? prefetched.url : null;
+  const checkoutKey = `${cartKey}|${giftKey}|${referralCode}|${orderNote}|${email.trim().toLowerCase()}`;
+  // Stable for as long as this exact cart/contact combination lasts: the
+  // prefetch below, the click, a retry and a page reload all reuse it, so they
+  // all land on the same Stripe session.
+  const attemptId = checkoutAttemptId([checkoutKey]);
+  // A mixed cart pays for its one-time items first; the success page picks up
+  // the subscription leg after that session completes.
+  const attemptItems = hasMixedCart ? state.items.filter(i => !i.isSubscription) : state.items;
+
+  const checkoutOptions = {
+    email: email.trim() || undefined,
+    referralCode,
+    orderNote,
+    splitCheckout: hasMixedCart || undefined,
+  };
+
+  /**
+   * Start the session on the way down, not on the click: touch latency and the
+   * Stripe round trip then happen while the finger is still on the button. If
+   * the tap never completes, nothing was counted (prefetch calls are not
+   * attempts) and the session is simply reused by the next press.
+   */
+  const prefetchCheckout = () => {
+    if (state.items.length === 0 || !canPrefetchCheckout()) return;
+    // A session prepared minutes ago (drawer left open) is stale: prepare a new
+    // one rather than send the shopper to a page that may have expired.
+    if (prefetchRef.current?.attemptId === attemptId && isFreshPrefetch(prefetchRef.current.at)) return;
+    prefetchRef.current = { attemptId, at: Date.now() };
+    void startCheckout(attemptItems, { ...checkoutOptions, attemptId, prefetch: true }).catch(() => {
+      // The click retries for real; drop the marker so it doesn't claim a reuse.
+      if (prefetchRef.current?.attemptId === attemptId) prefetchRef.current = null;
+    });
+  };
 
   const handleCheckout = async () => {
     if (state.items.length === 0) return;
+    // Two taps in the same tick both passed the state check before they were
+    // latched out, and created two Stripe sessions (and two orphaned coupons).
     if (submittingRef.current) return;
     submittingRef.current = true;
-
-    // If the checkout URL was already prepared in the background, navigate instantly.
-    if (!hasMixedCart && prefetchedUrl) {
-      trackInitiateCheckout(state.items);
-      claimPrefetchedCheckout(prefetchedUrl);
-      window.location.href = prefetchedUrl;
-      return;
-    }
-
+    // Set before the first await, including the path that just redirects: the
+    // button used to sit idle while an already-prepared session was opened.
     setIsCheckingOut(true);
     setCheckoutError('');
-    try {
-      if (hasMixedCart) {
-        // A Stripe Checkout Session can only be in one mode (payment or subscription),
-        // so a mixed cart pays for its one-time items first; the success page picks up
-        // the subscription leg automatically once that session completes.
-        const oneTimeItems = state.items.filter((i) => !i.isSubscription);
-        try {
-          sessionStorage.setItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY, '1');
-        } catch {
-          // Storage blocked (in-app private mode). The success page also reads
-          // the flag from its URL, so the subscription leg isn't lost.
-        }
-        if (prefetchedUrl) { trackInitiateCheckout(oneTimeItems); claimPrefetchedCheckout(prefetchedUrl); }
-        window.location.href = prefetchedUrl ?? await startCheckout(oneTimeItems, { email: email.trim() || undefined, referralCode, orderNote, deliveryMethod, splitCheckout: true });
-        return;
+
+    if (hasMixedCart) {
+      // A Stripe Checkout Session can only be in one mode (payment or subscription),
+      // so a mixed cart pays for its one-time items first; the success page picks up
+      // the subscription leg automatically once that session completes.
+      try {
+        sessionStorage.setItem(PENDING_SUBSCRIPTION_CHECKOUT_KEY, '1');
+      } catch {
+        // Storage blocked (in-app private mode). The success page also reads
+        // the flag from its URL, so the subscription leg isn't lost.
       }
-      window.location.href = await startCheckout(state.items, { email: email.trim() || undefined, referralCode, orderNote, deliveryMethod });
+    }
+
+    const reuse = prefetchRef.current?.attemptId === attemptId && isFreshPrefetch(prefetchRef.current.at);
+    try {
+      const url = await startCheckout(attemptItems, {
+        ...checkoutOptions,
+        attemptId,
+        // A stale background session (45+ min) is ignored by the API's own
+        // attempt TTL, so this press builds a fresh one.
+        fromPrefetch: reuse,
+      });
+      window.location.href = url;
+      // Some in-app browsers (Facebook/Instagram) swallow a cross-origin
+      // navigation without throwing, which left the button latched on a dead
+      // spinner until reload. If this page is still alive a few seconds later,
+      // the redirect did not happen: unlock and say so.
+      window.setTimeout(() => {
+        if (!submittingRef.current) return;
+        submittingRef.current = false;
+        setIsCheckingOut(false);
+        setCheckoutError(t('genericError'));
+      }, 12000);
     } catch (err) {
+      // Same attempt id on retry: the API hands back the session it may already
+      // have created instead of opening another one.
       submittingRef.current = false;
-      setCheckoutError(checkoutErrorMessage(err));
       setIsCheckingOut(false);
+      setCheckoutError(checkoutErrorMessage(err));
     }
   };
 
@@ -354,7 +382,7 @@ export default function CartDrawer() {
       <div
         data-testid="cart-overlay"
         className={`fixed inset-0 bg-black/20 z-[60] transition-opacity duration-300 ${
-          state.isOpen ? 'pointer-events-auto' : 'pointer-events-none'
+          state.isOpen && drawerSettled ? 'pointer-events-auto' : 'pointer-events-none'
         }`}
         style={{ opacity: state.isOpen ? 1 : 0 }}
         onClick={closeCart}
@@ -572,59 +600,6 @@ export default function CartDrawer() {
               </div>
             )}
 
-            {/* Delivery method — subscriptions only. Stripe Checkout has no
-                shipping options in subscription mode, so the choice is made here
-                and passed through as the recurring delivery line item. */}
-            {hasSubscription && (
-              <fieldset className="space-y-2">
-                <legend className="font-body font-semibold text-[12px] uppercase tracking-[0.08em] text-rust mb-2">
-                  {t('deliveryMethod')}
-                </legend>
-                <label
-                  className={`flex items-start gap-3 rounded-xl border px-4 py-3 cursor-pointer transition-colors ${
-                    deliveryMethod === 'standard' ? 'border-rust bg-cream' : 'border-soft-peach hover:border-rust/40'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="delivery-method"
-                    value="standard"
-                    checked={deliveryMethod === 'standard'}
-                    onChange={() => handleDeliveryMethodChange('standard')}
-                    className="mt-0.5 accent-rust"
-                  />
-                  <span className="font-body text-[13px] text-deep-brown">
-                    {t('standardDelivery')}
-                    <span className="block text-[12px] text-earth/80">
-                      {t('free')}
-                    </span>
-                  </span>
-                </label>
-                <label
-                  className={`flex items-start gap-3 rounded-xl border px-4 py-3 cursor-pointer transition-colors ${
-                    deliveryMethod === 'hand-delivered' ? 'border-rust bg-cream' : 'border-soft-peach hover:border-rust/40'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="delivery-method"
-                    value="hand-delivered"
-                    checked={deliveryMethod === 'hand-delivered'}
-                    onChange={() => handleDeliveryMethodChange('hand-delivered')}
-                    className="mt-0.5 accent-rust"
-                  />
-                  <span className="font-body text-[13px] text-deep-brown">
-                    {t('handDelivered')}
-                    <span className="block text-[12px] text-earth/80">
-                      {t('handDeliveredFee', {
-                        fee: `${CURRENCY_SYMBOL}${HAND_DELIVERED_FEE.toLocaleString('en-US')}`,
-                      })}
-                    </span>
-                  </span>
-                </label>
-              </fieldset>
-            )}
-
             {/* Referral code */}
             {referralCode && !referralInput ? (
               <div className="flex items-center justify-between font-body text-[13px]">
@@ -722,6 +697,7 @@ export default function CartDrawer() {
 
             <button
               onClick={handleCheckout}
+              onPointerDown={(e) => { if (e.button === 0) prefetchCheckout(); }}
               disabled={isCheckingOut}
               data-testid="cart-checkout"
               className="w-full bg-deep-brown text-cream font-body font-medium text-sm uppercase tracking-[0.08em] py-3.5 rounded-full hover:bg-rust active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-90"

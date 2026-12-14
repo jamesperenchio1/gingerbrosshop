@@ -10,7 +10,13 @@ import { sendOrQueue, withUnsubscribe } from './_lib/mailer.js';
 import { captureServerEvent } from './_lib/posthog.js';
 import { notifyLineSale } from './_lib/line/client.js';
 import { claimOnce, releaseClaim } from './_lib/idempotency.js';
-import { buildOrder, fulfilPaidOrder, isSettled, loadLineItems, report } from './_lib/fulfil.js';
+import {
+  buildOrder,
+  isSettled,
+  loadLineItems,
+  processPaidSession,
+  report,
+} from './_lib/fulfil.js';
 import { recordSamplePayment, type SampleStatus } from './_lib/samples.js';
 
 const stripeSecret = process.env.STRIPE_SECRET_KEY;
@@ -221,22 +227,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const settled = event.type !== 'checkout.session.async_payment_failed' && isSettled(session);
-    const lineItems = await loadLineItems(stripe, session.id);
-
-    let order: Order;
-    try {
-      order = await saveOrder(
-        buildOrder(session, lineItems, event.type === 'checkout.session.async_payment_failed' ? 'failed' : undefined),
-      );
-    } catch (err) {
-      // The order store is the source of truth. Without it nothing downstream
-      // can be trusted, so fail and let Stripe redeliver.
-      await report('webhook', 'saveOrder', err);
-      res.status(500).json({ error: 'Failed to persist order' });
-      return;
-    }
 
     if (!settled) {
+      const lineItems = await loadLineItems(stripe, session.id);
+
+      let order: Order;
+      try {
+        order = await saveOrder(
+          buildOrder(
+            session,
+            lineItems,
+            event.type === 'checkout.session.async_payment_failed' ? 'failed' : undefined,
+          ),
+        );
+      } catch (err) {
+        // The order store is the source of truth. Without it nothing downstream
+        // can be trusted, so fail and let Stripe redeliver.
+        await report('webhook', 'saveOrder', err);
+        res.status(500).json({ error: 'Failed to persist order' });
+        return;
+      }
+
       // PromptPay and other async methods redirect the shopper before the money
       // settles. Record the order, but do not notify, grant credit or count a
       // purchase until `async_payment_succeeded` arrives (or the reconciliation
@@ -287,14 +298,35 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await notifyLineSale(session).catch((err) => report('webhook', 'lineSale', err));
     }
 
-    const failures = await fulfilPaidOrder(stripe, session, order, lineItems);
+    // Settled: through the shared paid-order path, the same one reconciliation
+    // takes. Whichever finds the session first stores the order, and the effect
+    // marks make a second find (webhook and cron racing, or a Stripe replay) a
+    // no-op rather than a second email.
+    let failures: string[];
+    try {
+      const result = await processPaidSession(stripe, session, { trigger: 'webhook' });
+      failures = result.failures;
+    } catch (err) {
+      // Covers the order store refusing the write — Stripe must redeliver —
+      // and anything else before the order could be recorded.
+      await report('webhook', 'processPaidSession', err);
+      res.status(500).json({ error: 'Failed to persist order' });
+      return;
+    }
+
     if (failures.length > 0) {
-      // Returning 5xx makes Stripe retry. Claims already taken mean the effects
-      // that did succeed are not repeated.
+      // Returning 5xx makes Stripe retry. Effects already recorded mean the
+      // ones that did succeed are not repeated.
       res.status(500).json({ received: false, failures });
       return;
     }
   }
 
+  // Anything else — subscription renewals, refunds, a type we do not implement
+  // — is acknowledged with 200 so Stripe stops retrying it, and logged so an
+  // operator can see what arrived and was deliberately not handled. Answering
+  // 5xx would make Stripe retry an event this endpoint will never implement,
+  // for days.
+  console.log(`[webhook] acknowledged unhandled event type: ${event.type}`);
   res.status(200).json({ received: true });
 }

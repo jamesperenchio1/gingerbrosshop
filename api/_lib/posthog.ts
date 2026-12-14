@@ -22,13 +22,19 @@ export type ServerEventProperties = Record<string, unknown>;
 /**
  * Capture one server-side event. Always resolves; never throws, so callers can
  * `await` it inline in a handler without a try/catch.
+ *
+ * Returns true when the event was handed to PostHog, false when it certainly
+ * was not (no key, or the send failed). Fulfilment records a durable "purchase
+ * captured" mark off that answer, so a transport failure stays retryable
+ * instead of becoming a permanently missing sale. A timeout counts as success:
+ * the request may still have landed, and `$insert_id` makes a retry safe.
  */
 export async function captureServerEvent(
   event: string,
   distinctId: string,
   properties: ServerEventProperties = {},
-): Promise<void> {
-  if (!KEY || !distinctId) return;
+): Promise<boolean> {
+  if (!KEY || !distinctId) return false;
 
   const client = new PostHog(KEY, {
     host: HOST,
@@ -37,15 +43,19 @@ export async function captureServerEvent(
     requestTimeout: TIMEOUT_MS,
   });
 
+  let delivered = true;
   const send = (async () => {
     client.capture({ distinctId, event, properties });
     await client.shutdown();
-  })().catch(() => {});
+  })().catch(() => {
+    delivered = false;
+  });
 
   await Promise.race([
     send,
     new Promise<void>((resolve) => setTimeout(resolve, TIMEOUT_MS)),
   ]);
+  return delivered;
 }
 
 /**

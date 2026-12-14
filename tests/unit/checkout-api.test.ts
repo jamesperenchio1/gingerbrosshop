@@ -5,10 +5,54 @@ vi.mock('../../api/_lib/rateLimit.js', () => ({
   getClientIp: vi.fn(() => '127.0.0.1'),
 }));
 
+// Checkout attempt keys live in Upstash Redis. An in-memory Map behaves like the
+// real key/value store here (get/set/del), and `state.fail` lets a test prove
+// that a Redis outage never blocks a shopper from paying.
+const h = vi.hoisted(() => {
+  const store = new Map<string, string>();
+  const state = { fail: false };
+  const guard = () => {
+    if (state.fail) throw new Error('redis unavailable');
+  };
+  return {
+    store,
+    state,
+    redis: {
+      get: async (key: string) => {
+        guard();
+        return store.get(key) ?? null;
+      },
+      set: async (key: string, value: string) => {
+        guard();
+        store.set(key, value);
+        return 'OK';
+      },
+      del: async (key: string) => {
+        guard();
+        store.delete(key);
+        return 1;
+      },
+    },
+  };
+});
+
+vi.mock('@upstash/redis', () => ({ Redis: { fromEnv: () => h.redis } }));
+
 let lastSessionCreateParams: Record<string, unknown> | null = null;
+let createdCount = 0;
+// Each created session gets its own id and url, like Stripe does, so a reuse
+// can be told apart from a second session.
 const createSessionMock = vi.fn(async (params: Record<string, unknown>) => {
   lastSessionCreateParams = params;
-  return { url: 'https://checkout.stripe.com/test-session' };
+  createdCount += 1;
+  return {
+    id: `cs_test_created${createdCount}`,
+    url: `https://checkout.stripe.com/test-session-${createdCount}`,
+    status: 'open',
+    mode: params.mode ?? 'payment',
+    amount_total: 14000,
+    metadata: params.metadata ?? {},
+  };
 });
 
 // Mock price catalog: ids containing "sub" are recurring; "does-not-exist" throws.
@@ -78,13 +122,22 @@ vi.mock('stripe', () => ({
 
 import handler from '../../api/_lib/handlers/checkout';
 
+let attemptCounter = 0;
 function mockReq(overrides: Partial<Parameters<typeof handler>[0]> = {}): Parameters<typeof handler>[0] {
+  // Every request gets its own attempt id unless the test supplies one: the
+  // handler now refuses a checkout it cannot dedupe, and two calls that share an
+  // id intentionally share a session.
+  const body: Record<string, unknown> = { ...((overrides.body ?? {}) as Record<string, unknown>) };
+  if (!('claimSession' in body) && !('attemptId' in body)) {
+    attemptCounter += 1;
+    body.attemptId = `att_test${String(attemptCounter).padStart(4, '0')}`;
+  }
   return {
     method: 'POST',
     headers: {},
     socket: { remoteAddress: '127.0.0.1' },
-    body: { items: [] },
     ...overrides,
+    body,
   } as Parameters<typeof handler>[0];
 }
 
@@ -118,9 +171,13 @@ describe('checkout API handler', () => {
   beforeEach(() => {
     process.env.STRIPE_SECRET_KEY = 'sk_test_fake_key_for_validation';
     lastSessionCreateParams = null;
+    createdCount = 0;
+    h.store.clear();
+    h.state.fail = false;
     createSessionMock.mockClear();
     retrievePriceMock.mockClear();
     createCouponMock.mockClear();
+    retrieveSessionMock.mockClear();
     captureServerEventMock.mockClear();
   });
 
@@ -349,7 +406,7 @@ describe('checkout API handler', () => {
     expect(options.find((o) => o.name === 'Cold-chain delivery')?.amount).toBe(15000);
   });
 
-  it('adds no delivery line item to a standard subscription, and bills the hand-delivered upgrade', async () => {
+  it('adds no delivery line item to a subscription, even if a client sends a legacy deliveryMethod', async () => {
     const body = { items: [{ priceId: 'price_sub_fizz', quantity: 1, productId: 'ginger-fizz' }] };
 
     const standardRes = mockRes();
@@ -367,6 +424,9 @@ describe('checkout API handler', () => {
     expect(standardItems).toHaveLength(1);
     expect(standardItems[0].price).toBe('price_sub_fizz');
 
+    // Hand delivery was removed from checkout (it is arranged by message now).
+    // A stale bundle that still sends `deliveryMethod` must not be able to
+    // re-add the ฿5,000 recurring line.
     const handRes = mockRes();
     await handler(mockReq({ body: { ...body, deliveryMethod: 'hand-delivered' } }), handRes);
 
@@ -375,9 +435,27 @@ describe('checkout API handler', () => {
       price?: string;
       price_data?: { unit_amount: number };
     }[];
-    // The premium upgrade is still a paid recurring line, at ฿5,000.
-    expect(handItems).toHaveLength(2);
-    expect(handItems[1].price_data?.unit_amount).toBe(500000);
+    expect(handItems).toHaveLength(1);
+    expect(handItems[0].price).toBe('price_sub_fizz');
+  });
+
+  it('offers only standard and cold-chain shipping on a one-time order', async () => {
+    const res = mockRes();
+    await handler(
+      mockReq({ body: { items: [{ priceId: 'price_fizz_6', quantity: 1, productId: 'ginger-fizz' }] } }),
+      res,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(lastSessionCreateParams?.mode).toBe('payment');
+    const options = (lastSessionCreateParams?.shipping_options ?? []) as {
+      shipping_rate_data?: { fixed_amount?: { amount: number }; display_name?: string };
+    }[];
+    const amounts = options.map(o => o.shipping_rate_data?.fixed_amount?.amount);
+    // Standard (free / ฿50 depending on threshold) and the ฿100 cold chain —
+    // never the ฿5,000 hand-delivery rate that used to be the third choice.
+    expect(amounts).not.toContain(500000);
+    expect(options.length).toBeLessThanOrEqual(2);
   });
 
   it('rejects a gift with an unusable recipient address before creating a session', async () => {
@@ -462,5 +540,154 @@ describe('checkout API handler', () => {
     await handler(mockReq({ body: { claimSession: 'cs_live_closed00000' } }), closed);
     expect(closed.statusCode).toBe(409);
     expect(captureServerEventMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a checkout it cannot identify (no attempt id)', async () => {
+    const res = mockRes();
+    await handler(
+      mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: '' } }),
+      res,
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res._json).toMatchObject({ code: 'BAD_ATTEMPT' });
+    expect(createSessionMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['att_', 'att_UPPER', 'attempt_1234', 'att_has-dashes', 42])(
+    'rejects a malformed attempt id (%s)',
+    async (attemptId) => {
+      const res = mockRes();
+      await handler(mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1 }], attemptId } }), res);
+      expect(res.statusCode).toBe(400);
+      expect(res._json).toMatchObject({ code: 'BAD_ATTEMPT' });
+      expect(createSessionMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reuses the session a repeated attempt already created', async () => {
+    const body = { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: 'att_repeat0001' };
+
+    const first = mockRes();
+    await handler(mockReq({ body }), first);
+    expect(first.statusCode).toBe(200);
+    expect(first._json).toMatchObject({ reused: false });
+
+    const second = mockRes();
+    await handler(mockReq({ body }), second);
+    expect(second.statusCode).toBe(200);
+    // Same Stripe page, and only one session was ever created.
+    expect(second._json).toEqual({ url: first._json.url, reused: true });
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+    expect(first._json.url).toBe('https://checkout.stripe.com/test-session-1');
+  });
+
+  it('reports the reuse of a prefetched session as the real checkout', async () => {
+    const body = { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: 'att_prefetch01' };
+
+    // Background pre-creation: raw telemetry only, never a checkout.
+    const prefetch = mockRes();
+    await handler(mockReq({ body: { ...body, prefetch: true } }), prefetch);
+    expect(prefetch.statusCode).toBe(200);
+    const prefetchEvents = captureServerEventMock.mock.calls.map(([event]) => event);
+    expect(prefetchEvents).toEqual(['checkout_session_created']);
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'checkout_session_created',
+      expect.any(String),
+      expect.objectContaining({ is_prefetch: true, attempt_id: 'att_prefetch01' }),
+    );
+    captureServerEventMock.mockClear();
+
+    // The shopper pressed pay: same session, now counted exactly once.
+    const click = mockRes();
+    await handler(mockReq({ body }), click);
+    expect(click.statusCode).toBe(200);
+    expect(click._json).toEqual({ url: prefetch._json.url, reused: true });
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+    expect(captureServerEventMock).toHaveBeenCalledTimes(1);
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'checkout_session_ready',
+      expect.any(String),
+      expect.objectContaining({
+        attempt_id: 'att_prefetch01',
+        reused: true,
+        from_prefetch: true,
+        is_internal: false,
+      }),
+    );
+  });
+
+  it('creates exactly one replacement session when the stored one is closed', async () => {
+    // A session the shopper already paid for (or that expired): keeping the key
+    // would send them back to a dead page.
+    h.store.set(
+      'attempt:att_closed0001',
+      JSON.stringify({ sessionId: 'cs_live_closed00000', url: 'https://checkout.stripe.com/old', createdAt: Date.now() }),
+    );
+
+    const res = mockRes();
+    await handler(
+      mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: 'att_closed0001' } }),
+      res,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(res._json).toMatchObject({ reused: false });
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+    // The dead key was replaced by the new session, so the retry that follows
+    // comes back to this one.
+    const stored = JSON.parse(h.store.get('attempt:att_closed0001') ?? '{}');
+    expect(stored.sessionId).toBe('cs_test_created1');
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'checkout_session_ready',
+      expect.any(String),
+      expect.objectContaining({ attempt_id: 'att_closed0001', reused: false }),
+    );
+  });
+
+  it('creates a new session when the stored one cannot be retrieved', async () => {
+    h.store.set(
+      'attempt:att_gone000001',
+      JSON.stringify({ sessionId: 'cs_live_vanished0', url: 'https://checkout.stripe.com/old', createdAt: Date.now() }),
+    );
+    retrieveSessionMock.mockRejectedValueOnce(new Error('No such checkout session'));
+
+    const res = mockRes();
+    await handler(
+      mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: 'att_gone000001' } }),
+      res,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+    expect(res._json).toMatchObject({ reused: false });
+  });
+
+  it('still checks out when Redis is down (log and continue)', async () => {
+    h.state.fail = true;
+    const res = mockRes();
+    await handler(
+      mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: 'att_redisdown1' } }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(res._json.url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+    expect(createSessionMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('tags QA traffic in Stripe metadata so reconciliation can skip it', async () => {
+    const res = mockRes();
+    await handler(
+      mockReq({
+        body: { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], internal: true },
+      }),
+      res,
+    );
+    expect(res.statusCode).toBe(200);
+    expect(lastSessionCreateParams?.metadata).toMatchObject({ isInternal: 'true' });
+    expect(captureServerEventMock).toHaveBeenCalledWith(
+      'checkout_session_ready',
+      expect.any(String),
+      expect.objectContaining({ is_internal: true }),
+    );
   });
 });
