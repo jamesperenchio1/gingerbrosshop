@@ -181,8 +181,8 @@ background pre-creations never emit `checkout_session_ready`, which is why the
   those patterns server-side.
 - Conversations is **off** in project settings: the widget was never enabled,
   and it cost a `$conversations_loaded` event on every pageload.
-- The pay button starts the checkout session on **pointer down** (and touch
-  start), so the round trip overlaps the tap; opening the drawer or hovering the
+- Product-page Buy Now starts checkout only on activation. The cart pay
+  button can prepare checkout on pointer down. Opening the drawer or hovering the
   button creates nothing. Those background sessions carry `is_prefetch: true` on
   `checkout_session_created` and never emit `checkout_session_ready`. The
   prefetch skips `navigator.webdriver` — automated browsers never buy, and a
