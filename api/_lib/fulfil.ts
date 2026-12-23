@@ -139,11 +139,15 @@ export async function fulfilPaidOrder(
   //    client-side event on the success page; the durable mark stops a replay
   //    from sending the same event again once the claim has expired.
   if (!(await done(EFFECTS.purchase))) {
-    const analyticsDistinctId = order.customerEmail || `session:${sid}`;
+    const analyticsDistinctId = session.metadata?.browserId || order.customerEmail || `session:${sid}`;
     const captured = await captureServerEvent('purchase', analyticsDistinctId, {
       $insert_id: `${sid}-purchase`,
       order_id: sid,
       session_id: sid,
+      business: session.metadata?.business || null,
+      attempt_id: session.metadata?.attemptId || null,
+      is_internal: session.metadata?.isInternal === 'true',
+      ...(session.metadata?.browserSession ? { $session_id: session.metadata.browserSession } : {}),
       revenue: order.amountTotal / 100,
       value: order.amountTotal / 100,
       currency: order.currency,
@@ -166,12 +170,13 @@ export async function fulfilPaidOrder(
       promo_code: session.metadata?.promoCode || null,
       multi_buy_discount: Number(session.metadata?.multiBuyDiscount || 0) / 100,
       small_order_discount: Number(session.metadata?.smallOrderDiscount || 0) / 100,
-      payment_method: session.payment_method_types?.[0] ?? null,
+      payment_method: session.payment_method_types?.length === 1 ? session.payment_method_types[0] : null,
     });
     // Only an explicit delivery failure blocks the mark: otherwise a PostHog
     // outage would record the sale as reported and the retry would never send
     // it. `undefined` (a stubbed or older caller) is treated as delivered.
     if (captured !== false) await record(EFFECTS.purchase);
+    else if (process.env.POSTHOG_API_KEY) failures.push(EFFECTS.purchase);
   }
   if (order.mode === 'subscription' && !(await done(EFFECTS.subscription))) {
     const captured = await captureServerEvent('subscription_created', order.customerEmail || `session:${sid}`, {

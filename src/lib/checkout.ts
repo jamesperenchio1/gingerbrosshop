@@ -2,7 +2,7 @@ import { getStoredPromo } from '@/lib/promo';
 import type { CartItem } from '@/types/cart';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { getStoredSource, getStoredUtmContent } from '@/lib/source';
-import { captureEvent, isInternalVisitor } from '@/lib/posthog';
+import { captureEvent, checkoutAnalytics, isInternalVisitor } from '@/lib/posthog';
 import { ApiError, postJson } from '@/lib/http';
 import { localeFromPath } from '@/lib/locale';
 
@@ -248,6 +248,21 @@ async function postCheckout(body: Record<string, unknown>): Promise<{ url?: stri
   }
 }
 
+// Scope retries to this browsing tab, including reloads. Never persist contact data.
+let volatileScope: string | undefined;
+function checkoutScope() {
+  const key = 'gb.checkout.scope';
+  try {
+    const existing = sessionStorage.getItem(key);
+    if (existing) return existing;
+    const scope = crypto.randomUUID();
+    sessionStorage.setItem(key, scope);
+    return scope;
+  } catch {
+    return volatileScope ??= crypto.randomUUID();
+  }
+}
+
 export async function startCheckout(
   items: CartItem[],
   options?: StartCheckoutOptions,
@@ -272,6 +287,8 @@ export async function startCheckout(
 
   const entry = { prefetch: options?.prefetch === true, promise: Promise.resolve('') as Promise<string> };
   entry.promise = postCheckout({
+    checkoutScope: checkoutScope(),
+    ...checkoutAnalytics(),
     items: items.map((i) => ({ priceId: i.priceId ?? i.id, quantity: i.quantity, productId: i.productId })),
     giftInfo: getGiftInfo(items),
     email: options?.email?.trim() || undefined,

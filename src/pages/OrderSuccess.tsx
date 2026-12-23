@@ -185,12 +185,7 @@ export default function OrderSuccess() {
         setOrder(data);
         setLoading(false);
 
-        // Tie the browser session to the buyer so the client-side `purchase`
-        // below and the server-side capture in api/_lib/fulfil.ts share a
-        // distinct_id. Without this, a guest order (no email on the Stripe
-        // session) counted once under the browser's anonymous id and again
-        // under `session:<id>`, doubling revenue. The fallback must match
-        // fulfil.ts exactly.
+        // Link the browsing history to the confirmed customer.
         identifyUser(data.customerEmail || `session:${data.sessionId}`, {
           email: data.customerEmail ?? undefined,
           name: data.customerName ?? undefined,
@@ -223,22 +218,8 @@ export default function OrderSuccess() {
           );
         }
 
-        captureEvent('purchase', {
-          // `$insert_id` matches the server-side capture in api/_lib/fulfil.ts;
-          // together with the identify() above it makes the two a single event.
-          $insert_id: `${data.sessionId}-purchase`,
-          order_id: data.sessionId,
-          session_id: data.sessionId,
-          product_ids: contentIds,
-          contents,
-          num_items: data.items.reduce((sum, item) => sum + item.quantity, 0),
-          value,
-          revenue: value,
-          currency: data.currency,
-          is_subscription: !!data.isSubscription,
-          has_gift: !!data.recipientEmail,
-          customer_email: data.customerEmail ?? undefined,
-        });
+        // Only verified server fulfilment reports revenue, even on page reload.
+        captureEvent('order_confirmation_viewed', { order_id: data.sessionId });
         if (data.isSubscription) {
           captureEvent('subscription_started', {
             $insert_id: `${data.sessionId}-subscription`,

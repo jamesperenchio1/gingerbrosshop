@@ -99,7 +99,7 @@ twins of server events — PostHog will show duplicates.
 | `referral_share_clicked` | `components/ReferralCard.tsx` | `method` (`copy_code`/`copy_link`), `referral_code` |
 | `checkout_attempted` | `lib/checkout.ts` | `attempt_id`, `value`, `currency` (`THB`), `item_count`, `has_subscription`, `has_mixed_cart`, `from_prefetch`, `pathname`, `source`, `utm_content` |
 | `checkout_started` | `lib/checkout.ts` | `product_ids`, `contents`, `num_items`, `value`, `has_subscription`, `is_gift` (legacy twin of `checkout_attempted`, fired from the same call site) |
-| `purchase` | `pages/OrderSuccess.tsx` | `$insert_id`, `order_id`, `session_id`, `revenue`, `currency`, `contents` |
+| `order_confirmation_viewed` | `pages/OrderSuccess.tsx` | `order_id` |
 | `subscription_started` | `pages/OrderSuccess.tsx` | `$insert_id`, `subscription_id`, `revenue`, `currency` |
 | `promo_notice_viewed` | `components/PromoNotice.tsx` | `promo_code`, `percent_off`, `amount_off` |
 | `line_order_clicked` | `components/OrderOnLine.tsx` | `product_id`, `value`, `path` |
@@ -126,7 +126,7 @@ and link-page signups.
 |---|---|---|---|
 | `checkout_session_ready` | `handlers/checkout.ts` | email, else hashed IP | `attempt_id`, `session_id`, `mode`, `value`, `currency` (`THB`), `promo_code`, `source`, `utm_content`, `reused`, `from_prefetch`, `is_internal` |
 | `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | **Raw telemetry, not a checkout count.** `session_id`, `attempt_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `contents`, `value`, `has_gift`, `has_subscription`, `split_checkout`, `is_prefetch` |
-| `purchase` | `api/webhook.ts` (Stripe) | email, else `session:<id>` | `$insert_id "<session>-purchase"`, `order_id`, `revenue`, `currency`, `contents`, `mode`, `is_subscription`, `is_gift` |
+| `purchase` | `api/webhook.ts` (Stripe) | browser UUID, email, else `session:<id>` | `$insert_id "<session>-purchase"`, `order_id`, `revenue`, `currency`, `contents`, `mode`, `is_subscription`, `is_gift` |
 | `subscription_created` | `api/webhook.ts` | same | `$insert_id "<session>-subscription"`, `subscription_id`, `revenue`, `currency` |
 | `newsletter_subscribed` | `handlers/subscribe.ts` | email | `verification_required` |
 | `newsletter_verified` | `handlers/verify-email.ts` | email | `promo_code_sent` |
@@ -138,13 +138,9 @@ and link-page signups.
 | `review_submitted` | `handlers/reviews.ts` | hashed IP (`reviewer:`) | `product_id`, `rating`, `review_length` |
 | `cart_shared` | `handlers/share-cart.ts` | hashed IP | `shared_cart_id`, `item_count` |
 | `referral_applied` | `handlers/referral.ts` | referred email | `referral_code`, `credit_baht` |
-| `order_details_viewed` | `handlers/order-details.ts` | email, else `session:<id>` | `session_id`, `mode`, `amount_total`, `item_count` |
+| `order_details_viewed` | `handlers/order-details.ts` | browser UUID, email, else `session:<id>` | `session_id`, `mode`, `amount_total`, `item_count` |
 
-The client `purchase` and webhook `purchase` share `$insert_id`, so PostHog
-deduplicates them (the server copy covers ad-blocked / closed-tab shoppers).
-They only deduplicate if the two share a `distinct_id` as well, which is why
-`OrderSuccess` calls `identifyUser(email ?? 'session:<id>')` before capturing —
-`api/_lib/fulfil.ts` uses exactly that same fallback.
+Only verified server fulfilment reports purchase revenue. A configured PostHog delivery failure requests Stripe redelivery. The confirmation page reports order_confirmation_viewed.
 
 ### Checkout milestones and attempt ids
 
@@ -161,7 +157,7 @@ Three milestones, in order:
 |---|---|---|
 | `checkout_attempted` | client | a human pressed pay. Fires **once per `attempt_id`** (a module-level Set stops a double tap counting twice) and **never for a prefetch**. `from_prefetch` = this press is consuming a session the button prepared on pointer-down. |
 | `checkout_session_ready` | server | the API has a session for this attempt and is sending the shopper to it. `reused: true` = the session already existed (the click that followed a prefetch, a retry, a reload). `from_prefetch` = that session was created in the background. |
-| `purchase` | webhook (+ client) | money. Unchanged. |
+| `purchase` | webhook only | money. Unchanged. |
 
 Count a funnel on `attempt_id` (PostHog: aggregate by unique `attempt_id`), or
 filter `reused = false` / `from_prefetch = false` when you want only the Stripe

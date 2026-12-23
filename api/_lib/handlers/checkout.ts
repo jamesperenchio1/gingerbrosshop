@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
 import { getStripe } from '../stripe.js';
@@ -237,7 +237,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }))
         .digest('hex')
         .slice(0, 16)}`;
-  const attemptKey = `attempt:${attemptId}`;
+  // Old bundles have no random scope. Sell normally but never share their cache.
+  const uuid = (v: unknown) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(str(v)) ? str(v) : '';
+  const scope = uuid(req.body?.checkoutScope) || randomUUID();
+  const attemptKey = `attempt:${scope}:${attemptId}`;
+  const browserId = uuid(req.body?.browserId);
+  const browserSession = uuid(req.body?.browserSession);
 
   // A retry of an attempt that already started (a second tap, the click that
   // consumes a prefetched session, a reload) gets the same Stripe page back
@@ -255,7 +260,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('[checkout] stored session lookup failed', err);
     }
     if (session?.status === 'open') {
-      await captureServerEvent('checkout_session_ready', customerEmail || anonymousId(req), {
+      if (!isPrefetch && browserId && !session.metadata?.browserId) {
+        // PostHog may have initialized between pointer-down and click.
+        try {
+          await stripe.checkout.sessions.update(session.id, {
+            metadata: { browserId, ...(browserSession ? { browserSession } : {}) },
+          });
+        } catch {
+          console.warn('[checkout] could not attach browser attribution');
+        }
+      }
+      if (!isPrefetch) await captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
+        ...(browserSession ? { $session_id: browserSession } : {}),
         attempt_id: attemptId,
         session_id: session.id,
         mode: session.mode,
@@ -417,6 +433,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const mode: Stripe.Checkout.SessionCreateParams.Mode = hasSubscription ? 'subscription' : 'payment';
 
   const metadata: Record<string, string> = {
+    business: 'gingerbros',
+    attemptId,
+    ...(browserId ? { browserId } : {}),
+    ...(browserSession ? { browserSession } : {}),
     referralCode: referralCode || '',
     orderNote: orderNote || '',
   };
@@ -579,7 +599,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // `checkout_session_created` below. The click that reuses it reports
     // `checkout_session_ready` with reused:true, so one press counts once.
     if (!isPrefetch) {
-      await captureServerEvent('checkout_session_ready', customerEmail || anonymousId(req), {
+      await captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
+        ...(browserSession ? { $session_id: browserSession } : {}),
         attempt_id: attemptId,
         session_id: session.id,
         mode,

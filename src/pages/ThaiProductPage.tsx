@@ -58,6 +58,20 @@ export default function ThaiProductPage() {
   // The bar waits for a real scroll so it never sits on the first screen.
   const [scrolledPast, setScrolledPast] = useState(false);
   const buyingRef = useRef(false);
+  const redirectTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const reset = () => {
+      window.clearTimeout(redirectTimer.current);
+      buyingRef.current = false;
+      setBuyingNow(false);
+    };
+    window.addEventListener('pageshow', reset);
+    return () => {
+      buyingRef.current = false;
+      window.clearTimeout(redirectTimer.current);
+      window.removeEventListener('pageshow', reset);
+    };
+  }, []);
   // Buy-now prefetch debounce (see onPressPrefetch). Declared here because
   // hooks cannot sit below the loading/not-found early returns.
   const pressTimer = useRef<number | null>(null);
@@ -353,6 +367,16 @@ export default function ThaiProductPage() {
         url = await startCheckout([item]);
       }
       window.location.href = url;
+      // Some embedded browsers silently ignore external navigation.
+      window.clearTimeout(redirectTimer.current);
+      redirectTimer.current = window.setTimeout(() => {
+        if (!buyingRef.current) return;
+        buyingRef.current = false;
+        setBuyingNow(false);
+        if (document.hidden) return;
+        captureEvent('checkout_redirect_timeout', { pathname: window.location.pathname });
+        toast.error(t('checkoutFailed'));
+      }, 12000);
     } catch (err) {
       buyingRef.current = false;
       setBuyingNow(false);

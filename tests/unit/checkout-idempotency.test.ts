@@ -24,6 +24,7 @@ vi.mock('@/lib/posthog', () => ({
     captures.push({ event, properties });
   },
   isInternalVisitor: () => false,
+  checkoutAnalytics: () => ({}),
 }));
 
 import { startCheckout, checkoutAttemptId, isFreshPrefetch, PREFETCH_MAX_AGE_MS } from '@/lib/checkout';
