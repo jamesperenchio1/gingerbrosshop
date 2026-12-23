@@ -58,14 +58,17 @@ export default function ThaiProductPage() {
   // The bar waits for a real scroll so it never sits on the first screen.
   const [scrolledPast, setScrolledPast] = useState(false);
   const buyingRef = useRef(false);
+  const redirectTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     const reset = () => {
+      window.clearTimeout(redirectTimer.current);
       buyingRef.current = false;
       setBuyingNow(false);
     };
     window.addEventListener('pageshow', reset);
     return () => {
       buyingRef.current = false;
+      window.clearTimeout(redirectTimer.current);
       window.removeEventListener('pageshow', reset);
     };
   }, []);
@@ -365,10 +368,12 @@ export default function ThaiProductPage() {
       }
       window.location.href = url;
       // Some embedded browsers silently ignore external navigation.
-      window.setTimeout(() => {
-        if (!buyingRef.current || document.hidden) return;
+      window.clearTimeout(redirectTimer.current);
+      redirectTimer.current = window.setTimeout(() => {
+        if (!buyingRef.current) return;
         buyingRef.current = false;
         setBuyingNow(false);
+        if (document.hidden) return;
         captureEvent('checkout_redirect_timeout', { pathname: window.location.pathname });
         toast.error(t('checkoutFailed'));
       }, 12000);

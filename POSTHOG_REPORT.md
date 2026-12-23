@@ -25,7 +25,7 @@ Stripe / Resend / Vercel warehouse sources. Everything here is live in project *
 
 | Metric | Definition | Notes |
 |---|---|---|
-| Revenue | `purchase` → `revenue` (THB) | Server copy from the Stripe webhook; client copy deduped by `$insert_id` |
+| Revenue | `purchase` → `revenue` (THB) | Verified server fulfilment only |
 | Orders | count of `purchase` | One per completed Checkout Session |
 | AOV | revenue ÷ orders | Includes shipping and gift add-ons |
 | New vs returning | 1 purchase ever = new, 2+ = returning | Computed by distinct id (email once identified) |

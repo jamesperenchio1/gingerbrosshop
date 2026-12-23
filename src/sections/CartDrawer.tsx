@@ -409,7 +409,7 @@ export default function CartDrawer() {
           </button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3">
+        <div className="flex-auto shrink-0 px-5 py-3">
           {state.items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
               <ShoppingBagIcon className="text-soft-peach mb-4" />
@@ -485,7 +485,7 @@ export default function CartDrawer() {
         </div>
 
         {state.items.length > 0 && (
-          <div className="shrink-0 sticky bottom-0 border-t border-soft-peach/50 bg-warm-white px-5 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] space-y-3">
+          <div className="shrink-0 border-t border-soft-peach/50 bg-warm-white px-5 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] space-y-3">
             {/* Totals */}
             <div className="flex items-center justify-between">
               <span className="font-body text-earth text-[15px]">{t('subtotal')}</span>

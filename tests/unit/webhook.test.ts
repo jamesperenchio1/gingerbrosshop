@@ -349,6 +349,21 @@ describe('webhook handler', () => {
     expect(m.addCredit).not.toHaveBeenCalled();
   });
 
+  it('requests redelivery when purchase capture fails and acknowledges recovery', async () => {
+    vi.stubEnv('POSTHOG_API_KEY', 'test');
+    try {
+      m.captureServerEvent.mockResolvedValueOnce(false as never);
+      const first = await deliver('checkout.session.completed', session());
+      expect(first.statusCode).toBe(500);
+      expect(first._json).toMatchObject({ failures: ['purchase'] });
+      const retry = await deliver('checkout.session.completed', session());
+      expect(retry.statusCode).toBe(200);
+      expect(m.captureServerEvent.mock.calls.filter(([name]) => name === 'purchase')).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('returns 500 so Stripe retries when the seller notification is lost', async () => {
     m.sendOrQueue.mockResolvedValueOnce('lost');
     const res = await deliver('checkout.session.completed', session());

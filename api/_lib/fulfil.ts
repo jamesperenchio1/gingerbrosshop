@@ -176,6 +176,7 @@ export async function fulfilPaidOrder(
     // outage would record the sale as reported and the retry would never send
     // it. `undefined` (a stubbed or older caller) is treated as delivered.
     if (captured !== false) await record(EFFECTS.purchase);
+    else if (process.env.POSTHOG_API_KEY) failures.push(EFFECTS.purchase);
   }
   if (order.mode === 'subscription' && !(await done(EFFECTS.subscription))) {
     const captured = await captureServerEvent('subscription_created', order.customerEmail || `session:${sid}`, {

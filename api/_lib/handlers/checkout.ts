@@ -260,6 +260,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       console.error('[checkout] stored session lookup failed', err);
     }
     if (session?.status === 'open') {
+      if (!isPrefetch && browserId && !session.metadata?.browserId) {
+        // PostHog may have initialized between pointer-down and click.
+        try {
+          await stripe.checkout.sessions.update(session.id, {
+            metadata: { browserId, ...(browserSession ? { browserSession } : {}) },
+          });
+        } catch {
+          console.warn('[checkout] could not attach browser attribution');
+        }
+      }
       if (!isPrefetch) await captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
         ...(browserSession ? { $session_id: browserSession } : {}),
         attempt_id: attemptId,
