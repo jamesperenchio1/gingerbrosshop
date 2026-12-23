@@ -111,3 +111,17 @@ test('mobile viewport: add to cart and view drawer', async ({ page }) => {
   await expect(page.getByTestId('cart-drawer')).toBeVisible();
   await expect(page.getByTestId('cart-checkout')).toBeVisible();
 });
+
+test('small phone cart keeps quantity controls usable without horizontal scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByTestId('add-to-cart').click();
+  const drawer = page.getByTestId('cart-drawer');
+  await expect(drawer).toBeVisible();
+  const increase = drawer.getByRole('button', { name: /increase quantity/i }).first();
+  await increase.click();
+  await drawer.getByRole('button', { name: /decrease quantity/i }).first().click();
+  await expect(increase).toBeEnabled();
+  expect(await drawer.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await drawer.getByTestId('cart-checkout').scrollIntoViewIfNeeded();
+  await expect(drawer.getByTestId('cart-checkout')).toBeInViewport();
+});

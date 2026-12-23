@@ -117,6 +117,19 @@ export default function CartDrawer() {
   // tick both used to pass the state check and create two Stripe sessions
   // (and two orphaned coupons).
   const submittingRef = useRef(false);
+  const redirectTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const reset = () => {
+      window.clearTimeout(redirectTimer.current);
+      submittingRef.current = false;
+      setIsCheckingOut(false);
+    };
+    window.addEventListener('pageshow', reset);
+    return () => {
+      window.clearTimeout(redirectTimer.current);
+      window.removeEventListener('pageshow', reset);
+    };
+  }, []);
   const [checkoutError, setCheckoutError] = useState('');
   // The last background session this drawer started, so the click can say it
   // reused one. The request itself lives in `startCheckout`'s single-flight
@@ -328,11 +341,11 @@ export default function CartDrawer() {
       // navigation without throwing, which left the button latched on a dead
       // spinner until reload. If this page is still alive a few seconds later,
       // the redirect did not happen: unlock and say so.
-      window.setTimeout(() => {
+      redirectTimer.current = window.setTimeout(() => {
         if (!submittingRef.current) return;
         submittingRef.current = false;
         setIsCheckingOut(false);
-        setCheckoutError(t('genericError'));
+        if (!document.hidden) setCheckoutError(t('checkoutFailed'));
       }, 12000);
     } catch (err) {
       // Same attempt id on retry: the API hands back the session it may already
@@ -396,7 +409,7 @@ export default function CartDrawer() {
         aria-labelledby="cart-title"
         aria-hidden={!state.isOpen}
         inert={!state.isOpen || undefined}
-        className={`fixed top-0 right-0 h-full max-h-[100dvh] w-full sm:w-[min(92vw,400px)] bg-warm-white z-[70] shadow-[-8px_0_40px_rgba(61,36,16,0.1)] flex flex-col overflow-y-auto transition-transform duration-300 ${
+        className={`fixed top-0 right-0 h-full max-h-[100dvh] w-full sm:w-[min(92vw,400px)] bg-warm-white z-[70] shadow-[-8px_0_40px_rgba(61,36,16,0.1)] flex flex-col overflow-y-auto overscroll-contain transition-transform duration-300 ${
           state.isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -404,12 +417,12 @@ export default function CartDrawer() {
           <h2 id="cart-title" className="font-display font-bold text-deep-brown text-[1.25rem]">
             {t('yourCart')}
           </h2>
-          <button onClick={closeCart} aria-label={t('closeCart')} data-testid="cart-close" className="text-deep-brown hover:text-rust transition-colors">
+          <button onClick={closeCart} aria-label={t('closeCart')} data-testid="cart-close" className="grid place-items-center size-11 -m-2 text-deep-brown hover:text-rust transition-colors">
             <CloseIcon />
           </button>
         </div>
 
-        <div className="flex-auto shrink-0 px-5 py-3">
+        <div className="grow shrink-0 px-5 py-3">
           {state.items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
               <ShoppingBagIcon className="text-soft-peach mb-4" />
@@ -457,7 +470,7 @@ export default function CartDrawer() {
                       <div className="flex items-center gap-1 border border-soft-peach rounded-full px-1 py-1">
                         <button
                           onClick={() => decrementOrRemove(item.id)}
-                          className="text-earth hover:text-deep-brown transition-colors p-1.5"
+                          className="text-earth hover:text-deep-brown transition-colors grid place-items-center size-10"
                           aria-label={t('decreaseQty', { name: itemName(item) })}
                         >
                           <MinusIcon className="w-3 h-3" />
@@ -467,7 +480,7 @@ export default function CartDrawer() {
                         </span>
                         <button
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                          className="text-earth hover:text-deep-brown transition-colors p-1.5"
+                          className="text-earth hover:text-deep-brown transition-colors grid place-items-center size-10"
                           aria-label={t('increaseQty', { name: itemName(item) })}
                         >
                           <PlusIcon className="w-3 h-3" />
@@ -623,7 +636,7 @@ export default function CartDrawer() {
                   value={referralCode}
                   onChange={(e) => handleReferralChange(e.target.value)}
                   placeholder={t('referralCode')}
-                  className="flex-1 bg-cream border border-soft-peach rounded-full px-4 py-2 font-body text-[13px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                  className="flex-1 bg-cream border border-soft-peach rounded-full px-4 py-2 min-w-0 font-body text-base sm:text-[13px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
                 />
                 <button
                   onClick={() => {
@@ -658,7 +671,7 @@ export default function CartDrawer() {
                   onChange={(e) => handleNoteChange(e.target.value)}
                   placeholder={t('orderNotePlaceholder')}
                   rows={3}
-                  className="w-full bg-cream border border-soft-peach rounded-2xl px-4 py-2.5 font-body text-[13px] text-deep-brown placeholder:text-earth/40 focus:outline-none focus:ring-2 focus:ring-rust/30 resize-none"
+                  className="w-full bg-cream border border-soft-peach rounded-2xl px-4 py-2.5 min-w-0 font-body text-base sm:text-[13px] text-deep-brown placeholder:text-earth/40 focus:outline-none focus:ring-2 focus:ring-rust/30 resize-none"
                 />
                 <button
                   onClick={() => setNoteOpen(false)}
@@ -691,7 +704,7 @@ export default function CartDrawer() {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder={t('cartEmailPlaceholder')}
                 data-ph-mask
-                className="w-full bg-cream border border-soft-peach rounded-full px-4 py-2.5 font-body text-[13px] text-deep-brown placeholder:text-earth/60 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                className="w-full bg-cream border border-soft-peach rounded-full px-4 py-2.5 min-w-0 font-body text-base sm:text-[13px] text-deep-brown placeholder:text-earth/60 focus:outline-none focus:ring-2 focus:ring-rust/30"
               />
             </div>
 

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { toast } from 'sonner';
 import SEO from '@/components/SEO';
 import ProductGallery from '@/components/ProductGallery';
 import StarRating from '@/components/StarRating';
@@ -8,7 +7,7 @@ import LineWidget from '@/components/LineWidget';
 import OrderOnLine from '@/components/OrderOnLine';
 import { galleryHero, gallerySlides } from '@/lib/gallery';
 import { thumbUrl } from '@/lib/productImages';
-import { startCheckout } from '@/lib/checkout';
+import { useBuyNow } from '@/lib/useBuyNow';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent, startSessionReplay } from '@/lib/posthog';
 import { useProductRenderWatchdog } from '@/lib/productWatchdog';
@@ -53,29 +52,10 @@ export default function ThaiProductPage() {
   const [giftEmail, setGiftEmail] = useState('');
   const [giftMessage, setGiftMessage] = useState('');
   const [deliveryEstimate, setDeliveryEstimate] = useState('');
-  const [buyingNow, setBuyingNow] = useState(false);
+  const { buyingNow, buyNow } = useBuyNow(id);
   const [showSticky, setShowSticky] = useState(false);
   // The bar waits for a real scroll so it never sits on the first screen.
   const [scrolledPast, setScrolledPast] = useState(false);
-  const buyingRef = useRef(false);
-  const redirectTimer = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    const reset = () => {
-      window.clearTimeout(redirectTimer.current);
-      buyingRef.current = false;
-      setBuyingNow(false);
-    };
-    window.addEventListener('pageshow', reset);
-    return () => {
-      buyingRef.current = false;
-      window.clearTimeout(redirectTimer.current);
-      window.removeEventListener('pageshow', reset);
-    };
-  }, []);
-  // Buy-now prefetch debounce (see onPressPrefetch). Declared here because
-  // hooks cannot sit below the loading/not-found early returns.
-  const pressTimer = useRef<number | null>(null);
-  const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   const trackedPrice = useRef<{ productId: string; priceId: string } | null>(null);
   // A prerendered product page ships its own product in `__product__`, so it can
@@ -312,77 +292,6 @@ export default function ThaiProductPage() {
     });
   };
 
-  const buyNowKey = `${price?.priceId}:${quantity}:${isGift ? `${giftName}|${giftEmail}|${giftMessage}` : ''}`;
-
-  /** Start creating the checkout session early; safe to call repeatedly. */
-  const prefetchBuyNow = () => {
-    if (!price || out || buyNowSession.current?.key === buyNowKey) return;
-    const promise = startCheckout([buildItem(price)], { prefetch: true });
-    promise.catch(() => { if (buyNowSession.current?.promise === promise) buyNowSession.current = null; });
-    buyNowSession.current = { key: buyNowKey, promise };
-  };
-
-  // A finger resting on the button while scrolling is not purchase intent, but
-  // touchstart used to be enough to create a Stripe session — 18 of those in two
-  // days with zero buy-now clicks behind them. Wait for the press to survive
-  // 150ms and cancel on movement: a tap produces no touchmove, a scroll does.
-  const cancelPress = () => {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  };
-  const onPressPrefetch = () => {
-    cancelPress();
-    pressTimer.current = window.setTimeout(() => {
-      pressTimer.current = null;
-      prefetchBuyNow();
-    }, 150);
-  };
-
-  const onBuyNow = async () => {
-    if (!price || out || buyingRef.current) return;
-    buyingRef.current = true;
-    setBuyingNow(true);
-    captureEvent('buy_now_clicked', {
-      product_id: selected.product.id,
-      product_name: selected.product.name,
-      price_id: price.priceId,
-      quantity,
-      value: lineTotal,
-      currency: 'THB',
-      is_subscription: !!price.recurring,
-      is_gift: isGift,
-      locale: 'th',
-    });
-    try {
-      const item = buildItem(price);
-      // The prefetch below is keyed by the same cart, so `startCheckout` reuses
-      // (and waits for) that session; it also reports the click exactly once.
-      const prefetched = buyNowSession.current?.key === buyNowKey;
-      let url: string;
-      try {
-        url = await startCheckout([item], { fromPrefetch: prefetched || undefined });
-      } catch {
-        url = await startCheckout([item]);
-      }
-      window.location.href = url;
-      // Some embedded browsers silently ignore external navigation.
-      window.clearTimeout(redirectTimer.current);
-      redirectTimer.current = window.setTimeout(() => {
-        if (!buyingRef.current) return;
-        buyingRef.current = false;
-        setBuyingNow(false);
-        if (document.hidden) return;
-        captureEvent('checkout_redirect_timeout', { pathname: window.location.pathname });
-        toast.error(t('checkoutFailed'));
-      }, 12000);
-    } catch (err) {
-      buyingRef.current = false;
-      setBuyingNow(false);
-      toast.error(err instanceof Error && err.message ? err.message : t('checkoutFailed'));
-    }
-  };
 
   return (
     <>
@@ -534,12 +443,8 @@ export default function ThaiProductPage() {
                 {!out && (
                   <button
                     type="button"
-                    onClick={onBuyNow}
+                    onClick={() => price && !out && buyNow(buildItem(price))}
                     data-early-action="buy"
-                    onPointerEnter={prefetchBuyNow}
-                    onTouchStart={onPressPrefetch}
-                    onTouchMove={cancelPress}
-                    onFocus={prefetchBuyNow}
                     disabled={buyingNow}
                     data-testid="buy-now"
                     className="inline-flex w-full items-center justify-center rounded-full bg-deep-brown px-6 py-3.5 font-body font-semibold text-cream transition-colors hover:bg-rust disabled:opacity-70"

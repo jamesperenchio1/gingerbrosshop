@@ -11,7 +11,7 @@ import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
 import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
-import { startCheckout } from '@/lib/checkout';
+import { useBuyNow } from '@/lib/useBuyNow';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
 import { useProductRenderWatchdog } from '@/lib/productWatchdog';
@@ -225,26 +225,7 @@ export default function ProductDetail() {
   useEffect(() => setDeliveryEstimate(getDeliveryEstimateMessage()), []);
   // "Buy now" skips the cart: the Stripe session is created as soon as the
   // shopper shows intent (hover / touch / focus) so the click itself redirects.
-  const [buyingNow, setBuyingNow] = useState(false);
-  const buyingRef = useRef(false);
-  const redirectTimer = useRef<number | undefined>(undefined);
-  useEffect(() => {
-    const reset = () => {
-      window.clearTimeout(redirectTimer.current);
-      buyingRef.current = false;
-      setBuyingNow(false);
-    };
-    window.addEventListener('pageshow', reset);
-    return () => {
-      buyingRef.current = false;
-      window.clearTimeout(redirectTimer.current);
-      window.removeEventListener('pageshow', reset);
-    };
-  }, []);
-  const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
-  // Buy-now prefetch debounce (see onPressPrefetch): hooks cannot sit below the
-  // loading/not-found early returns further down.
-  const pressTimer = useRef<number | null>(null);
+  const { buyingNow, buyNow } = useBuyNow(id);
   const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
 
   // The prerendered page ships its own product in `__product__`, so a slow or
@@ -495,80 +476,6 @@ export default function ProductDetail() {
     setTimeout(() => setAdded(false), 800);
   };
 
-  const buyNowKey = `${selectedPrice.priceId}:${quantity}:${isGift ? `${giftName}|${giftEmail}|${giftMessage}` : ''}`;
-
-  // A finger resting on the button while scrolling is not purchase intent, but
-  // touchstart was enough to create a Stripe session — 18 of them in two days
-  // with zero buy-now clicks behind them, which is what made "checkout started"
-  // read as if people were checking out. Wait for the press to survive 150ms and
-  // cancel on movement; a real tap produces no touchmove, a scroll does.
-  const cancelPress = () => {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
-  };
-  const onPressPrefetch = () => {
-    cancelPress();
-    pressTimer.current = window.setTimeout(() => {
-      pressTimer.current = null;
-      prefetchBuyNow();
-    }, 150);
-  };
-
-  const prefetchBuyNow = () => {
-    if (stock === 'out_of_stock' || buyNowSession.current?.key === buyNowKey) return;
-    const promise = startCheckout([buildItem()], { prefetch: true });
-    promise.catch(() => { if (buyNowSession.current?.promise === promise) buyNowSession.current = null; });
-    buyNowSession.current = { key: buyNowKey, promise };
-  };
-
-  const handleBuyNow = async () => {
-    if (stock === 'out_of_stock' || buyingNow) return;
-    // `buyingNow` only updates on the next render; two taps in the same tick
-    // both passed the check and created two Checkout Sessions.
-    if (buyingRef.current) return;
-    buyingRef.current = true;
-    setBuyingNow(true);
-    captureEvent('buy_now_clicked', {
-      product_id: product.id,
-      product_name: product.name,
-      price_id: selectedPrice.priceId,
-      quantity,
-      value: lineTotal,
-      currency: 'THB',
-      is_subscription: !!selectedPrice.recurring,
-      is_gift: isGift,
-    });
-    try {
-      const item = buildItem();
-      // The prefetch below is keyed by the same cart, so `startCheckout` reuses
-      // (and waits for) that session; it also reports the click exactly once.
-      const prefetched = buyNowSession.current?.key === buyNowKey;
-      let url: string;
-      try {
-        url = await startCheckout([item], { fromPrefetch: prefetched || undefined });
-      } catch {
-        // The early attempt failed (e.g. rate limited): try once more for real.
-        url = await startCheckout([item]);
-      }
-      window.location.href = url;
-      // Some embedded browsers silently ignore external navigation.
-      window.clearTimeout(redirectTimer.current);
-      redirectTimer.current = window.setTimeout(() => {
-        if (!buyingRef.current) return;
-        buyingRef.current = false;
-        setBuyingNow(false);
-        if (document.hidden) return;
-        captureEvent('checkout_redirect_timeout', { pathname: window.location.pathname });
-        toast.error('Could not open checkout. Please try again.');
-      }, 12000);
-    } catch (err) {
-      buyingRef.current = false;
-      setBuyingNow(false);
-      toast.error(err instanceof Error ? err.message : 'Could not start checkout. Please try again.');
-    }
-  };
 
   const hasNutrition = (content.nutrition?.length ?? 0) > 0;
   const hasSpecs = (content.specs?.length ?? 0) > 0;
@@ -841,17 +748,13 @@ export default function ProductDetail() {
               </div>
               {stock !== 'out_of_stock' && (
                 <button
-                  onClick={handleBuyNow}
+                  onClick={() => buyNow(buildItem())}
                   data-early-action="buy"
-                  onPointerEnter={prefetchBuyNow}
-                  onTouchStart={onPressPrefetch}
-                  onTouchMove={cancelPress}
-                  onFocus={prefetchBuyNow}
                   disabled={buyingNow}
                   data-testid="buy-now"
                   className="mt-3 w-full sm:w-auto font-body font-medium text-sm uppercase tracking-[0.08em] px-10 py-3.5 rounded-full bg-deep-brown text-cream hover:bg-rust transition-colors duration-200 active:scale-[0.98] disabled:opacity-70"
                 >
-                  {buyingNow ? 'Taking you to checkout…' : 'Buy now'}
+                  {buyingNow ? t('buyNowLoading') : t('buyNow')}
                 </button>
               )}
               {/* The only shopper who reached Stripe left at its address form
