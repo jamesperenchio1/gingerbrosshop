@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import ImageLightbox from '@/components/ImageLightbox';
@@ -29,23 +29,10 @@ export default function ProductGallery({
   const { t } = useI18n();
   const [active, setActive] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  // The first photo is server-rendered on its own (fast first paint). Once the
-  // page is up, the rest mount hidden behind it and download, so clicking a
-  // thumbnail swaps instantly instead of starting a download.
-  const [warm, setWarm] = useState(false);
-  useEffect(() => {
-    const go = () => setWarm(true);
-    if (document.readyState === 'complete') {
-      const id = window.setTimeout(go, 300);
-      return () => window.clearTimeout(id);
-    }
-    window.addEventListener('load', go, { once: true });
-    return () => window.removeEventListener('load', go);
-  }, []);
-
   const content = getProductContent(product.id);
   const kind = drinkKind(product);
   const slides = gallerySlides(product);
+  const slide = slides[active];
   const images = slides.map((sl) => sl.src);
   const video = content.video;
   const slideCount = images.length + (video ? 1 : 0);
@@ -70,21 +57,17 @@ export default function ProductGallery({
             className="absolute inset-0 cursor-zoom-in"
             aria-label={t('Open {name} image gallery', { name })}
           >
-            {slides.map((sl, i) =>
-              i === 0 || warm || i === active ? (
-                <ResponsiveImage
-                  key={i}
-                  name={sl.name}
-                  src={sl.src}
-                  alt={i === 0 ? name : (sl.name && IMAGE_ALT[sl.name]) || `${name}, photo ${i + 1}`}
-                  priority={i === 0}
-                  loading="eager"
-                  sizes="(min-width: 1024px) 600px, 100vw"
-                  className={`absolute inset-0 h-full w-full pointer-events-none ${sl.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-6 md:p-10'} ${i === active ? 'opacity-100' : 'opacity-0'}`}
-                  aria-hidden={i !== active}
-                  draggable={false}
-                />
-              ) : null,
+            {slide && (
+              <ResponsiveImage
+                key={active}
+                name={slide.name}
+                src={slide.src}
+                alt={active === 0 ? name : (slide.name && IMAGE_ALT[slide.name]) || `${name}, photo ${active + 1}`}
+                priority
+                sizes="(min-width: 1024px) 600px, 100vw"
+                className={`absolute inset-0 h-full w-full pointer-events-none ${slide.name?.startsWith('life-') ? 'object-cover' : 'object-contain p-6 md:p-10'}`}
+                draggable={false}
+              />
             )}
           </button>
         )}

@@ -268,7 +268,9 @@ export async function startCheckout(
   options?: StartCheckoutOptions,
 ): Promise<string> {
   const path = typeof window !== 'undefined' ? window.location.pathname : '/';
-  const attemptId = options?.attemptId ?? derivedAttemptId(items, options);
+  const baseId = options?.attemptId ?? derivedAttemptId(items, options);
+  const promoCode = getStoredPromo() ?? undefined;
+  const attemptId = promoCode ? checkoutAttemptId([baseId, promoCode]) : baseId;
 
   trackCheckoutAttempt(items, attemptId, {
     prefetch: options?.prefetch,
@@ -300,7 +302,7 @@ export async function startCheckout(
     prefetch: options?.prefetch || undefined,
     // The unit of idempotency, and the unit of the checkout metric.
     attemptId,
-    promoCode: getStoredPromo() ?? undefined,
+    promoCode,
     // Thai pages get Stripe's page in Thai, and "back" returns to this page.
     locale: localeFromPath(path),
     returnPath: path.replace(/\/+$/, '') || '/',

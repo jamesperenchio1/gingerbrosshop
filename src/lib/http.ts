@@ -50,8 +50,11 @@ async function request<T>(
   options.signal?.addEventListener('abort', onExternalAbort);
 
   let res: Response;
+  let text: string;
   try {
     res = await fetch(url, { ...init, signal: controller.signal });
+    // Keep the deadline active if headers arrive but the response body stalls.
+    text = await res.text();
   } catch (err) {
     if (controller.signal.aborted && !options.signal?.aborted) {
       throw new ApiError(TIMEOUT_MESSAGE, 0, true);
@@ -65,7 +68,6 @@ async function request<T>(
     options.signal?.removeEventListener('abort', onExternalAbort);
   }
 
-  const text = await res.text().catch(() => '');
   let payload: unknown = undefined;
   if (text) {
     try {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../api/_lib/rateLimit.js', () => ({
@@ -632,11 +633,33 @@ describe('checkout API handler', () => {
     );
   });
 
+  const defaultVariant = createHash('sha256').update(JSON.stringify(['', false, '/', 'card', false])).digest('hex');
+
+  it('does not reuse an open checkout after the promo changes', async () => {
+    const body = { items: [{ priceId: 'price_fizz', quantity: 1 }], attemptId: 'att_promotest' };
+    const first = mockRes();
+    await handler(mockReq({ body }), first);
+    const next = mockRes();
+    await handler(mockReq({ body: { ...body, promoCode: 'FIRST50' } }), next);
+    expect(next.statusCode).toBe(200);
+    expect(next._json.url).not.toBe(first._json.url);
+    expect(createSessionMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns a checkout URL even while both analytics sends are pending', async () => {
+    captureServerEventMock.mockImplementationOnce(() => new Promise<void>(() => {}))
+      .mockImplementationOnce(() => new Promise<void>(() => {}));
+    const res = mockRes();
+    await handler(mockReq({ body: { items: [{ priceId: 'price_fizz', quantity: 1 }] } }), res);
+    expect(res.statusCode).toBe(200);
+    expect(captureServerEventMock).toHaveBeenCalledTimes(2);
+  });
+
   it('creates exactly one replacement session when the stored one is closed', async () => {
     // A session the shopper already paid for (or that expired): keeping the key
     // would send them back to a dead page.
     h.store.set(
-      'attempt:11111111-1111-4111-8111-111111111111:att_closed0001',
+      'attempt:11111111-1111-4111-8111-111111111111:att_closed0001' + ':' + defaultVariant,
       JSON.stringify({ sessionId: 'cs_live_closed00000', url: 'https://checkout.stripe.com/old', createdAt: Date.now() }),
     );
 
@@ -651,7 +674,7 @@ describe('checkout API handler', () => {
     expect(createSessionMock).toHaveBeenCalledTimes(1);
     // The dead key was replaced by the new session, so the retry that follows
     // comes back to this one.
-    const stored = JSON.parse(h.store.get('attempt:11111111-1111-4111-8111-111111111111:att_closed0001') ?? '{}');
+    const stored = JSON.parse(h.store.get('attempt:11111111-1111-4111-8111-111111111111:att_closed0001' + ':' + defaultVariant) ?? '{}');
     expect(stored.sessionId).toBe('cs_test_created1');
     expect(captureServerEventMock).toHaveBeenCalledWith(
       'checkout_session_ready',
@@ -662,7 +685,7 @@ describe('checkout API handler', () => {
 
   it('creates a new session when the stored one cannot be retrieved', async () => {
     h.store.set(
-      'attempt:11111111-1111-4111-8111-111111111111:att_gone000001',
+      'attempt:11111111-1111-4111-8111-111111111111:att_gone000001' + ':' + defaultVariant,
       JSON.stringify({ sessionId: 'cs_live_vanished0', url: 'https://checkout.stripe.com/old', createdAt: Date.now() }),
     );
     retrieveSessionMock.mockRejectedValueOnce(new Error('No such checkout session'));

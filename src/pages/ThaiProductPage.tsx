@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import SEO from '@/components/SEO';
 import ProductGallery from '@/components/ProductGallery';
 import StarRating from '@/components/StarRating';
 import LineWidget from '@/components/LineWidget';
 import OrderOnLine from '@/components/OrderOnLine';
-import { galleryHero, gallerySlides } from '@/lib/gallery';
-import { thumbUrl } from '@/lib/productImages';
+import { gallerySlides } from '@/lib/gallery';
+import MobilePurchaseBar from '@/components/shop/MobilePurchaseBar';
 import { useBuyNow } from '@/lib/useBuyNow';
 import { trackPixelEvent } from '@/lib/metaPixel';
 import { captureEvent, startSessionReplay } from '@/lib/posthog';
@@ -43,7 +43,7 @@ export default function ThaiProductPage() {
   const { t } = useI18n();
   const { products, loading, error: catalogError, retry: retryCatalog } = useCatalog();
   const { addItem, openCart } = useCart();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const navigate = useNavigate();
   const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
@@ -54,8 +54,6 @@ export default function ThaiProductPage() {
   const [deliveryEstimate, setDeliveryEstimate] = useState('');
   const { buyingNow, buyNow } = useBuyNow(id);
   const [showSticky, setShowSticky] = useState(false);
-  // The bar waits for a real scroll so it never sits on the first screen.
-  const [scrolledPast, setScrolledPast] = useState(false);
   const ctaRef = useRef<HTMLDivElement>(null);
   const trackedPrice = useRef<{ productId: string; priceId: string } | null>(null);
   // A prerendered product page ships its own product in `__product__`, so it can
@@ -128,10 +126,6 @@ export default function ThaiProductPage() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Sticky buy bar on phones once the main button is off screen — and only
-  // after the shopper has actually scrolled, so it never covers the first
-  // screen (the CTA starts below the fold, so the observer reports
-  // not-intersecting immediately).
   useEffect(() => {
     const el = ctaRef.current;
     if (!el || !('IntersectionObserver' in window)) return;
@@ -140,13 +134,7 @@ export default function ThaiProductPage() {
       { threshold: 0, rootMargin: '-1px 0px 0px 0px' },
     );
     observer.observe(el);
-    const onScroll = () => setScrolledPast(window.scrollY > 160);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('scroll', onScroll);
-    };
+    return () => observer.disconnect();
   }, [product?.id, loading]);
 
   if (loading && !product) {
@@ -211,8 +199,7 @@ export default function ThaiProductPage() {
   }
 
   const options: PackOption[] = kind === 'mix' ? mixOptions(catalogue) : packOptions(catalogue, kind);
-  const activeId = selectedId ?? id;
-  const index = Math.max(0, options.findIndex((option) => option.product.id === activeId));
+  const index = Math.max(0, options.findIndex((option) => option.product.id === id));
   const selected = options[index] ?? options[0];
   const pairings = getProductContent(selected?.product.id).pairings;
 
@@ -236,7 +223,7 @@ export default function ThaiProductPage() {
   const stock = stockStatus(selected.product);
   const out = stock === 'out_of_stock';
   const lineTotal = (price?.unitAmount ?? 0) * quantity;
-  const heroName = galleryHero(selected.product);
+
   const name = t(selected.product.name);
   const description = `${name} — ${
     kind === 'fizz'
@@ -274,14 +261,14 @@ export default function ThaiProductPage() {
   };
 
   // Report a plan or pack change once the shopper moves off the default.
-  const reportOption = (p: CatalogPrice | undefined, productId: string) => {
+  const reportOption = (p: CatalogPrice | undefined, productId: string, productName: string) => {
     if (!p) return;
     const prev = trackedPrice.current;
     trackedPrice.current = { productId, priceId: p.priceId };
     if (prev && prev.priceId === p.priceId) return;
     captureEvent('product_option_selected', {
       product_id: productId,
-      product_name: selected.product.name,
+      product_name: productName,
       price_id: p.priceId,
       nickname: p.nickname,
       price: p.unitAmount ?? 0,
@@ -380,7 +367,7 @@ export default function ThaiProductPage() {
                   setSelectedPriceId(priceId);
                   const price = selected.product.prices.find((p) => p.priceId === priceId);
                   setPlanParam(price ? planParam(price) : null);
-                  reportOption(price, selected.product.id);
+                  reportOption(price, selected.product.id, selected.product.name);
                 }}
               />
 
@@ -392,12 +379,16 @@ export default function ThaiProductPage() {
                 value={index}
                 onChange={(next) => {
                   const nextProduct = options[next]?.product;
-                  setSelectedId(nextProduct?.id ?? null);
+                  if (!nextProduct) return;
                   const want = price?.recurring ? planParam(price) : null;
-                  const match = want && nextProduct ? nextProduct.prices.find((p) => p.recurring && planParam(p) === want) : undefined;
-                  if (nextProduct) reportOption(match ?? defaultPrice(nextProduct), nextProduct.id);
+                  const match = want ? nextProduct.prices.find((p) => p.recurring && planParam(p) === want) : undefined;
+                  reportOption(match ?? defaultPrice(nextProduct), nextProduct.id, nextProduct.name);
                   setSelectedPriceId(match?.priceId ?? null);
-                  setPlanParam(match ? want : null);
+                  const params = new URLSearchParams(window.location.search);
+                  if (match && want) params.set('plan', want);
+                  else params.delete('plan');
+                  navigate({ pathname: `/product/${nextProduct.id}`, search: params.toString() },
+                    { replace: true, state: { keepScroll: true } });
                 }}
                 label={`${name}: ${t('packSize')}`}
               />
@@ -494,7 +485,7 @@ export default function ThaiProductPage() {
                       onChange={(e) => setGiftName(e.target.value)}
                       placeholder={t('giftRecipientName')}
                       data-testid="gift-name"
-                      className="w-full rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                      className="w-full rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-base sm:text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
                     />
                     <label htmlFor="th-gift-email" className="sr-only">{t('giftRecipientEmail')}</label>
                     <input
@@ -504,7 +495,7 @@ export default function ThaiProductPage() {
                       onChange={(e) => setGiftEmail(e.target.value)}
                       placeholder={t('giftRecipientEmail')}
                       data-testid="gift-email"
-                      className="w-full rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                      className="w-full rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-base sm:text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
                     />
                     <label htmlFor="th-gift-message" className="sr-only">{t('giftMessage')}</label>
                     <textarea
@@ -514,7 +505,7 @@ export default function ThaiProductPage() {
                       placeholder={t('giftMessageOptional')}
                       rows={3}
                       data-testid="gift-message"
-                      className="w-full resize-none rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
+                      className="w-full resize-none rounded-xl border border-soft-peach bg-cream px-4 py-2.5 font-body text-base sm:text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30"
                     />
                   </div>
                 )}
@@ -572,30 +563,9 @@ export default function ThaiProductPage() {
         </div>
       </div>
 
-      {showSticky && scrolledPast && !out && price && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-soft-peach/50 bg-warm-white/95 px-4 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))] pt-3 backdrop-blur-xl md:hidden">
-          <div className="mx-auto flex max-w-[1280px] items-center gap-3">
-            <img
-              src={thumbUrl(heroName ?? selected.product.id, selected.product.images[0] ?? '')}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5"
-            />
-            <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold text-deep-brown">{name}</span>
-            <button
-              type="button"
-              onClick={onAdd}
-              data-early-action="add"
-              data-testid="sticky-add-to-cart"
-              className={`flex-shrink-0 rounded-full px-5 py-3 font-body text-[14px] font-bold transition-colors ${
-                added ? 'bg-green-ink text-white' : 'bg-amber text-deep-brown hover:bg-warm-gold'
-              }`}
-            >
-              {added ? `✓ ${t('added')}` : `${t('addToCart')} · ฿${lineTotal}`}
-            </button>
-          </div>
-        </div>
+      {showSticky && !out && price && (
+        <MobilePurchaseBar name={name} price={price} quantity={quantity} busy={buyingNow}
+          onAdd={onAdd} onBuy={() => buyNow(buildItem(price))} />
       )}
       {/* LINE chat, lifted above the sticky bar when that is showing. */}
       <LineWidget raised={showSticky} hideOnMobile={!showSticky} />
