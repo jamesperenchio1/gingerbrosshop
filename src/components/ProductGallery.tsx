@@ -27,17 +27,20 @@ export default function ProductGallery({
   compact?: boolean;
 }) {
   const { t } = useI18n();
-  const [active, setActive] = useState(0);
+  const [selection, setSelection] = useState({ productId: product.id, index: 0 });
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const content = getProductContent(product.id);
   const kind = drinkKind(product);
   const slides = gallerySlides(product);
-  const slide = slides[active];
   const images = slides.map((sl) => sl.src);
   const video = content.video;
   const slideCount = images.length + (video ? 1 : 0);
-  const prev = () => setActive((i) => (i === 0 ? slideCount - 1 : i - 1));
-  const next = () => setActive((i) => (i === slideCount - 1 ? 0 : i + 1));
+  // Pack variants share this component but may have different photo counts.
+  const active = selection.productId === product.id && selection.index < slideCount ? selection.index : 0;
+  const slide = slides[active];
+  const setActive = (index: number) => setSelection({ productId: product.id, index });
+  const prev = () => setActive(active === 0 ? slideCount - 1 : active - 1);
+  const next = () => setActive(active === slideCount - 1 ? 0 : active + 1);
 
   return (
     <>
@@ -53,6 +56,7 @@ export default function ProductGallery({
           <video src={video} controls autoPlay muted loop playsInline className="max-h-full max-w-full object-contain" />
         ) : (
           <button
+            disabled={!slide}
             onClick={() => setLightboxOpen(true)}
             className="absolute inset-0 cursor-zoom-in"
             aria-label={t('Open {name} image gallery', { name })}
@@ -114,7 +118,7 @@ export default function ProductGallery({
 
       {/* Portalled: the gallery sits in a reveal-animated (transformed)
           wrapper, which would trap a position:fixed overlay inside it. */}
-      {lightboxOpen && createPortal(
+      {lightboxOpen && slide && createPortal(
         <ImageLightbox
           images={slides}
           activeIndex={active}

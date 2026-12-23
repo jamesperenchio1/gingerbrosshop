@@ -53,3 +53,12 @@ test('the cart sends one checkout request on activation, without a speculative r
   await expect(page.getByTestId('cart-drawer').getByRole('alert')).toContainText('no longer available');
   expect(requests).toEqual([false]);
 });
+
+test('a shorter pack gallery opens safely after viewing the last six-pack photo', async ({ page }) => {
+  await page.goto('/product/ginger-fizz-6pack');
+  await page.getByRole('button', { name: /photo 9$/i }).click();
+  await page.getByRole('radio').filter({ hasText: /×3/ }).click();
+  await expect(page).toHaveURL(/ginger-fizz-3pack/);
+  await page.locator('button.cursor-zoom-in').click();
+  await expect(page.getByRole('dialog').locator('img')).toHaveAttribute('alt', /photo 1$/);
+});

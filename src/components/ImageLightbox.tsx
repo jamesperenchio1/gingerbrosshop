@@ -65,7 +65,8 @@ export default function ImageLightbox({
     };
   }, [isOpen, onClose, handlePrev, handleNext]);
 
-  if (!isOpen || images.length === 0) return null;
+  const image = images[activeIndex];
+  if (!isOpen || !image) return null;
 
   return (
     <dialog ref={dialog}
@@ -98,8 +99,8 @@ export default function ImageLightbox({
       <div className="relative h-[85vh] w-[90vw]" onClick={(e) => e.stopPropagation()}>
         <ResponsiveImage
           key={activeIndex}
-          name={images[activeIndex].name}
-          src={images[activeIndex].src}
+          name={image.name}
+          src={image.src}
           alt={`${productName} photo ${activeIndex + 1}`}
           sizes="90vw"
           priority
