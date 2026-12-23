@@ -48,7 +48,7 @@ function idOf(value: string | { id: string } | null | undefined): string | null 
 }
 
 function toAdminInvoice(inv: Stripe.Invoice): AdminInvoice {
-  const customer = inv.customer && typeof inv.customer !== 'string' ? inv.customer : null;
+  const customer = inv.customer && typeof inv.customer !== 'string' && !inv.customer.deleted ? inv.customer : null;
   return {
     id: inv.id ?? '',
     number: inv.number ?? null,
@@ -62,10 +62,10 @@ function toAdminInvoice(inv: Stripe.Invoice): AdminInvoice {
     currency: inv.currency ?? 'thb',
     created: new Date(inv.created * 1000).toISOString(),
     dueDate: inv.due_date ? new Date(inv.due_date * 1000).toISOString() : null,
-    paid: Boolean(inv.paid),
+    paid: inv.status === 'paid',
     hostedInvoiceUrl: inv.hosted_invoice_url ?? null,
     invoicePdf: inv.invoice_pdf ?? null,
-    subscriptionId: idOf(inv.subscription),
+    subscriptionId: idOf(inv.parent?.subscription_details?.subscription),
     description: inv.description ?? null,
     canSend: inv.status === 'draft' || inv.status === 'open',
     canVoid: inv.status === 'draft' || inv.status === 'open',
@@ -90,7 +90,7 @@ export async function listInvoices(
   if (opts.email) {
     const needle = opts.email.trim().toLowerCase();
     rows = rows.filter((inv) => {
-      const customer = inv.customer && typeof inv.customer !== 'string' ? inv.customer : null;
+      const customer = inv.customer && typeof inv.customer !== 'string' && !inv.customer.deleted ? inv.customer : null;
       return (inv.customer_email ?? customer?.email ?? '').toLowerCase().includes(needle);
     });
   }
@@ -106,9 +106,12 @@ export async function listInvoices(
 export async function getInvoiceDetail(stripe: Stripe, id: string): Promise<AdminInvoiceDetail> {
   if (!id) throw new Error('Missing invoice id.');
   const inv = await stripe.invoices.retrieve(id, {
-    expand: ['customer', 'subscription', 'payment_intent', 'lines'],
+    expand: ['customer', 'payments'],
   });
 
+  const payments = inv.payments?.data ?? [];
+  const payment = payments.find(p => p.status === 'paid' && p.payment.payment_intent)
+    ?? payments.find(p => p.status === 'open' && p.payment.payment_intent);
   const lines: AdminInvoiceLine[] =
     inv.lines?.data?.map((li) => ({
       id: li.id,
@@ -121,13 +124,13 @@ export async function getInvoiceDetail(stripe: Stripe, id: string): Promise<Admi
   return {
     ...toAdminInvoice(inv),
     lines,
-    paymentIntentId: idOf(inv.payment_intent as string | { id: string } | null),
+    paymentIntentId: idOf(payment?.payment.payment_intent),
     attemptCount: inv.attempt_count ?? 0,
     nextPaymentAttempt: inv.next_payment_attempt
       ? new Date(inv.next_payment_attempt * 1000).toISOString()
       : null,
     subtotal: inv.subtotal ?? 0,
-    tax: inv.tax ?? 0,
+    tax: inv.total_taxes?.reduce((sum, tax) => sum + tax.amount, 0) ?? 0,
     total: inv.total ?? 0,
     memo: inv.description ?? null,
     footer: inv.footer ?? null,

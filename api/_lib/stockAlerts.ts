@@ -11,7 +11,7 @@ export async function subscribeStockAlert(productId: string, email: string): Pro
 }
 
 export async function getStockAlertSubscribers(productId: string): Promise<string[]> {
-  return redis.smembers<string>(key(productId));
+  return redis.smembers<string[]>(key(productId));
 }
 
 export async function removeStockAlertSubscriber(productId: string, email: string): Promise<void> {

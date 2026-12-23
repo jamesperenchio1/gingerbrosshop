@@ -186,7 +186,7 @@ function toAdminPayout(p: Stripe.Payout): AdminPayout {
     description: p.description ?? null,
     statementDescriptor: p.statement_descriptor ?? null,
     failureMessage: p.failure_message ?? null,
-    reversed: Boolean(p.reversed),
+    reversed: Boolean(p.reversed_by),
     automatic: Boolean(p.automatic),
     canCancel: p.status === 'pending' || p.status === 'in_transit',
   };
@@ -200,7 +200,7 @@ export async function listPayouts(
   const params: Stripe.PayoutListParams = { limit };
   if (opts.startingAfter) params.starting_after = opts.startingAfter;
   if (opts.status && ['paid', 'pending', 'in_transit', 'canceled', 'failed'].includes(opts.status)) {
-    params.status = opts.status as Stripe.PayoutListParams.Status;
+    params.status = opts.status as Stripe.PayoutListParams['status'];
   }
   const res = await stripe.payouts.list(params);
   const lastRaw = res.data[res.data.length - 1];
