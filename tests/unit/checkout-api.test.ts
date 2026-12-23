@@ -127,7 +127,7 @@ function mockReq(overrides: Partial<Parameters<typeof handler>[0]> = {}): Parame
   // Every request gets its own attempt id unless the test supplies one: the
   // handler now refuses a checkout it cannot dedupe, and two calls that share an
   // id intentionally share a session.
-  const body: Record<string, unknown> = { ...((overrides.body ?? {}) as Record<string, unknown>) };
+  const body: Record<string, unknown> = { checkoutScope: "11111111-1111-4111-8111-111111111111", ...((overrides.body ?? {}) as Record<string, unknown>) };
   if (!('claimSession' in body) && !('attemptId' in body)) {
     attemptCounter += 1;
     body.attemptId = `att_test${String(attemptCounter).padStart(4, '0')}`;
@@ -570,6 +570,16 @@ describe('checkout API handler', () => {
     },
   );
 
+  it.each([undefined, 'bad', '22222222-2222-4222-8222-222222222222'])('isolates identical carts across scopes %s', async checkoutScope => {
+    const body = { items: [{ priceId: 'price_fizz', quantity: 1 }], attemptId: 'att_repeat0001' };
+    const first = mockRes();
+    const second = mockRes();
+    await handler(mockReq({ body }), first);
+    await handler(mockReq({ body: { ...body, checkoutScope } }), second);
+    expect(second._json).toMatchObject({ reused: false });
+    expect(createSessionMock).toHaveBeenCalledTimes(2);
+  });
+
   it('reuses the session a repeated attempt already created', async () => {
     const body = { items: [{ priceId: 'price_fizz', quantity: 1, productId: 'ginger-fizz' }], attemptId: 'att_repeat0001' };
 
@@ -626,7 +636,7 @@ describe('checkout API handler', () => {
     // A session the shopper already paid for (or that expired): keeping the key
     // would send them back to a dead page.
     h.store.set(
-      'attempt:att_closed0001',
+      'attempt:11111111-1111-4111-8111-111111111111:att_closed0001',
       JSON.stringify({ sessionId: 'cs_live_closed00000', url: 'https://checkout.stripe.com/old', createdAt: Date.now() }),
     );
 
@@ -641,7 +651,7 @@ describe('checkout API handler', () => {
     expect(createSessionMock).toHaveBeenCalledTimes(1);
     // The dead key was replaced by the new session, so the retry that follows
     // comes back to this one.
-    const stored = JSON.parse(h.store.get('attempt:att_closed0001') ?? '{}');
+    const stored = JSON.parse(h.store.get('attempt:11111111-1111-4111-8111-111111111111:att_closed0001') ?? '{}');
     expect(stored.sessionId).toBe('cs_test_created1');
     expect(captureServerEventMock).toHaveBeenCalledWith(
       'checkout_session_ready',
@@ -652,7 +662,7 @@ describe('checkout API handler', () => {
 
   it('creates a new session when the stored one cannot be retrieved', async () => {
     h.store.set(
-      'attempt:att_gone000001',
+      'attempt:11111111-1111-4111-8111-111111111111:att_gone000001',
       JSON.stringify({ sessionId: 'cs_live_vanished0', url: 'https://checkout.stripe.com/old', createdAt: Date.now() }),
     );
     retrieveSessionMock.mockRejectedValueOnce(new Error('No such checkout session'));

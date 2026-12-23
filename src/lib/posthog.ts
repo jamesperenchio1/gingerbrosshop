@@ -245,6 +245,15 @@ export function startSessionReplay(): void {
 }
 
 /** Capture a custom event. No-ops outside the browser or without a key. */
+export function checkoutAnalytics() {
+  if (!client || suppressed) return {};
+  try {
+    return { browserId: client.get_distinct_id(), browserSession: client.get_session_id() };
+  } catch {
+    return {};
+  }
+}
+
 export function captureEvent(event: string, properties: EventProperties = {}): void {
   if (suppressed || !isBrowser() || !KEY) return;
   if (client && ready) {

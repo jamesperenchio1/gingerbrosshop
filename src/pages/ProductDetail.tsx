@@ -227,6 +227,17 @@ export default function ProductDetail() {
   // shopper shows intent (hover / touch / focus) so the click itself redirects.
   const [buyingNow, setBuyingNow] = useState(false);
   const buyingRef = useRef(false);
+  useEffect(() => {
+    const reset = () => {
+      buyingRef.current = false;
+      setBuyingNow(false);
+    };
+    window.addEventListener('pageshow', reset);
+    return () => {
+      buyingRef.current = false;
+      window.removeEventListener('pageshow', reset);
+    };
+  }, []);
   const buyNowSession = useRef<{ key: string; promise: Promise<string> } | null>(null);
   // Buy-now prefetch debounce (see onPressPrefetch): hooks cannot sit below the
   // loading/not-found early returns further down.
@@ -539,6 +550,14 @@ export default function ProductDetail() {
         url = await startCheckout([item]);
       }
       window.location.href = url;
+      // Some embedded browsers silently ignore external navigation.
+      window.setTimeout(() => {
+        if (!buyingRef.current || document.hidden) return;
+        buyingRef.current = false;
+        setBuyingNow(false);
+        captureEvent('checkout_redirect_timeout', { pathname: window.location.pathname });
+        toast.error('Could not open checkout. Please try again.');
+      }, 12000);
     } catch (err) {
       buyingRef.current = false;
       setBuyingNow(false);
