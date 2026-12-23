@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { waitUntil } from '@vercel/functions';
 import { createHash, randomUUID } from 'node:crypto';
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
@@ -240,7 +241,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // Old bundles have no random scope. Sell normally but never share their cache.
   const uuid = (v: unknown) => /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(str(v)) ? str(v) : '';
   const scope = uuid(req.body?.checkoutScope) || randomUUID();
-  const attemptKey = `attempt:${scope}:${attemptId}`;
+  // A cached page embeds the discount, language, return path and payment mode.
+  // Protect old clients too, even when they reuse a cart-only attempt ID.
+  const context = JSON.stringify([promoCodeInput, thai, returnPath, paymentMethod, req.body?.splitCheckout === true]);
+  const variant = createHash('sha256').update(context).digest('hex');
+  const attemptKey = `attempt:${scope}:${attemptId}:${variant}`;
   const browserId = uuid(req.body?.browserId);
   const browserSession = uuid(req.body?.browserSession);
 
@@ -270,7 +275,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.warn('[checkout] could not attach browser attribution');
         }
       }
-      if (!isPrefetch) await captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
+      if (!isPrefetch) waitUntil(captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
         ...(browserSession ? { $session_id: browserSession } : {}),
         attempt_id: attemptId,
         session_id: session.id,
@@ -283,7 +288,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         reused: true,
         from_prefetch: stored.prefetch === true,
         is_internal: internal,
-      });
+      }).catch(() => false));
       res.status(200).json({ url: session.url ?? stored.url, reused: true });
       return;
     }
@@ -599,7 +604,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // `checkout_session_created` below. The click that reuses it reports
     // `checkout_session_ready` with reused:true, so one press counts once.
     if (!isPrefetch) {
-      await captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
+      waitUntil(captureServerEvent('checkout_session_ready', browserId || customerEmail || anonymousId(req), {
         ...(browserSession ? { $session_id: browserSession } : {}),
         attempt_id: attemptId,
         session_id: session.id,
@@ -612,9 +617,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         reused: false,
         from_prefetch: false,
         is_internal: internal,
-      });
+      }).catch(() => false));
     }
-    await captureServerEvent('checkout_session_created', customerEmail || anonymousId(req), {
+    waitUntil(captureServerEvent('checkout_session_created', customerEmail || anonymousId(req), {
       ...cartProperties(analyticsItems),
       session_id: session.id,
       mode,
@@ -630,7 +635,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       attempt_id: attemptId,
       // QA traffic (automated browsers, ?internal=1); excluded by the project's test-account filter.
       ...(internal ? { is_internal: true } : {}),
-    });
+    }).catch(() => false));
     res.status(200).json({ url: session.url, reused: false });
   } catch (err) {
     if (err instanceof CheckoutError) {

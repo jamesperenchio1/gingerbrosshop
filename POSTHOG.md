@@ -58,15 +58,10 @@ Imports: `captureEvent`, `capturePageView`, `identifyUser`, `resetUser` from
 
 ## Server setup — `api/_lib/posthog.ts`
 
-Vercel freezes a function once the response is sent, so background flushing is
-unreliable. `captureServerEvent()` creates a short-lived `posthog-node` client
-with `flushAt: 1`, sends, shuts down, and races a 1.5 s timeout — analytics can
-never fail or noticeably slow a request. Every server capture is **awaited**
-before the handler responds: a fire-and-forget call is frozen with the function
-and silently lost, which is exactly how `purchase` went missing. There is no
-`captureServerEventSoon()` any more. `anonymousId(req)` hashes the client IP so
-pre-login events still have a stable distinct id without storing raw IPs.
-
+The checkout handler registers readiness and creation events with Vercel
+`waitUntil` so the redirect can proceed while PostHog accepts them.
+The payment webhook awaits purchase delivery before acknowledging Stripe.
+When configured, a failed delivery or 1.5-second timeout requests redelivery.
 ## Event catalogue
 
 Client = funnel/intent. Server = authoritative conversions. Don't add client
@@ -124,7 +119,7 @@ and link-page signups.
 
 | Event | Handler | Distinct id | Key properties |
 |---|---|---|---|
-| `checkout_session_ready` | `handlers/checkout.ts` | email, else hashed IP | `attempt_id`, `session_id`, `mode`, `value`, `currency` (`THB`), `promo_code`, `source`, `utm_content`, `reused`, `from_prefetch`, `is_internal` |
+| `checkout_session_ready` | `handlers/checkout.ts` | browser UUID, email or hashed IP | `attempt_id`, `session_id`, `mode`, `value`, `currency` (`THB`), `promo_code`, `source`, `utm_content`, `reused`, `from_prefetch`, `is_internal` |
 | `checkout_session_created` | `handlers/checkout.ts` | email, else hashed IP | **Raw telemetry, not a checkout count.** `session_id`, `attempt_id`, `mode`, `payment_method`, `promo_code`, `referral_code`, `source`, `contents`, `value`, `has_gift`, `has_subscription`, `split_checkout`, `is_prefetch` |
 | `purchase` | `api/webhook.ts` (Stripe) | browser UUID, email, else `session:<id>` | `$insert_id "<session>-purchase"`, `order_id`, `revenue`, `currency`, `contents`, `mode`, `is_subscription`, `is_gift` |
 | `subscription_created` | `api/webhook.ts` | same | `$insert_id "<session>-subscription"`, `subscription_id`, `revenue`, `currency` |
@@ -144,18 +139,17 @@ Only verified server fulfilment reports purchase revenue. A configured PostHog d
 
 ### Checkout milestones and attempt ids
 
-A checkout **attempt** is one press of pay. The client derives `attempt_id` from
-the cart (items, plan, quantity, gift, email, delivery, note) with FNV-1a
-(`att_` + 8 hex chars, `checkoutAttemptId()` in `lib/checkout.ts`): the same cart
-hashes to the same id on every render, after a reload and across a prefetch, a
-click and a retry, so the API can hand back the one Stripe session it already
-created instead of opening another (`attempt:<id>` in Redis, 30 min).
+Both checkout buttons send one request on activation. The client derives
+`attempt_id` from cart details and the promo code. The server scopes reuse
+to the browser tab, language, return path, payment method, promo and split
+checkout setting. An open session can be reused for 30 minutes. Older
+clients without a random tab identifier get a fresh session on each request.
 
 Three milestones, in order:
 
 | Milestone | Where | Means |
 |---|---|---|
-| `checkout_attempted` | client | a human pressed pay. Fires **once per `attempt_id`** (a module-level Set stops a double tap counting twice) and **never for a prefetch**. `from_prefetch` = this press is consuming a session the button prepared on pointer-down. |
+| `checkout_attempted` | client | a human pressed pay. Fires **once per `attempt_id`** (a module-level Set stops a double tap counting twice) and **never for a prefetch**. `from_prefetch` = a legacy client prepared this session before activation. |
 | `checkout_session_ready` | server | the API has a session for this attempt and is sending the shopper to it. `reused: true` = the session already existed (the click that followed a prefetch, a retry, a reload). `from_prefetch` = that session was created in the background. |
 | `purchase` | webhook only | money. Unchanged. |
 
@@ -181,12 +175,9 @@ background pre-creations never emit `checkout_session_ready`, which is why the
   those patterns server-side.
 - Conversations is **off** in project settings: the widget was never enabled,
   and it cost a `$conversations_loaded` event on every pageload.
-- Product-page Buy Now starts checkout only on activation. The cart pay
-  button can prepare checkout on pointer down. Opening the drawer or hovering the
-  button creates nothing. Those background sessions carry `is_prefetch: true` on
-  `checkout_session_created` and never emit `checkout_session_ready`. The
-  prefetch skips `navigator.webdriver` — automated browsers never buy, and a
-  session per interaction was how QA traffic got read as shopper checkouts.
+- Both Buy Now and cart checkout send a single request on activation. Older
+  clients can still send prefetch requests. Checkout analytics run under
+  Vercel waitUntil. Purchase delivery is still awaited by the webhook.
 
   Always filter: in the two weeks to 2026-12-10, 79 of the 91
   `checkout_session_created` events were prefetches (43 carried no flag at all).

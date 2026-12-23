@@ -207,14 +207,14 @@ export default function FAQPage() {
           <div className="max-w-[480px] mx-auto mb-8">
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-earth/80" />
-              <label htmlFor="faq-search" className="sr-only">Search questions</label>
+              <label htmlFor="faq-search" className="sr-only">{th ? FAQ_UI_TH.search : 'Search questions'}</label>
               <input
                 id="faq-search"
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={th ? FAQ_UI_TH.search : 'Search questions...'}
-                className="w-full pl-10 pr-4 py-3 bg-cream rounded-full font-body text-sm text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-amber/50"
+                className="w-full pl-10 pr-4 py-3 bg-cream rounded-full font-body text-base sm:text-sm text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-amber/50"
               />
             </div>
           </div>

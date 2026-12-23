@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ApiError } from '@/lib/http';
+import { checkoutErrorMessage } from '@/lib/checkoutError';
 import { cartReducer } from '@/context/CartContext';
 import type { CartItem } from '@/types/cart';
 
@@ -70,8 +72,10 @@ describe('checkout refuses mixed billing cadences', () => {
 
   it('translates server error codes in the drawer', () => {
     const drawer = read('src/sections/CartDrawer.tsx');
-    expect(drawer).toContain('CHECKOUT_ERROR_KEYS');
-    expect(drawer).toContain('MIXED_SUBSCRIPTION_INTERVALS');
+    expect(drawer).toContain('checkoutErrorMessage(err, locale, t)');
+    const mixed = new ApiError('server text', 400, false, 'MIXED_SUBSCRIPTION_INTERVALS');
+    expect(checkoutErrorMessage(mixed, 'th', key => key)).toBe('checkoutErrorMixedIntervals');
+    expect(checkoutErrorMessage(new ApiError('offline', 0), 'en', key => key)).toBe('checkoutOffline');
     expect(read('src/lib/http.ts')).toContain('code?: string');
   });
 });
@@ -95,7 +99,8 @@ describe('plan selection survives hydration and reloads', () => {
     // Switching pack keeps the plan only when the new pack offers the same
     // cadence; otherwise ?plan= is cleared so a one-time shopper is never
     // silently subscribed.
-    expect(thai).toContain('setPlanParam(match ? want : null)');
+    expect(thai).toContain("if (match && want) params.set('plan', want)");
+    expect(thai).toContain("else params.delete('plan')");
     expect(read('src/pages/ProductDetail.tsx')).toContain('setPlanParam(');
   });
 });

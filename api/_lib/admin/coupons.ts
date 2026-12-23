@@ -53,9 +53,9 @@ function toAdminCoupon(c: Stripe.Coupon, promotionCodeCount = 0): AdminCoupon {
 async function promotionCodeCounts(stripe: Stripe): Promise<Map<string, number>> {
   const counts = new Map<string, number>();
   try {
-    const promos = await stripe.promotionCodes.list({ limit: 100, expand: ['data.coupon'] });
+    const promos = await stripe.promotionCodes.list({ limit: 100 });
     for (const p of promos.data) {
-      const coupon = p.coupon as unknown as string | { id: string } | null | undefined;
+      const coupon = p.promotion.coupon;
       const cid = typeof coupon === 'string' ? coupon : coupon?.id;
       if (cid) counts.set(cid, (counts.get(cid) ?? 0) + 1);
     }
@@ -66,12 +66,12 @@ async function promotionCodeCounts(stripe: Stripe): Promise<Map<string, number>>
 }
 
 function toAdminPromotionCode(p: Stripe.PromotionCode): AdminPromotionCode {
-  const coupon = p.coupon;
+  const coupon = p.promotion.coupon;
   return {
     id: p.id,
     code: p.code,
-    couponId: coupon.id,
-    couponName: coupon.name ?? null,
+    couponId: typeof coupon === 'string' ? coupon : coupon?.id ?? '',
+    couponName: typeof coupon === 'string' ? null : coupon?.name ?? null,
     active: p.active,
     timesRedeemed: p.times_redeemed,
     maxRedemptions: p.max_redemptions ?? null,
@@ -174,6 +174,7 @@ export async function listPromotionCodes(
   const res = await stripe.promotionCodes.list({
     limit,
     starting_after: opts.startingAfter,
+    expand: ['data.promotion.coupon'],
     coupon: opts.coupon,
     active: opts.active,
   });

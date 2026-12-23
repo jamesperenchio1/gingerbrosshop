@@ -130,7 +130,7 @@ export async function listSubscriptions(
 
 export async function getSubscriptionDetail(stripe: Stripe, id: string): Promise<SubscriptionDetail> {
   const sub = await stripe.subscriptions.retrieve(id, {
-    expand: ['customer', 'items.data.price.product', 'latest_invoice', 'default_payment_method', 'discounts'],
+    expand: ['customer', 'items.data.price.product', 'latest_invoice', 'default_payment_method', 'discounts.source.coupon'],
   });
   const base = summarize(sub);
   const cust = customerOf(sub.customer);
@@ -140,7 +140,8 @@ export async function getSubscriptionDetail(stripe: Stripe, id: string): Promise
   const latestInvoice = sub.latest_invoice && typeof sub.latest_invoice !== 'string' ? sub.latest_invoice : null;
 
   const discount = sub.discounts?.[0];
-  const coupon = discount && typeof discount.coupon !== 'string' ? discount.coupon : null;
+  const sourceCoupon = typeof discount === 'string' ? null : discount?.source.coupon;
+  const coupon = typeof sourceCoupon === 'string' ? null : sourceCoupon;
 
   return {
     ...base,

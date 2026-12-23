@@ -3,23 +3,11 @@ import { useCart } from '@/context/CartContext';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } from '@/components/Icons';
-import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, startCheckout, checkoutAttemptId, canPrefetchCheckout, isFreshPrefetch } from '@/lib/checkout';
+import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, startCheckout, checkoutAttemptId } from '@/lib/checkout';
 import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
 import OrderOnLine from '@/components/OrderOnLine';
-import { ApiError } from '@/lib/http';
-
-/** Server `code` → i18n key, so checkout failures speak the shopper's language. */
-const CHECKOUT_ERROR_KEYS: Record<string, string> = {
-  MIXED_SUBSCRIPTION_INTERVALS: 'checkoutErrorMixedIntervals',
-  MIXED_ONE_TIME_AND_SUBSCRIPTION: 'checkoutErrorMixedTypes',
-  COD_SUBSCRIPTION: 'checkoutErrorCod',
-  ITEM_UNAVAILABLE: 'checkoutErrorUnavailable',
-  GIFT_EMAIL_INVALID: 'giftEmailInvalid',
-  RATE_LIMITED: 'checkoutErrorRateLimited',
-  CART_EMPTY: 'cartEmpty',
-  SERVER: 'genericError',
-};
+import { checkoutErrorMessage } from '@/lib/checkoutError';
 import { optimizedImageUrl } from '@/lib/image';
 import { thumbUrl } from '@/lib/productImages';
 import { useCatalog, stockStatus, planKeyFromIntervalLabel } from '@/lib/catalog';
@@ -55,7 +43,13 @@ function removeLocal(key: string): void {
 
 export default function CartDrawer() {
   const promo = usePromo();
-  const { state, closeCart, removeItem, addItem, updateQuantity, decrementOrRemove, subtotal, multiBuyDiscount, bottles } = useCart();
+  const { state, closeCart, removeItem, addItem, updateQuantity, decrementOrRemove, subtotal: cartSubtotal, multiBuyDiscount, bottles } = useCart();
+  const recurring = state.items.filter(item => item.isSubscription);
+  const hasSubscription = recurring.length > 0;
+  const hasMixedCart = hasSubscription && recurring.length < state.items.length;
+  const recurringSubtotal = recurring.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  // In a split order Stripe prices only the one-time lines on the first page.
+  const subtotal = hasMixedCart ? cartSubtotal - recurringSubtotal : cartSubtotal;
   // What the bottles cost after multi-buy deals; free shipping is measured on this.
   const dealSubtotal = subtotal - multiBuyDiscount;
   // Shipping and the real total belong on this screen. A ฿140 bottle that turns
@@ -66,9 +60,8 @@ export default function CartDrawer() {
   // decides. Free shipping is still measured on the post-deal subtotal there too.
   // Silent ฿50 off one-time orders of 1-5 bottles, mirroring smallOrderDiscount()
   // in api/_lib/multiBuy.ts so the drawer total matches Stripe.
-  const cartHasSubscription = state.items.some(i => i.isSubscription);
   const bottleCount = bottles.fizz + bottles.tea;
-  const smallOrder = !cartHasSubscription && bottleCount >= 1 && bottleCount <= SMALL_ORDER_MAX_BOTTLES
+  const smallOrder = (!hasSubscription || hasMixedCart) && bottleCount >= 1 && bottleCount <= SMALL_ORDER_MAX_BOTTLES
     ? Math.max(0, Math.min(SMALL_ORDER_DISCOUNT, dealSubtotal))
     : 0;
   const autoDiscount = multiBuyDiscount + smallOrder;
@@ -131,10 +124,6 @@ export default function CartDrawer() {
     };
   }, []);
   const [checkoutError, setCheckoutError] = useState('');
-  // The last background session this drawer started, so the click can say it
-  // reused one. The request itself lives in `startCheckout`'s single-flight
-  // map, keyed by attempt id — a second tap can't even send a second request.
-  const prefetchRef = useRef<{ attemptId: string; at: number } | null>(null);
   const [referralInput, setReferralInput] = useState(false);
   const [referralCode, setReferralCode] = useState(
     () => readLocal(REFERRAL_CODE_STORAGE_KEY) ?? '',
@@ -256,14 +245,7 @@ export default function CartDrawer() {
     };
   }, [state.isOpen, closeCart]);
 
-  const hasMixedCart = state.items.some(i => i.isSubscription) && state.items.some(i => !i.isSubscription);
-  const hasSubscription = state.items.some(i => i.isSubscription);
 
-  // Everything that must invalidate a checkout attempt. Opening the drawer
-  // creates nothing: a session is only ever started by a real interaction (the
-  // pay button going down, or the click itself). The 2s idle prefetch that used
-  // to live here opened a Stripe session for every visitor who merely looked at
-  // their cart.
   const cartKey = state.items.map(i => `${i.id}:${i.quantity}`).join('|');
   // Gift details are sent from the cart items, so editing a dedication after
   // the background session was created must invalidate that session.
@@ -271,9 +253,6 @@ export default function CartDrawer() {
     .map(i => (i.isGift ? `${i.recipientEmail ?? ''}:${i.recipientName ?? ''}:${i.giftMessage ?? ''}` : ''))
     .join('|');
   const checkoutKey = `${cartKey}|${giftKey}|${referralCode}|${orderNote}|${email.trim().toLowerCase()}`;
-  // Stable for as long as this exact cart/contact combination lasts: the
-  // prefetch below, the click, a retry and a page reload all reuse it, so they
-  // all land on the same Stripe session.
   const attemptId = checkoutAttemptId([checkoutKey]);
   // A mixed cart pays for its one-time items first; the success page picks up
   // the subscription leg after that session completes.
@@ -284,24 +263,6 @@ export default function CartDrawer() {
     referralCode,
     orderNote,
     splitCheckout: hasMixedCart || undefined,
-  };
-
-  /**
-   * Start the session on the way down, not on the click: touch latency and the
-   * Stripe round trip then happen while the finger is still on the button. If
-   * the tap never completes, nothing was counted (prefetch calls are not
-   * attempts) and the session is simply reused by the next press.
-   */
-  const prefetchCheckout = () => {
-    if (state.items.length === 0 || !canPrefetchCheckout()) return;
-    // A session prepared minutes ago (drawer left open) is stale: prepare a new
-    // one rather than send the shopper to a page that may have expired.
-    if (prefetchRef.current?.attemptId === attemptId && isFreshPrefetch(prefetchRef.current.at)) return;
-    prefetchRef.current = { attemptId, at: Date.now() };
-    void startCheckout(attemptItems, { ...checkoutOptions, attemptId, prefetch: true }).catch(() => {
-      // The click retries for real; drop the marker so it doesn't claim a reuse.
-      if (prefetchRef.current?.attemptId === attemptId) prefetchRef.current = null;
-    });
   };
 
   const handleCheckout = async () => {
@@ -327,14 +288,10 @@ export default function CartDrawer() {
       }
     }
 
-    const reuse = prefetchRef.current?.attemptId === attemptId && isFreshPrefetch(prefetchRef.current.at);
     try {
       const url = await startCheckout(attemptItems, {
         ...checkoutOptions,
         attemptId,
-        // A stale background session (45+ min) is ignored by the API's own
-        // attempt TTL, so this press builds a fresh one.
-        fromPrefetch: reuse,
       });
       window.location.href = url;
       // Some in-app browsers (Facebook/Instagram) swallow a cross-origin
@@ -352,21 +309,8 @@ export default function CartDrawer() {
       // have created instead of opening another one.
       submittingRef.current = false;
       setIsCheckingOut(false);
-      setCheckoutError(checkoutErrorMessage(err));
+      setCheckoutError(checkoutErrorMessage(err, locale, t));
     }
-  };
-
-  /**
-   * Server errors arrive with a stable `code`. Translate the ones a shopper can
-   * actually hit; anything else keeps the English server message on the English
-   * site and falls back to the generic Thai line on the Thai site.
-   */
-  const checkoutErrorMessage = (err: unknown): string => {
-    const code = err instanceof ApiError ? err.code : undefined;
-    const key = code ? CHECKOUT_ERROR_KEYS[code] : undefined;
-    if (key) return t(key);
-    if (err instanceof Error && err.message && locale !== 'th') return err.message;
-    return t('genericError');
   };
 
   const handleRemove = (item: CartItem) => {
@@ -499,9 +443,17 @@ export default function CartDrawer() {
 
         {state.items.length > 0 && (
           <div className="shrink-0 border-t border-soft-peach/50 bg-warm-white px-5 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] space-y-3">
+            {hasMixedCart && (
+              <div data-testid="split-summary" className="rounded-xl bg-cream p-3 text-sm text-deep-brown">
+                <strong>{t('splitTitle')}</strong>
+                <p>{t('splitFirst', { amount: orderTotal })}</p>
+                <p>{t('splitSecond', { amount: recurringSubtotal })}</p>
+                <p className="mt-1 text-xs">{t('splitNote')}</p>
+              </div>
+            )}
             {/* Totals */}
             <div className="flex items-center justify-between">
-              <span className="font-body text-earth text-[15px]">{t('subtotal')}</span>
+              <span className="font-body text-earth text-[15px]">{t(hasMixedCart ? 'firstSubtotal' : 'subtotal')}</span>
               <span className="font-display font-semibold text-deep-brown text-lg">{CURRENCY_SYMBOL}{subtotal}</span>
             </div>
             {dealShown > 0 && (
@@ -521,7 +473,7 @@ export default function CartDrawer() {
                 <span>-{CURRENCY_SYMBOL}{smallOrderShown}</span>
               </div>
             )}
-            {dealHint && (() => {
+            {!hasMixedCart && dealHint && (() => {
               const single = products.find((p) => p.id === (dealHint.kind === 'fizz' ? 'ginger-fizz' : 'ginger-tea'));
               // Never upsell a bottle we can't sell.
               if (!single || stockStatus(single) === 'out_of_stock') return null;
@@ -568,7 +520,7 @@ export default function CartDrawer() {
             {/* Shipping and the real total, before the shopper commits. Stripe's
                 page repeats both, but by then they have already decided — and a
                 ฿50 fee appearing under a ฿140 bottle still has to be shown up front. */}
-            {!hasSubscription && (
+            {(!hasSubscription || hasMixedCart) && (
               <>
                 <div className="flex items-center justify-between font-body text-[14px] text-earth">
                   <span>{t('shipping')}</span>
@@ -710,7 +662,6 @@ export default function CartDrawer() {
 
             <button
               onClick={handleCheckout}
-              onPointerDown={(e) => { if (e.button === 0) prefetchCheckout(); }}
               disabled={isCheckingOut}
               data-testid="cart-checkout"
               className="w-full bg-deep-brown text-cream font-body font-medium text-sm uppercase tracking-[0.08em] py-3.5 rounded-full hover:bg-rust active:scale-[0.98] transition-all duration-200 flex items-center justify-center gap-2 disabled:opacity-90"
@@ -723,7 +674,7 @@ export default function CartDrawer() {
               ) : (
                 <>
                   <LockIcon />
-                  {t('checkout')}
+                  {t(hasMixedCart ? 'firstCheckout' : 'checkout')}
                 </>
               )}
             </button>

@@ -17,7 +17,7 @@ import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewe
 import { useProductRenderWatchdog } from '@/lib/productWatchdog';
 import { Skeleton } from '@/components/ui/skeleton';
 import ProductGallery from '@/components/ProductGallery';
-import { galleryHero, gallerySlides } from '@/lib/gallery';
+import { gallerySlides } from '@/lib/gallery';
 import StockAlertForm from '@/components/StockAlertForm';
 import ProductReviews from '@/components/ProductReviews';
 import LineWidget from '@/components/LineWidget';
@@ -30,7 +30,7 @@ import CompactCard from '@/components/shop/CompactCard';
 import PackPicker from '@/components/shop/PackPicker';
 import TasteMeter from '@/components/shop/TasteMeter';
 import { packOptions, mixOptions, drinkKind } from '@/lib/drinks';
-import { thumbUrl } from '@/lib/productImages';
+import MobilePurchaseBar from '@/components/shop/MobilePurchaseBar';
 import { OG_IMAGES } from '@/lib/ogImages';
 import { useProductReviews } from '@/lib/reviews';
 import { reviewFamily } from '@/lib/reviewFamily';
@@ -259,7 +259,7 @@ export default function ProductDetail() {
   const atcRef = useRef<HTMLDivElement>(null);
 
   const kind = product ? drinkKind(product) : null;
-  const heroName = product ? galleryHero(product) : undefined;
+
 
   const [prevId, setPrevId] = useState(id);
   if (id !== prevId) {
@@ -388,7 +388,7 @@ export default function ProductDetail() {
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, [id]);
+  }, [id, loading]);
 
   useReveal(
     galleryScopeRef,
@@ -784,11 +784,11 @@ export default function ProductDetail() {
                   {isGift && (
                     <div className="mt-3 space-y-3">
                       <label htmlFor="gift-recipient-name" className="sr-only">Recipient name</label>
-                      <input id="gift-recipient-name" type="text" value={giftName} onChange={(e) => setGiftName(e.target.value)} placeholder="Recipient name" data-testid="gift-name" className="w-full bg-cream border border-soft-peach rounded-xl px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30" />
+                      <input id="gift-recipient-name" type="text" value={giftName} onChange={(e) => setGiftName(e.target.value)} placeholder="Recipient name" data-testid="gift-name" className="w-full bg-cream border border-soft-peach rounded-xl px-4 py-2.5 font-body text-base sm:text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30" />
                       <label htmlFor="gift-recipient-email" className="sr-only">Recipient email</label>
-                      <input id="gift-recipient-email" type="email" value={giftEmail} onChange={(e) => setGiftEmail(e.target.value)} placeholder="Recipient email" data-testid="gift-email" className="w-full bg-cream border border-soft-peach rounded-xl px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30" />
+                      <input id="gift-recipient-email" type="email" value={giftEmail} onChange={(e) => setGiftEmail(e.target.value)} placeholder="Recipient email" data-testid="gift-email" className="w-full bg-cream border border-soft-peach rounded-xl px-4 py-2.5 font-body text-base sm:text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30" />
                       <label htmlFor="gift-message" className="sr-only">Gift message</label>
-                      <textarea id="gift-message" value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} placeholder="Gift message (optional)" rows={3} data-testid="gift-message" className="w-full bg-cream border border-soft-peach rounded-xl px-4 py-2.5 font-body text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30 resize-none" />
+                      <textarea id="gift-message" value={giftMessage} onChange={(e) => setGiftMessage(e.target.value)} placeholder="Gift message (optional)" rows={3} data-testid="gift-message" className="w-full bg-cream border border-soft-peach rounded-xl px-4 py-2.5 font-body text-base sm:text-[14px] text-deep-brown placeholder:text-earth/80 focus:outline-none focus:ring-2 focus:ring-rust/30 resize-none" />
                     </div>
                   )}
                 </div>
@@ -1038,47 +1038,9 @@ export default function ProductDetail() {
 
         {!isEquipment && <LineWidget raised={showStickyAtc} hideOnMobile={!showStickyAtc} />}
 
-        {/* Sticky mobile Add to Cart bar */}
-        {showStickyAtc && (
-          <div className="fixed bottom-0 left-0 right-0 z-40 bg-warm-white/95 backdrop-blur-xl border-t border-soft-peach/50 px-4 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,0px))] md:hidden">
-            <div className="flex items-center gap-3 max-w-[1280px] mx-auto">
-              <img src={thumbUrl(heroName ?? product.id, product.images[0] ?? '')} alt="" loading="lazy" decoding="async" className="h-11 w-11 flex-shrink-0 rounded-lg bg-cream object-contain p-0.5" />
-              <span className="min-w-0 flex-1 truncate font-display text-[14px] font-bold text-deep-brown">{product.name}</span>
-              <div className="flex items-center gap-1 border-2 border-soft-peach rounded-full py-1 px-2 flex-shrink-0">
-                <button
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                  disabled={quantity <= 1}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-earth hover:text-deep-brown transition-colors disabled:text-earth/40"
-                  aria-label="Decrease quantity"
-                >
-                  <MinusIcon className="w-4 h-4" />
-                </button>
-                <span className="font-body font-medium text-earth min-w-[20px] text-center text-sm">{quantity}</span>
-                <button
-                  onClick={() => setQuantity(Math.min(24, quantity + 1))}
-                  disabled={quantity >= 24}
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-earth hover:text-deep-brown transition-colors disabled:text-earth/40"
-                  aria-label="Increase quantity"
-                >
-                  <PlusIcon className="w-4 h-4" />
-                </button>
-              </div>
-              <button
-                onClick={handleAdd}
-                data-early-action="add"
-                disabled={stock === 'out_of_stock'}
-                className={`flex-shrink-0 px-4 font-body font-bold text-[13px] uppercase tracking-[0.06em] py-3 rounded-full transition-all duration-200 active:scale-[0.98] ${
-                  added
-                    ? 'bg-accent-green text-white'
-                    : stock === 'out_of_stock'
-                    ? 'bg-soft-peach text-earth/80 cursor-not-allowed active:scale-100'
-                    : 'bg-amber text-deep-brown hover:bg-warm-gold'
-                }`}
-              >
-                {added ? 'Added!' : stock === 'out_of_stock' ? 'Out of Stock' : `Add · ฿${lineTotal}`}
-              </button>
-            </div>
-          </div>
+        {showStickyAtc && stock !== 'out_of_stock' && (
+          <MobilePurchaseBar name={product.name} price={selectedPrice} quantity={quantity}
+            busy={buyingNow} onAdd={handleAdd} onBuy={() => buyNow(buildItem())} />
         )}
 
       </div>

@@ -544,7 +544,7 @@ export function sampleShippingPaidHtml(args: {
  * ("2 fizz / 1 tea") into rows for the customer's receipt. Unknown labels are
  * passed through rather than dropped, so a future drink still shows up.
  */
-function sampleRows(samples: string | null | undefined): Row[] {
+function sampleRows(samples: string | null | undefined) {
   if (!samples) return [];
   return samples
     .split('/')
@@ -562,7 +562,7 @@ function sampleRows(samples: string | null | undefined): Row[] {
         image: slug === 'tea' ? '/images/gen/bottle-tea.jpg' : '/images/gen/bottle-fizz.jpg',
       } satisfies Row;
     })
-    .filter((row): row is Row => row !== null);
+    .filter(row => row !== null);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback, useRef } from 'react';
 import { X, ChevronLeft, ChevronRight } from 'lucide-react';
 import ResponsiveImage from '@/components/ResponsiveImage';
 
@@ -20,6 +20,19 @@ export default function ImageLightbox({
   onClose,
   onChange,
 }: ImageLightboxProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (!isOpen || !el) return;
+    el.showModal();
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      el.close();
+      document.body.style.overflow = previous;
+    };
+  }, [isOpen]);
+
   const handlePrev = useCallback(
     (e?: React.MouseEvent) => {
       e?.stopPropagation();
@@ -46,26 +59,25 @@ export default function ImageLightbox({
     };
 
     document.addEventListener('keydown', handleKey);
-    document.body.style.overflow = 'hidden';
 
     return () => {
       document.removeEventListener('keydown', handleKey);
-      document.body.style.overflow = '';
     };
   }, [isOpen, onClose, handlePrev, handleNext]);
 
-  if (!isOpen || images.length === 0) return null;
+  const image = images[activeIndex];
+  if (!isOpen || !image) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-deep-brown/95 backdrop-blur-sm flex items-center justify-center"
+    <dialog ref={dialog}
+      className="fixed inset-0 m-0 p-0 border-0 w-full h-full max-w-none max-h-none bg-deep-brown/95 flex items-center justify-center"
       onClick={onClose}
-      role="dialog"
       aria-modal="true"
       aria-label={`${productName} gallery`}
     >
       {/* Close */}
       <button
+        autoFocus
         onClick={onClose}
         aria-label="Close gallery"
         className="absolute top-4 right-4 z-10 w-11 h-11 rounded-full bg-white/10 text-cream hover:bg-white/20 flex items-center justify-center transition-colors"
@@ -84,21 +96,16 @@ export default function ImageLightbox({
         </button>
       )}
 
-      {/* Every photo is mounted and loading as soon as the gallery opens, so
-          paging through it never waits on the network. */}
       <div className="relative h-[85vh] w-[90vw]" onClick={(e) => e.stopPropagation()}>
-        {images.map((img, i) => (
-          <ResponsiveImage
-            key={i}
-            name={img.name}
-            src={img.src}
-            alt={`${productName} photo ${i + 1}`}
-            sizes="90vw"
-            loading="eager"
-            className={`absolute inset-0 h-full w-full object-contain select-none transition-opacity duration-150 ${i === activeIndex ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-            aria-hidden={i !== activeIndex}
-          />
-        ))}
+        <ResponsiveImage
+          key={activeIndex}
+          name={image.name}
+          src={image.src}
+          alt={`${productName} photo ${activeIndex + 1}`}
+          sizes="90vw"
+          priority
+          className="h-full w-full object-contain select-none"
+        />
       </div>
 
       {/* Next */}
@@ -131,6 +138,6 @@ export default function ImageLightbox({
           ))}
         </div>
       )}
-    </div>
+    </dialog>
   );
 }

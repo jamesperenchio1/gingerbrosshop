@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useI18n } from '@/context/I18nContext';
+import { checkoutErrorMessage } from '@/lib/checkoutError';
 import { startCheckout } from '@/lib/checkout';
 import { captureEvent } from '@/lib/posthog';
 import type { CartItem } from '@/types/cart';
@@ -62,7 +63,7 @@ export function useBuyNow(productId: string | undefined) {
       if (pending.current !== attempt) return;
       pending.current = null;
       setBuyingNow(false);
-      toast.error(locale === 'en' && err instanceof Error && err.message ? err.message : t('checkoutFailed'));
+      toast.error(checkoutErrorMessage(err, locale, t));
     }
   };
   return { buyingNow, buyNow };
