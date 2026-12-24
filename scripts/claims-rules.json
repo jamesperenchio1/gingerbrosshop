@@ -1,6 +1,7 @@
 {
   "_comment": "Single source of truth for the brand-claim gate. Read by tests/unit/brand-claims.test.ts (source files) and scripts/audit-linkpage.mjs (the live/stored link page, which no test can see because it lives in Redis, not the repo). Append to `allowed` only for a legitimate use of a banned word, and keep the reason next to it in the test file.",
   "banned": [
+    { "source": "low[- ]((in|on) )?sugar|น้ำตาลต่ำ|หวานน้อย", "flags": "i" },
     { "source": "ferment", "flags": "i" },
     { "source": "prebiotic", "flags": "i" },
     { "source": "probiotic", "flags": "i" },

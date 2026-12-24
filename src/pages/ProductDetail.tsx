@@ -46,7 +46,6 @@ import {
   Wheat,
   Info,
   Recycle,
-  CheckCircle2,
   Scale,
   GlassWater,
 } from 'lucide-react';
@@ -98,17 +97,6 @@ function NutritionPanel({ nutrition }: { nutrition: { label: string; value: stri
         <div>
           <h3 className="font-display font-bold text-deep-brown text-2xl">Nutrition Facts</h3>
           <p className="font-body text-[13px] text-earth/80 mt-1">Amount per serving. %DV based on a 2,000-calorie diet.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-soft-peach/70 text-[12px] font-medium text-deep-brown">
-            <Leaf className="w-3.5 h-3.5 text-green-ink" /> Vegan
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-soft-peach/70 text-[12px] font-medium text-deep-brown">
-            <CheckCircle2 className="w-3.5 h-3.5 text-green-ink" /> Gluten-Free
-          </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-soft-peach/70 text-[12px] font-medium text-deep-brown">
-            <Droplets className="w-3.5 h-3.5 text-amber" /> Real lime
-          </span>
         </div>
       </div>
 

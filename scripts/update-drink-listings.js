@@ -21,7 +21,7 @@ const IMG = 'https://gingerbrosshop.com/images/gen';
 
 const COPY = {
   'ginger-fizz': {
-    description: 'Sparkling Ginger Fizz made in Thailand with fresh Thai ginger and real lime. Bright, low in sugar and properly gingery. Best ice cold.',
+    description: 'Sparkling Ginger Fizz made in Thailand with fresh Thai ginger and real lime. Bright and properly gingery. Best ice cold.',
     short: 'Sparkling. Bright. A proper kick. Fresh Thai ginger, real lime.',
     badge: 'Signature',
   },
