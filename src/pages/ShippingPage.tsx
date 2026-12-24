@@ -11,7 +11,7 @@ export default function ShippingPage() {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
     name: L('Delivery in Thailand: Shipping & Cold-Chain | GingerBros', 'จัดส่งทั่วไทย: ค่าส่งและ Cold-chain | GingerBros'),
-    description: L('Delivery across Thailand for Ginger Fizz and Ginger Tea. ฿50 shipping, free over ฿500, dispatched Mon–Thu, with an optional cold-chain upgrade.', 'จัดส่ง Ginger Fizz และ Ginger Tea ทั่วประเทศไทย ค่าส่ง ฿50 ฟรีเมื่อสั่งเกิน ฿500 ส่งออกวันจันทร์–พฤหัสบดี พร้อมตัวเลือก Cold-chain'),
+    description: L('Delivery across Thailand for Ginger Fizz and Ginger Tea. ฿50 shipping, free from ฿500, dispatched Mon–Thu, with an optional cold-chain upgrade.', 'จัดส่ง Ginger Fizz และ Ginger Tea ทั่วประเทศไทย ค่าส่ง ฿50 ฟรีเมื่อสั่งครบ ฿500 ส่งออกวันจันทร์–พฤหัสบดี พร้อมตัวเลือก Cold-chain'),
     url: 'https://gingerbrosshop.com/shipping',
   };
 
@@ -31,7 +31,7 @@ export default function ShippingPage() {
               {L('Shipping Information', 'ข้อมูลการจัดส่ง')}
             </h1>
             <p className="font-body text-earth text-lg max-w-[600px] mx-auto leading-relaxed">
-              {L('Fresh ginger fizz delivered to your door across Thailand. Standard shipping is free over ฿500, or upgrade to cold-chain delivery for extra peace of mind.', 'ส่งน้ำขิงซ่าสด ๆ ถึงหน้าบ้านทั่วประเทศไทย ค่าส่งมาตรฐานฟรีเมื่อสั่งเกิน ฿500 หรืออัปเกรดเป็น Cold-chain เพื่อความอุ่นใจ')}
+              {L('Fresh ginger fizz delivered to your door across Thailand. Standard shipping is free from ฿500, or upgrade to cold-chain delivery for extra peace of mind.', 'ส่งน้ำขิงซ่าสด ๆ ถึงหน้าบ้านทั่วประเทศไทย ค่าส่งมาตรฐานฟรีเมื่อสั่งครบ ฿500 หรืออัปเกรดเป็น Cold-chain เพื่อความอุ่นใจ')}
             </p>
           </div>
 
@@ -47,7 +47,7 @@ export default function ShippingPage() {
               </p>
               <div className="border-t border-deep-brown/10 pt-4">
                 <p className="font-body text-[14px] text-deep-brown font-semibold mb-1">
-                  {L('Flat ฿50 shipping · FREE on orders over ฿500', 'ค่าส่งเหมา ฿50 · ฟรีเมื่อสั่งเกิน ฿500')}
+                  {L('Flat ฿50 shipping · FREE on orders of ฿500 or more', 'ค่าส่งเหมา ฿50 · ฟรีเมื่อสั่งครบ ฿500')}
                 </p>
                 <p className="font-body text-[14px] text-earth leading-relaxed">
                   {L('One simple rate covers standard courier delivery anywhere in Thailand. You will get a tracking link once your order is on the way.', 'อัตราเดียวครอบคลุมการจัดส่งมาตรฐานทุกที่ในประเทศไทย คุณจะได้รับลิงก์ติดตามพัสดุเมื่อสินค้าออกจากเรา')}

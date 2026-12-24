@@ -21,8 +21,8 @@ const IMG = 'https://gingerbrosshop.com/images/gen';
 
 const COPY = {
   'ginger-fizz': {
-    description: 'Sparkling Ginger Fizz made in Thailand with fresh Thai ginger and real lime. Bright, low in sugar and properly gingery. Best ice cold.',
-    short: 'Sparkling. Bright. A proper kick. Fresh Thai ginger, real lime, low sugar.',
+    description: 'Sparkling Ginger Fizz made in Thailand with fresh Thai ginger and real lime. Bright and properly gingery. Best ice cold.',
+    short: 'Sparkling. Bright. A proper kick. Fresh Thai ginger, real lime.',
     badge: 'Signature',
   },
   'ginger-tea': {
@@ -30,12 +30,12 @@ const COPY = {
     short: 'Slow-simmered. Warm spice. Smooth. Real ginger with lemongrass, lime and spices.',
     badge: 'New',
   },
-  'ginger-fizz-2pack': { description: 'Two bottles of Ginger Fizz: fresh Thai ginger, real lime, low sugar, proper sparkle.', short: 'Two bottles of Ginger Fizz for ฿260.', badge: 'Deal' },
-  'ginger-fizz-3pack': { description: 'Three bottles of Ginger Fizz: fresh Thai ginger, real lime, low sugar, proper sparkle.', short: 'Three bottles of Ginger Fizz for ฿390.', badge: 'Deal' },
-  'ginger-fizz-6pack': { description: 'Six bottles of Ginger Fizz: fresh Thai ginger, real lime, low sugar, proper sparkle. Our best value per bottle.', short: 'Six bottles of Ginger Fizz. Stock the fridge, share the kick.', badge: 'Best value' },
+  'ginger-fizz-2pack': { description: 'Two bottles of Ginger Fizz: fresh Thai ginger, real lime, proper sparkle.', short: 'Two bottles of Ginger Fizz for ฿260.', badge: 'Deal' },
+  'ginger-fizz-3pack': { description: 'Three bottles of Ginger Fizz: fresh Thai ginger, real lime, proper sparkle.', short: 'Three bottles of Ginger Fizz for ฿390.', badge: 'Deal' },
+  'ginger-fizz-6pack': { description: 'Six bottles of Ginger Fizz: fresh Thai ginger, real lime, proper sparkle.', short: 'Six bottles of Ginger Fizz. Stock the fridge, share the kick.', badge: '6-pack' },
   'ginger-tea-2pack': { description: 'Two bottles of Ginger Tea · Thai Spice: real ginger slowly simmered with lemongrass, lime and spices.', short: 'Two bottles of Ginger Tea for ฿220.', badge: 'Deal' },
   'ginger-tea-3pack': { description: 'Three bottles of Ginger Tea · Thai Spice: real ginger slowly simmered with lemongrass, lime and spices.', short: 'Three bottles of Ginger Tea for ฿315.', badge: 'Deal' },
-  'ginger-tea-6pack': { description: 'Six bottles of Ginger Tea · Thai Spice at our best price per bottle. Great iced or warm.', short: 'Six bottles of Ginger Tea. Our best value.', badge: 'Best value' },
+  'ginger-tea-6pack': { description: 'Six bottles of Ginger Tea · Thai Spice. Great iced or warm.', short: 'Six bottles of Ginger Tea.', badge: '6-pack' },
   'fizz-tea-duo': { description: 'One sparkling Ginger Fizz and one slow-simmered Ginger Tea · Thai Spice. Try both side by side.', short: "Can't pick? One of each for ฿240.", badge: 'Try both' },
   'fizz-tea-4pack': { description: 'Two Ginger Fizz and two Ginger Tea · Thai Spice. Built for sharing.', short: 'Two of each for ฿460.', badge: 'Deal' },
 };

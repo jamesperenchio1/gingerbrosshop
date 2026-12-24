@@ -19,8 +19,8 @@ export const THAI_PHRASES: Record<string, string> = {
   'Find us': 'หาซื้อเรา',
   'Find GingerBros': 'หาซื้อ GingerBros',
   'Get your hands on a bottle.': 'หาขวดของคุณให้เจอ',
-  'The full range, every pack size and the best deals. Delivered across Thailand, with a cold-chain option.':
-    'สินค้าครบทุกแบบ ทุกขนาดแพ็ก และดีลที่ดีที่สุด จัดส่งทั่วไทย พร้อมตัวเลือกควบคุมอุณหภูมิ',
+  'Shop mixed packs and subscriptions directly. Delivered across Thailand, with a cold-chain option.':
+    'เลือกซื้อแพ็กรวมรสและสมัครรับเครื่องดื่มประจำ จัดส่งทั่วไทย พร้อมตัวเลือกควบคุมอุณหภูมิ',
   'Shop online': 'ช้อปออนไลน์',
   'Order, ask questions or check on a delivery. Add us and say hi.':
     'สั่งซื้อ สอบถาม หรือเช็กสถานะจัดส่ง แอดเราแล้วทักมาได้เลย',
@@ -57,8 +57,8 @@ export const THAI_PHRASES: Record<string, string> = {
   'Sources are provided for general education. This article is not medical advice; consult a healthcare professional for personal guidance.':
     'แหล่งข้อมูลนี้ให้ไว้เพื่อความรู้ทั่วไป ไม่ใช่คำแนะนำทางการแพทย์ หากมีข้อสงสัยควรปรึกษาผู้เชี่ยวชาญ',
   'Taste the difference': 'ลองความต่าง',
-  'Fresh Thai ginger, real lime, low sugar. Grab a bottle and try it for yourself.':
-    'ขิงไทยสด มะนาวแท้ น้ำตาลต่ำ หยิบขวดหนึ่งมาลองด้วยตัวเอง',
+  'Fresh Thai ginger, real lime. Grab a bottle and try it for yourself.':
+    'ขิงไทยสด มะนาวแท้ หยิบขวดหนึ่งมาลองด้วยตัวเอง',
   'Shop GingerBros': 'ช้อป GingerBros',
 
   // ── Shop / cards ───────────────────────────────────────────────────────
@@ -160,8 +160,8 @@ export const THAI_PHRASES: Record<string, string> = {
   'Wholesale Products': 'สินค้าขายส่ง',
   'Two drinks. Both come in a 330ml bottle, 24 bottles to a case. Mix and match.':
     'สองเครื่องดื่ม ขวดละ 330 มล. 24 ขวดต่อลัง ผสมได้ตามต้องการ',
-  'Sparkling ginger drink. Fresh Thai ginger, real lime, low sugar. Best served ice cold, or in cocktails and mocktails.':
-    'เครื่องดื่มขิงซ่า ขิงไทยสด มะนาวแท้ น้ำตาลต่ำ เสิร์ฟเย็นจัด หรือใส่ค็อกเทลและม็อกเทล',
+  'Sparkling ginger drink. Fresh Thai ginger, real lime. Best served ice cold, or in cocktails and mocktails.':
+    'เครื่องดื่มขิงซ่า ขิงไทยสด มะนาวแท้ เสิร์ฟเย็นจัด หรือใส่ค็อกเทลและม็อกเทล',
   'Still, not fizzy. Real ginger slowly simmered with lemongrass, lime and spices. Serve iced or warm.':
     'ไม่ซ่า ขิงจริงเคี่ยวช้า ๆ กับตะไคร้ มะนาว และเครื่องเทศ เสิร์ฟเย็นหรืออุ่น',
   '330ml bottle · 24 per case': 'ขวด 330 มล. · 24 ขวดต่อลัง',

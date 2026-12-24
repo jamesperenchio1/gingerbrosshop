@@ -97,7 +97,7 @@ const MIXED_PAIRINGS: Pairing[] = [
 
 /** Shared by Ginger Fizz and its packs. */
 const FIZZ: ProductContent = {
-  tasting: 'Bright, peppery fresh ginger up front, a squeeze of real lime, then a sharp sparkle. Low in sugar, so the ginger does the talking.',
+  tasting: 'Bright, peppery fresh ginger up front, a squeeze of real lime, then a sharp sparkle.',
   serves: [
     { title: 'Ice cold', desc: 'Straight from a cold fridge, in a tall glass packed with ice.' },
     { title: 'Bangkok Mule', desc: 'Over ice with lime and mint. Add vodka if the night calls for it.' },
@@ -108,8 +108,7 @@ const FIZZ: ProductContent = {
   ingredients: ['Fresh Thai ginger', 'Real lime', 'Full list on the bottle label'],
   specs: [
     { label: 'Volume', value: '330ml per bottle' },
-    { label: 'Style', value: 'Sparkling, low sugar' },
-    { label: 'Prebiotic fibre', value: '3.5 g per 330ml bottle' },
+    { label: 'Style', value: 'Sparkling' },
     { label: 'Packaging', value: 'Amber glass bottle with crown cap' },
     { label: 'Storage', value: 'Keep refrigerated; do not freeze' },
     { label: 'Serving', value: 'Ice cold, on its own or over ice' },
@@ -118,8 +117,6 @@ const FIZZ: ProductContent = {
   features: [
     'Fresh Thai ginger and real lime',
     'Sparkling, bright, properly gingery',
-    'Low in sugar',
-    '3.5 g of prebiotic fibre per bottle',
     'Made in Thailand',
   ],
 };
@@ -149,7 +146,6 @@ const TEA: ProductContent = {
     'Real ginger, slowly simmered',
     'Lemongrass, lime and Thai spices',
     'No artificial colours or flavours',
-    'Contains prebiotic fibre',
     'Great iced or warm',
   ],
 };
@@ -539,26 +535,21 @@ export const PRODUCT_CONTENT: Record<string, ProductContent> = {
 
   // ─── Drink products ───────────────────────────────────────────────────────
   // Neither drink is fermented. Only state what's verified: fresh Thai ginger,
-  // real lime, low sugar (Fizz); the Tea label's own wording (Tea). Nutrition
+  // real lime (Fizz); the Tea label's own wording (Tea). Nutrition
   // and shelf life stay off until confirmed against the current recipes.
-  // Prebiotic fibre (owner-confirmed): Fizz states 3.5 g per bottle; Tea says
-  // only "contains prebiotic fibre" (no figure) until its number is confirmed.
-  // brand-claims.test.ts allows only those exact phrasings.
 
   'ginger-fizz': {
     ...FIZZ,
-    headline: 'Sparkling. Bright. A proper kick. Fresh Thai ginger and real lime, low in sugar.',
+    headline: 'Sparkling. Bright. A proper kick. Fresh Thai ginger and real lime.',
     longDescription:
-      "Ginger Fizz is what happens when you stop treating ginger like a remedy and start treating it like the main event. Fresh Thai ginger brings real heat, real lime keeps it bright, and a sharp, lively sparkle carries it all. It's low in sugar and big on bite, so it refreshes instead of cloying. Crack one ice cold on a hot afternoon, pour it next to anything off the grill, or use it as the best mixer in your fridge." +
-      ' Every bottle also carries 3.5 g of prebiotic fibre.',
+      "Fresh Thai ginger brings real heat, real lime keeps it bright, and a sharp, lively sparkle carries it all. Crack one ice cold on a hot afternoon, pour it next to anything off the grill, or use it as the best mixer in your fridge.",
     relatedProducts: ['ginger-tea', 'ginger-fizz-6pack', 'fizz-tea-duo'],
   },
   'ginger-tea': {
     ...TEA,
     headline: 'Slow-simmered. Warm spice. Smooth. Real ginger with lemongrass, lime and Thai spices.',
     longDescription:
-      'Ginger Tea · Thai Spice (ชาขิง) is real ginger, slowly simmered with lemongrass, lime and spices, then bottled still. Rich, rounded and warming, with no artificial colours or flavours. Pour it over a full glass of ice on a hot day, or warm it gently in a pan when the rain comes in. Same ginger kick, a whole different mood.' +
-      ' Like the Fizz, it contains prebiotic fibre.',
+      'Ginger Tea · Thai Spice (ชาขิง) is real ginger, slowly simmered with lemongrass, lime and spices, then bottled still. Rich, rounded and warming, with no artificial colours or flavours. Pour it over a full glass of ice on a hot day, or warm it gently in a pan when the rain comes in. Same ginger kick, a whole different mood.',
     relatedProducts: ['ginger-fizz', 'ginger-tea-6pack', 'fizz-tea-duo'],
   },
 
@@ -567,7 +558,7 @@ export const PRODUCT_CONTENT: Record<string, ProductContent> = {
   'ginger-fizz-2pack': {
     ...FIZZ,
     headline: 'Two bottles of Ginger Fizz for ฿260. One for you, one for whoever asks.',
-    longDescription: 'Two bottles of Ginger Fizz: fresh Thai ginger, real lime, low sugar and a proper sparkle. The easy upgrade from a single, and ฿20 cheaper than buying two.',
+    longDescription: 'Two bottles of Ginger Fizz: fresh Thai ginger, real lime and a proper sparkle. The easy upgrade from a single, and ฿20 cheaper than buying two.',
     relatedProducts: ['ginger-fizz', 'ginger-fizz-3pack', 'ginger-fizz-6pack'],
   },
   'ginger-fizz-3pack': {
@@ -580,10 +571,9 @@ export const PRODUCT_CONTENT: Record<string, ProductContent> = {
     ...FIZZ,
     headline: 'Six bottles of Ginger Fizz for ฿780. Stock the fridge, share the kick.',
     longDescription:
-      "Six bottles of Ginger Fizz: fresh Thai ginger, real lime, low sugar and a proper sparkle. Our best value per bottle, made for parties, office fridges, and anyone who knows they'll want another one.",
+      "Six bottles of Ginger Fizz: fresh Thai ginger, real lime and a proper sparkle. Made for parties, office fridges, and anyone who knows they'll want another one.",
     specs: [
       { label: 'Volume', value: '6 × 330ml (1,980ml total)' },
-      { label: 'Prebiotic fibre', value: '3.5 g per bottle' },
       { label: 'Packaging', value: 'Six amber glass bottles with crown caps' },
       { label: 'Storage', value: 'Keep refrigerated; do not freeze' },
       { label: 'Origin', value: 'Made in Thailand' },
@@ -606,7 +596,7 @@ export const PRODUCT_CONTENT: Record<string, ProductContent> = {
   },
   'ginger-tea-6pack': {
     ...TEA,
-    headline: 'Six bottles of Ginger Tea · Thai Spice for ฿600. Our best value.',
+    headline: 'Six bottles of Ginger Tea · Thai Spice for ฿600.',
     longDescription: 'Six bottles of slow-simmered Ginger Tea at our lowest price per bottle. Keep a shelf of it cold for hot days, and warm one up when the weather turns.',
     relatedProducts: ['ginger-tea', 'ginger-fizz-6pack', 'fizz-tea-4pack'],
   },

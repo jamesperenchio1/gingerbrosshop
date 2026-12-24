@@ -12,8 +12,8 @@ export default function FindUsPage() {
     {
       name: 'gingerbrosshop.com',
       desc: L(
-        'The full range, every pack size and the best deals. Delivered across Thailand, with a cold-chain option.',
-        'ครบทุกสินค้า ทุกขนาดแพ็ก และดีลที่ดีที่สุด ส่งทั่วไทย พร้อมตัวเลือกจัดส่งแบบควบคุมอุณหภูมิ'
+        'Shop mixed packs and subscriptions directly. Delivered across Thailand, with a cold-chain option.',
+        'เลือกซื้อแพ็กรวมรสและสมัครรับเครื่องดื่มประจำ ส่งทั่วไทย พร้อมตัวเลือกจัดส่งแบบควบคุมอุณหภูมิ'
       ),
       href: '/shop',
       cta: L('Shop online', 'ช้อปออนไลน์'),

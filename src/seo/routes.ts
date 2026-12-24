@@ -31,9 +31,9 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
   '/': {
     title: 'GingerBros | Ginger Fizz & Ginger Tea from Thailand',
     description:
-      'Real ginger drinks made in Thailand. Ginger Fizz and Ginger Tea with fresh Thai ginger, real lime and low sugar. Order online, delivered nationwide.',
+      'Real ginger drinks made in Thailand. Try sparkling Ginger Fizz with fresh Thai ginger and real lime, or still Ginger Tea. Order online, delivered nationwide.',
     titleTh: 'GingerBros | น้ำขิงซ่าและชาขิง ผลิตในไทย',
-    descriptionTh: 'คิดแบบขิง ดื่มให้แตกต่าง น้ำขิงซ่าและชาขิงจากขิงไทยสด มะนาวแท้ หวานน้อย สั่งออนไลน์ส่งทั่วไทย',
+    descriptionTh: 'คิดแบบขิง ดื่มให้แตกต่าง น้ำขิงซ่าและชาขิงจากขิงไทยสด มะนาวแท้ สั่งออนไลน์ส่งทั่วไทย',
   },
   '/shop': {
     title: 'Shop Ginger Fizz, Ginger Tea & Multi-Buy Packs | GingerBros',
@@ -45,9 +45,9 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
   '/story': {
     title: 'Our Story: Rooted in Ginger, Made for Today | GingerBros',
     description:
-      'Why GingerBros exists: to make Thai ginger the drink you actually want to reach for. Fresh Thai ginger, real lime, low sugar, made in Thailand.',
+      'Why GingerBros exists: to make Thai ginger the drink you actually want to reach for. Fresh Thai ginger, real lime, made in Thailand.',
     titleTh: 'เรื่องราวของเรา | GingerBros',
-    descriptionTh: 'ทำไม GingerBros ถึงเกิดขึ้น: ทำให้ขิงไทยเป็นเครื่องดื่มที่คุณอยากหยิบ ขิงไทยสด มะนาวแท้ หวานน้อย ผลิตในประเทศไทย',
+    descriptionTh: 'ทำไม GingerBros ถึงเกิดขึ้น: ทำให้ขิงไทยเป็นเครื่องดื่มที่คุณอยากหยิบ ขิงไทยสด มะนาวแท้ ผลิตในประเทศไทย',
   },
   '/faq': {
     title: 'FAQ: Delivery, Subscriptions & Storage | GingerBros',
@@ -60,10 +60,10 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
   '/shipping': {
     title: 'Delivery in Thailand: Shipping & Cold-Chain | GingerBros',
     description:
-      'Delivery across Thailand for Ginger Fizz and Ginger Tea. ฿50 shipping, free over ฿500, dispatched Mon–Thu, with an optional cold-chain upgrade.',
+      'Delivery across Thailand for Ginger Fizz and Ginger Tea. ฿50 shipping, free from ฿500, dispatched Mon–Thu, with an optional cold-chain upgrade.',
     titleTh: 'จัดส่งทั่วไทย: ค่าส่งและ Cold-chain | GingerBros',
     descriptionTh:
-      'จัดส่ง Ginger Fizz และ Ginger Tea ทั่วประเทศไทย ค่าส่ง ฿50 ฟรีเมื่อสั่งเกิน ฿500 ส่งออกวันจันทร์–พฤหัสบดี พร้อมตัวเลือก Cold-chain',
+      'จัดส่ง Ginger Fizz และ Ginger Tea ทั่วประเทศไทย ค่าส่ง ฿50 ฟรีเมื่อสั่งครบ ฿500 ส่งออกวันจันทร์–พฤหัสบดี พร้อมตัวเลือก Cold-chain',
   },
   '/find-us': {
     title: 'Where to Buy GingerBros | Online, LINE, Shopee & Stockists',

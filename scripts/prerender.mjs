@@ -196,7 +196,7 @@ function llmsTxt(catalog, posts) {
   const lines = [
     '# GingerBros',
     '',
-    `> GingerBros makes real ginger drinks in Thailand. Tagline: "Think Ginger. Drink Different." Two drinks: Ginger Fizz (sparkling, fresh Thai ginger and real lime, low sugar${fizz ? `, ${baht(fizz)} per 330ml bottle` : ''}) and Ginger Tea · Thai Spice (still, real ginger slowly simmered with lemongrass, lime and spices, no artificial colours or flavours${tea ? `, ${baht(tea)} per 330ml bottle` : ''}). The drinks are not fermented. Sold online at gingerbrosshop.com with delivery across Thailand, plus LINE and Shopee.`,
+    `> GingerBros makes real ginger drinks in Thailand. Tagline: "Think Ginger. Drink Different." Two drinks: Ginger Fizz (sparkling, fresh Thai ginger and real lime${fizz ? `, ${baht(fizz)} per 330ml bottle` : ''}) and Ginger Tea · Thai Spice (still, real ginger slowly simmered with lemongrass, lime and spices, no artificial colours or flavours${tea ? `, ${baht(tea)} per 330ml bottle` : ''}). The drinks are not fermented. Sold online at gingerbrosshop.com with delivery across Thailand, plus LINE and Shopee.`,
     '',
     '## Shop',
     `- [Shop all drinks](${SITE}/shop): singles, 2/3/6-packs, Fizz & Tea mixed bundles, subscriptions. Multi-buy deals apply automatically in the cart.`,

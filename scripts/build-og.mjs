@@ -27,7 +27,7 @@ const img = async (name) => {
 
 const CARDS = [
   { id: 'default', title: 'Think Ginger.<br><em>Drink Different.</em>', sub: 'Ginger Fizz &amp; Ginger Tea · Made in Thailand', images: ['bottle-tea', 'bottle-fizz'], dark: true },
-  { id: 'ginger-fizz', title: 'Ginger<br><em>Fizz.</em>', sub: 'Fresh Thai ginger · Real lime · Low sugar · ฿140', images: ['bottle-fizz'] },
+  { id: 'ginger-fizz', title: 'Ginger<br><em>Fizz.</em>', sub: 'Fresh Thai ginger · Real lime · ฿140', images: ['bottle-fizz'] },
   { id: 'ginger-tea', title: 'Ginger<br><em>Tea.</em>', sub: 'Slow-simmered · Lemongrass · Thai spice · ฿119', images: ['bottle-tea'], dark: true },
   { id: 'ginger-fizz-2pack', title: 'Ginger Fizz<br><em>×2</em>', sub: '2 bottles for ฿260', images: ['ginger-fizz-2pack'], wide: true },
   { id: 'ginger-fizz-3pack', title: 'Ginger Fizz<br><em>×3</em>', sub: '3 bottles for ฿390', images: ['ginger-fizz-3pack'], wide: true },

@@ -1,6 +1,7 @@
 {
   "_comment": "Single source of truth for the brand-claim gate. Read by tests/unit/brand-claims.test.ts (source files) and scripts/audit-linkpage.mjs (the live/stored link page, which no test can see because it lives in Redis, not the repo). Append to `allowed` only for a legitimate use of a banned word, and keep the reason next to it in the test file.",
   "banned": [
+    { "source": "low[- ]((in|on) )?sugar|น้ำตาลต่ำ|หวานน้อย", "flags": "i" },
     { "source": "ferment", "flags": "i" },
     { "source": "prebiotic", "flags": "i" },
     { "source": "probiotic", "flags": "i" },
@@ -33,10 +34,6 @@
     { "source": "Fermented ginger beer became hugely popular in 18th-century England", "flags": "" },
     { "source": "\\*\\*Ginger beer\\*\\* stayed true to its roots: fermented", "flags": "" },
     { "source": "ginger ale.*little or no fermentation", "flags": "i" },
-    { "source": "3\\.5 g (per bottle|of prebiotic fibre|per 330ml bottle)", "flags": "i" },
-    { "source": "label: 'Prebiotic fibre'", "flags": "" },
-    { "source": "(contains|has) prebiotic fibre", "flags": "i" },
-    { "source": "Prebiotic fibre \\(owner-confirmed\\)", "flags": "" },
     { "source": "not here to sell you a remedy|like a (home )?remedy", "flags": "i" },
     { "source": "healthcare professional for personal guidance", "flags": "i" },
     { "source": "\\.digest\\('hex'\\)", "flags": "" },

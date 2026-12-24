@@ -97,7 +97,7 @@ export default function DrinkCard({ kind, options, review, priority, headingLeve
           alt={name}
           priority={priority}
           sizes={selected.bottles === 1 ? '(min-width: 768px) 140px, 80px' : '(min-width: 1024px) 560px, (min-width: 768px) 50vw, 100vw'}
-          className={`absolute inset-0 h-full w-full object-contain transition-transform duration-500 hover:scale-[1.03] ${selected.bottles === 1 ? 'px-6 py-8 md:py-12' : 'p-6 md:p-10'}`}
+          className={`absolute inset-0 h-full w-full object-contain transition-transform duration-500 hover:scale-[1.03] ${selected.bottles === 1 ? 'px-3 py-2 md:py-4' : 'p-6 md:p-10'}`}
         />
         {product.badge && (
           <span className="absolute left-5 top-5 rounded-full bg-charcoal px-3 py-1 font-body text-[11px] font-semibold uppercase tracking-[0.1em] text-ginger">

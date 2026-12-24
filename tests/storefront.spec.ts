@@ -9,16 +9,17 @@ test('home page loads with hero and shop sections', async ({ page }) => {
   await page.goto('/');
   await expect(page).toHaveTitle(/GingerBros/);
   await expect(page.locator('body')).toBeVisible();
-  await expect(page.locator('#hero').getByRole('heading', { name: /Think Ginger/i })).toBeVisible();
+  await expect(page.locator('#hero').getByRole('heading', { name: /Ginger Fizz/i })).toBeVisible();
   await expect(page.getByTestId('add-to-cart')).toBeVisible({ timeout: 15_000 });
 });
 
-test('hero shows both bottles', async ({ page }) => {
+test('hero leads with Fizz and offers Tea', async ({ page }) => {
   await page.goto('/');
   const hero = page.locator('#hero');
-  await expect(hero.getByRole('heading', { name: /Think Ginger/i })).toBeVisible();
+  await expect(hero.getByRole('heading', { name: /Ginger Fizz/i })).toBeVisible();
   await expect(hero.locator('img[alt*="Ginger Fizz bottle" i]')).toBeVisible();
-  await expect(hero.locator('img[alt*="Ginger Tea bottle" i]')).toBeVisible();
+  await expect(hero.getByRole('link', { name: /Shop Fizz.*฿140/ })).toHaveAttribute('href', '/product/ginger-fizz');
+  await expect(hero.getByRole('link', { name: /Ginger Tea/ })).toHaveAttribute('href', '/product/ginger-tea');
 });
 
 test('no fermentation or health claims on the homepage', async ({ page }) => {
@@ -35,7 +36,7 @@ test('pack picker switches the Fizz card to the 6-pack', async ({ page }) => {
 
 test('Thai homepage is served under /th', async ({ page }) => {
   await page.goto('/th');
-  await expect(page.locator('#hero h1')).toContainText('คิดแบบขิง');
+  await expect(page.locator('#hero h1')).toContainText('จินเจอร์');
   await expect(page.locator('html')).toHaveAttribute('lang', 'th');
 });
 
