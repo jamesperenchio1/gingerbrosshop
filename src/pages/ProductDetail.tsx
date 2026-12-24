@@ -10,7 +10,7 @@ import { useCatalog, defaultPrice, inlineProduct, intervalLabel, oneTimePrice, p
 import { usePlanQuery } from '@/lib/usePlanQuery';
 import { buildCartItem } from '@/lib/cartItem';
 import PlanPicker from '@/components/shop/PlanPicker';
-import { getDeliveryEstimateMessage, FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
 import { useBuyNow } from '@/lib/useBuyNow';
 import type { CartItem } from '@/types/cart';
 import { useRecentlyViewed, getRecentlyViewed } from '@/hooks/use-recently-viewed';
@@ -107,7 +107,7 @@ function NutritionPanel({ nutrition }: { nutrition: { label: string; value: stri
             <CheckCircle2 className="w-3.5 h-3.5 text-green-ink" /> Gluten-Free
           </span>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-soft-peach/70 text-[12px] font-medium text-deep-brown">
-            <Droplets className="w-3.5 h-3.5 text-amber" /> Low Sugar
+            <Droplets className="w-3.5 h-3.5 text-amber" /> Real lime
           </span>
         </div>
       </div>
@@ -199,7 +199,7 @@ function MixStrip({ products, currentId }: { products: CatalogProduct[]; current
   if (mixes.length === 0) return null;
   return (
     <div className="mb-6 rounded-2xl bg-cream px-4 py-3.5">
-      <p className="mb-2 font-body text-[12px] font-semibold uppercase tracking-[0.1em] text-rust">Mix Fizz &amp; Tea</p>
+      <p className="mb-2 font-body text-[12px] font-semibold uppercase tracking-[0.1em] text-earth">Mix Fizz &amp; Tea</p>
       <div className="flex flex-wrap gap-2">
         {mixes.map((o) => (
           <Link key={o.product.id} to={`/product/${o.product.id}`} className="rounded-full border-2 border-charcoal/15 bg-white px-3.5 py-1.5 font-body text-[13px] font-semibold text-deep-brown hover:border-charcoal">
@@ -220,9 +220,6 @@ export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const { plan, setPlanParam } = usePlanQuery();
   const { addItem, openCart } = useCart();
-  // Depends on the visitor's clock, so it can't be part of the prerendered HTML.
-  const [deliveryEstimate, setDeliveryEstimate] = useState('');
-  useEffect(() => setDeliveryEstimate(getDeliveryEstimateMessage()), []);
   // "Buy now" skips the cart: the Stripe session is created as soon as the
   // shopper shows intent (hover / touch / focus) so the click itself redirects.
   const { buyingNow, buyNow } = useBuyNow(id);
@@ -586,7 +583,7 @@ export default function ProductDetail() {
 
             {/* Brand (equipment) or Badge (drinks) */}
             {isEquipment && (
-              <span className="inline-flex items-center font-body font-semibold text-[11px] uppercase tracking-[0.1em] text-rust mb-3">
+              <span className="inline-flex items-center font-body font-semibold text-[11px] uppercase tracking-[0.1em] text-earth mb-3">
                 KegLand · Duotight
               </span>
             )}
@@ -798,14 +795,14 @@ export default function ProductDetail() {
             {/* Delivery estimate */}
             {!isEquipment && (
               <p className="font-body text-[13px] text-green-ink mb-6 min-h-[1.25rem]">
-                {deliveryEstimate}
+                {t('deliveryWindow')}
               </p>
             )}
 
             {/* Buying reassurance (drinks) */}
             {!isEquipment && (
               <ul className="mb-6 space-y-1.5 font-body text-[13px] text-earth">
-                <li>Free shipping over ฿{FREE_SHIPPING_THRESHOLD}, otherwise ฿50 flat. Dispatched Monday to Thursday.</li>
+                <li>{t('reassureShipping', { free: FREE_SHIPPING_THRESHOLD, fee: STANDARD_SHIPPING_FEE })}</li>
                 <li>Pay by card or PromptPay. Cold-chain delivery (insulated box with ice packs) is available at checkout.</li>
                 <li>Arrived damaged or wrong? Tell us within 24 hours and we will replace it or refund you.</li>
               </ul>

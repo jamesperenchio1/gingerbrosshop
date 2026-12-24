@@ -53,8 +53,8 @@ export default function Navigation() {
   const { toggleCart, totalItems } = useCart();
   const { t } = useI18n();
   const { pathname } = useLocation();
-  // The homepage hero is charcoal: the bar starts transparent with light text.
-  const dark = pathname === '/' && !scrolled && !mobileOpen;
+  // Keep the Fizz colour visible behind the navigation until scroll.
+  const transparent = pathname === '/' && !scrolled && !mobileOpen;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);
@@ -66,7 +66,7 @@ export default function Navigation() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- close the menu on navigation
   useEffect(() => setMobileOpen(false), [pathname]);
 
-  const ink = dark ? 'text-cream' : 'text-charcoal';
+  const ink = 'text-charcoal';
   const linkCls = ({ isActive }: { isActive: boolean }) =>
     `relative font-body text-[13px] font-semibold uppercase tracking-[0.1em] transition-colors ${ink} ${
       isActive ? 'after:absolute after:-bottom-1.5 after:left-0 after:h-0.5 after:w-full after:bg-ginger' : 'opacity-90 hover:opacity-100'
@@ -78,7 +78,7 @@ export default function Navigation() {
   return (
     <header
       className={`sticky top-0 z-50 transition-[background-color,box-shadow,height,margin] duration-300 ${
-        dark ? '-mb-[72px] h-[72px] bg-transparent' : '-mb-16 h-16 bg-warm-white/95 shadow-sm backdrop-blur-xl'
+        transparent ? '-mb-[72px] h-[72px] bg-transparent' : '-mb-16 h-16 bg-warm-white/95 shadow-sm backdrop-blur-xl'
       }`}
     >
       <nav aria-label="Main" className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6">
@@ -96,14 +96,14 @@ export default function Navigation() {
 
         <div className="flex items-center gap-3">
           <div className="hidden sm:block">
-            <LanguageToggle dark={dark} />
+            <LanguageToggle dark={false} />
           </div>
           <button
             type="button"
             onClick={toggleCart}
             data-testid="cart-button"
             aria-label={t('cart')}
-            className={`relative flex items-center gap-2 rounded-full px-3 py-2 font-body text-[13px] font-semibold uppercase tracking-[0.1em] ${dark ? 'bg-cream/10 text-cream hover:bg-cream/20' : 'bg-charcoal text-cream hover:bg-deep-brown'}`}
+            className={`relative flex items-center gap-2 rounded-full px-3 py-2 font-body text-[13px] font-semibold uppercase tracking-[0.1em] bg-charcoal text-cream hover:bg-deep-brown`}
           >
             <CartIcon className="h-5 w-5" />
             <span className="hidden sm:inline">{t('cart')}</span>

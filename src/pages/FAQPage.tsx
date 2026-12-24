@@ -59,7 +59,7 @@ const FAQS: FAQItem[] = [
     {
       icon: <FlaskConical className="w-6 h-6 text-amber" />,
       q: 'What is in Ginger Fizz and Ginger Tea?',
-      a: 'Ginger Fizz is made with fresh Thai ginger and real lime, and it is low in sugar. Ginger Tea · Thai Spice is real ginger slowly simmered with lemongrass, lime and spices, with no artificial colours or flavours. The full ingredient list and allergen information are printed on every bottle.',
+      a: 'Ginger Fizz is made with fresh Thai ginger and real lime. Ginger Tea · Thai Spice is real ginger slowly simmered with lemongrass, lime and spices, with no artificial colours or flavours. The full ingredient list and allergen information are printed on every bottle.',
       category: 'product',
     },
     {
@@ -126,7 +126,7 @@ const FAQS: FAQItem[] = [
     {
       icon: <Truck className="w-6 h-6 text-amber" />,
       q: 'How much is shipping?',
-      a: 'Standard shipping is a flat ฿50 nationwide. Free on orders over ฿500. A cold-chain upgrade is available for an additional ฿100.',
+      a: 'Standard shipping is a flat ฿50 nationwide. Free on orders of ฿500 or more. A cold-chain upgrade is available for an additional ฿100.',
       category: 'shipping',
     },
     {

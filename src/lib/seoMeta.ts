@@ -19,7 +19,7 @@ export function drinkSeo(id: string, name: string): { title: string; description
     case 'fizz':
       return {
         title: `${name} | Thai Ginger Soda`,
-        description: `${name}: sparkling ginger soda with fresh Thai ginger, real lime and low sugar. Order online, delivered across Thailand.`,
+        description: `${name}: sparkling ginger soda with fresh Thai ginger, real lime. Order online, delivered across Thailand.`,
       };
     case 'tea':
       return {

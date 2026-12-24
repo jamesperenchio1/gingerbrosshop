@@ -283,7 +283,7 @@ Thailand is one of the world's notable ginger producers, and much of the crop is
     readTime: '5 min',
     icon: ChefHat,
     tags: ['cocktail', 'vodka', 'classic'],
-    content: `The Moscow Mule is one of the simplest cocktails in the canon, vodka, lime, ginger, which is exactly why the *quality* of each part matters so much. There is nowhere to hide. A great Mule lives or dies on its ginger, and fresh Thai ginger with real lime brings a bite that mass-market ginger sodas simply cannot match. Most commercial mules lean on sweet, one-note ginger beer; ours leans on a bright, low-sugar fizz that lets the lime and vodka breathe.
+    content: `The Moscow Mule is one of the simplest cocktails in the canon, vodka, lime, ginger, which is exactly why the *quality* of each part matters so much. There is nowhere to hide. A great Mule lives or dies on its ginger, and fresh Thai ginger with real lime brings a bite that mass-market ginger sodas simply cannot match. Most commercial mules lean on sweet, one-note ginger beer; ours leans on a bright fizz that lets the lime and vodka breathe.
 
 ## A little history
 
@@ -561,7 +561,7 @@ Fermented ginger beer became hugely popular in 18th-century England, brewed from
 
 ## A split in the family tree
 
-Here is a distinction worth knowing, because the two are constantly confused. "Ginger beer" and "ginger ale" parted ways over time. **Ginger beer** stayed true to its roots: fermented, cloudy, assertive and spicy. **Ginger ale** emerged in the 19th century as something different, the famous pale, "dry" style was perfected in Canada, and became a clearer, sweeter, simply carbonated soft drink with little or no fermentation. GingerBros takes the best of both and goes its own way: not fermented, made with fresh Thai ginger and real lime, low in sugar and unafraid of real heat.
+Here is a distinction worth knowing, because the two are constantly confused. "Ginger beer" and "ginger ale" parted ways over time. **Ginger beer** stayed true to its roots: fermented, cloudy, assertive and spicy. **Ginger ale** emerged in the 19th century as something different, the famous pale, "dry" style was perfected in Canada, and became a clearer, sweeter, simply carbonated soft drink with little or no fermentation. GingerBros takes the best of both and goes its own way: not fermented, made with fresh Thai ginger and real lime. Expect real heat.
 
 ## Spread across the world
 
@@ -778,7 +778,7 @@ Do not apologise with the price. A zero-proof drink should cost roughly 70–80%
 ## Three builds that work
 
 **The Spicy Ginger Lemonade**
-Fresh lemon juice, honey syrup, GingerBros, mint. Bright, refreshing, and low in sugar.
+Fresh lemon juice, honey syrup, GingerBros, mint. Bright and refreshing.
 
 **The Ginger Shrub**
 GingerBros topped with a house shrub or drinking vinegar and soda water. Tart, complex, and conversation-worthy.
@@ -1574,8 +1574,8 @@ export default function BlogPage() {
               <h3 className="font-display font-bold text-deep-brown text-2xl mb-2">{L('Taste the difference', 'ลองความต่าง')}</h3>
               <p className="font-body text-earth mb-6 max-w-[420px] mx-auto">
                 {L(
-                  'Fresh Thai ginger, real lime, low sugar. Grab a bottle and try it for yourself.',
-                  'ขิงไทยสด มะนาวแท้ น้ำตาลต่ำ หยิบขวดหนึ่งมาลองด้วยตัวเอง'
+                  'Fresh Thai ginger, real lime. Grab a bottle and try it for yourself.',
+                  'ขิงไทยสด มะนาวแท้ หยิบขวดหนึ่งมาลองด้วยตัวเอง'
                 )}
               </p>
               <button

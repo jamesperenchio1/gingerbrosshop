@@ -18,7 +18,7 @@ import { useCart } from '@/context/CartContext';
 import { useI18n } from '@/context/I18nContext';
 import { defaultPrice, inlineProduct, intervalLabel, planName, planParam, resolvePlanPrice, stockStatus, useCatalog, type CatalogPrice } from '@/lib/catalog';
 import { usePlanQuery } from '@/lib/usePlanQuery';
-import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, getDeliveryEstimate } from '@/constants/store';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE } from '@/constants/store';
 import { useProductReviews } from '@/lib/reviews';
 import { reviewFamily } from '@/lib/reviewFamily';
 import { buildCartItem } from '@/lib/cartItem';
@@ -51,7 +51,7 @@ export default function ThaiProductPage() {
   const [giftName, setGiftName] = useState('');
   const [giftEmail, setGiftEmail] = useState('');
   const [giftMessage, setGiftMessage] = useState('');
-  const [deliveryEstimate, setDeliveryEstimate] = useState('');
+  const deliveryEstimate = t('deliveryWindow');
   const { buyingNow, buyNow } = useBuyNow(id);
   const [showSticky, setShowSticky] = useState(false);
   const ctaRef = useRef<HTMLDivElement>(null);
@@ -64,26 +64,6 @@ export default function ThaiProductPage() {
   const inline = products.length === 0 ? inlineProduct(id) : null;
   const catalogue = inline ? [inline] : products;
   const { reviews, average, count } = useProductReviews(id);
-
-  // Depends on the visitor's clock, so it is filled in after mount instead of
-  // during render (the prerendered HTML has no delivery date).
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const est = getDeliveryEstimate();
-      const date = est.date.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' });
-      setDeliveryEstimate(
-        est.afterCutoff
-          ? t('deliverByNow', { date })
-          : t('deliverByWithin', {
-              n: est.hours > 0
-                ? t('durationHours', { h: est.hours, m: est.minutes })
-                : t('durationMinutes', { m: est.minutes }),
-              date,
-            }),
-      );
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [t]);
 
   const product = catalogue.find((p) => p.id === id);
   const kind = product ? drinkKind(product) : null;

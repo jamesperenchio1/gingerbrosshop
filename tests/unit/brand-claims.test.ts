@@ -1,7 +1,5 @@
 /**
- * GingerBros drinks are not fermented. The one allowed health-adjacent claim
- * is prebiotic fibre (owner-confirmed), in the exact phrasings listed under
- * ALLOWED below. `npm run build` runs this first
+ * GingerBros drinks are not fermented. Fibre claims are on hold for both drinks. `npm run build` runs this first
  * (`check:claims`), so any of that copy creeping back into storefront source,
  * meta or public files fails the deploy.
  *

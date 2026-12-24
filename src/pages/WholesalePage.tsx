@@ -663,7 +663,7 @@ export default function WholesalePage() {
   const products = [
     {
       product: 'Ginger Fizz',
-      what: t('Sparkling ginger drink. Fresh Thai ginger, real lime, low sugar. Best served ice cold, or in cocktails and mocktails.'),
+      what: t('Sparkling ginger drink. Fresh Thai ginger, real lime. Best served ice cold, or in cocktails and mocktails.'),
     },
     {
       product: 'Ginger Tea · Thai Spice',

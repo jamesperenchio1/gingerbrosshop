@@ -12,7 +12,7 @@ export const HOME_FAQ: Record<Locale, HomeFaqItem[]> = {
   en: [
     {
       q: 'What does Ginger Fizz taste like?',
-      a: 'Sparkling, bright and lime-forward, with a proper ginger kick from fresh Thai ginger. Think a crisp ginger soda that actually tastes of ginger, low in sugar and best served ice-cold.',
+      a: 'Sparkling, bright and lime-forward, with a proper ginger kick from fresh Thai ginger. Think a crisp ginger soda that actually tastes of ginger, best served ice-cold.',
     },
     {
       q: 'What is the difference between Ginger Fizz and Ginger Tea?',
@@ -20,7 +20,7 @@ export const HOME_FAQ: Record<Locale, HomeFaqItem[]> = {
     },
     {
       q: 'How does delivery work, and can I get it cold?',
-      a: 'We ship across Thailand by courier, dispatching Monday to Thursday, usually arriving in 2–4 business days. Shipping is ฿50 and free on orders over ฿500. For hot days or longer routes, add cold-chain delivery at checkout (+฿100): your bottles travel in an insulated box with ice packs.',
+      a: 'We ship across Thailand by courier, dispatching Monday to Thursday, usually arriving in 2–4 business days. Shipping is ฿50 and free on orders of ฿500 or more. For hot days or longer routes, add cold-chain delivery at checkout (+฿100): your bottles travel in an insulated box with ice packs.',
     },
     {
       q: 'Do I need to keep it in the fridge?',
@@ -38,7 +38,7 @@ export const HOME_FAQ: Record<Locale, HomeFaqItem[]> = {
   th: [
     {
       q: 'Ginger Fizz รสชาติเป็นอย่างไร?',
-      a: 'ซ่าสดชื่น เปรี้ยวมะนาวนำ และมีความเผ็ดร้อนของขิงไทยสดอย่างชัดเจน เหมือนโซดาขิงที่รสขิงจริง ๆ หวานน้อย อร่อยที่สุดเมื่อแช่เย็นจัด',
+      a: 'ซ่าสดชื่น เปรี้ยวมะนาวนำ และมีความเผ็ดร้อนของขิงไทยสดอย่างชัดเจน เหมือนโซดาขิงที่รสขิงจริง ๆ อร่อยที่สุดเมื่อแช่เย็นจัด',
     },
     {
       q: 'Ginger Fizz กับ Ginger Tea ต่างกันอย่างไร?',
@@ -46,7 +46,7 @@ export const HOME_FAQ: Record<Locale, HomeFaqItem[]> = {
     },
     {
       q: 'จัดส่งอย่างไร และสั่งแบบแช่เย็นได้ไหม?',
-      a: 'เราจัดส่งทั่วประเทศไทยด้วยบริษัทขนส่ง ส่งออกวันจันทร์ถึงพฤหัสบดี โดยปกติถึงใน 2–4 วันทำการ ค่าส่ง ฿50 ฟรีเมื่อสั่งเกิน ฿500 ถ้าอากาศร้อนหรือเส้นทางไกล เลือกส่งแบบ Cold-chain ตอนชำระเงินได้ (+฿100) ขวดจะมาในกล่องกันความร้อนพร้อมน้ำแข็ง',
+      a: 'เราจัดส่งทั่วประเทศไทยด้วยบริษัทขนส่ง ส่งออกวันจันทร์ถึงพฤหัสบดี โดยปกติถึงใน 2–4 วันทำการ ค่าส่ง ฿50 ฟรีเมื่อสั่งครบ ฿500 ถ้าอากาศร้อนหรือเส้นทางไกล เลือกส่งแบบ Cold-chain ตอนชำระเงินได้ (+฿100) ขวดจะมาในกล่องกันความร้อนพร้อมน้ำแข็ง',
     },
     {
       q: 'ต้องเก็บในตู้เย็นไหม?',
@@ -67,7 +67,7 @@ export const COMPARE_COPY = {
   en: {
     label: 'Fizz or Tea?',
     title: 'Pick your pour.',
-    sub: 'Both are made with real ginger and low on sugar, but they drink very differently.',
+    sub: 'Both are made with real ginger, but they drink very differently.',
     fizz: {
       name: 'Ginger Fizz',
       tag: 'Sparkling · Lime-forward · Big ginger kick',
@@ -86,7 +86,7 @@ export const COMPARE_COPY = {
   th: {
     label: 'Fizz หรือ Tea?',
     title: 'เลือกแก้วที่ใช่',
-    sub: 'ทั้งสองรสทำจากขิงแท้และหวานน้อย แต่ดื่มแล้วให้ความรู้สึกต่างกัน',
+    sub: 'ทั้งสองรสทำจากขิงแท้ แต่ดื่มแล้วให้ความรู้สึกต่างกัน',
     fizz: {
       name: 'Ginger Fizz',
       tag: 'ซ่า · เปรี้ยวมะนาวนำ · ขิงจัดจ้าน',

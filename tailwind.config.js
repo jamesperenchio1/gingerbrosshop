@@ -18,7 +18,7 @@ module.exports = {
         'warm-white': '#FDF8F0',
         earth: '#5C3D1E',
         'accent-green': '#6B8E4E',
-        'green-ink': '#4F6E36',
+        'green-ink': '#385821',
         'grab-green': '#00B14F',
         'soft-peach': '#F0D4A8',
         charcoal: '#1E1A17',

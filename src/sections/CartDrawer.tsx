@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { CloseIcon, TrashIcon, LockIcon, ShoppingBagIcon, PlusIcon, MinusIcon } from '@/components/Icons';
 import { PENDING_SUBSCRIPTION_CHECKOUT_KEY, REFERRAL_CODE_STORAGE_KEY, startCheckout, checkoutAttemptId } from '@/lib/checkout';
-import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, CURRENCY_SYMBOL, getDeliveryEstimate } from '@/constants/store';
+import { FREE_SHIPPING_THRESHOLD, STANDARD_SHIPPING_FEE, CURRENCY_SYMBOL } from '@/constants/store';
 import { useI18n } from '@/context/I18nContext';
 import OrderOnLine from '@/components/OrderOnLine';
 import { checkoutErrorMessage } from '@/lib/checkoutError';
@@ -79,22 +79,6 @@ export default function CartDrawer() {
   const { t, locale } = useI18n();
   // Stripe product names are English; show the Thai name for the packs we have one for.
   const itemName = (item: CartItem) => t(item.name);
-  // Delivery promise, formatted in the shopper's language: `en-GB` reads
-  // "Tuesday 1 Dec", `th-TH` reads "วันอังคาร 1 ธ.ค.". The drawer only ever
-  // renders on the client (it bails out before mount), so reading the clock
-  // here can't desync a prerendered page.
-  const estimate = getDeliveryEstimate();
-  const estimatedDate = estimate.date.toLocaleDateString(locale === 'th' ? 'th-TH' : 'en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'short',
-  });
-  const withinLabel = estimate.hours > 0
-    ? t('durationHours', { h: estimate.hours, m: estimate.minutes })
-    : t('durationMinutes', { m: estimate.minutes });
-  const deliveryMessage = estimate.afterCutoff
-    ? t('deliverByNow', { date: estimatedDate })
-    : t('deliverByWithin', { n: withinLabel, date: estimatedDate });
   const drawerRef = useRef<HTMLDivElement>(null);
   const { products } = useCatalog();
   const addProduct = useAddProduct();
@@ -473,7 +457,7 @@ export default function CartDrawer() {
                 <span>-{CURRENCY_SYMBOL}{smallOrderShown}</span>
               </div>
             )}
-            {!hasMixedCart && dealHint && (() => {
+            {!hasMixedCart && !hasSubscription && !promoAmount && bottleCount < 3 && dealHint && (() => {
               const single = products.find((p) => p.id === (dealHint.kind === 'fizz' ? 'ginger-fizz' : 'ginger-tea'));
               // Never upsell a bottle we can't sell.
               if (!single || stockStatus(single) === 'out_of_stock') return null;
@@ -530,19 +514,19 @@ export default function CartDrawer() {
                 </div>
                 <div className="flex items-center justify-between border-t border-soft-peach/60 pt-3">
                   <span className="font-body text-[15px] font-semibold text-earth">{t('total')}</span>
-                  <span className="font-display text-xl font-semibold text-deep-brown">{CURRENCY_SYMBOL}{orderTotal}</span>
+                  <span aria-live="polite" className="font-display text-xl font-semibold text-deep-brown">{CURRENCY_SYMBOL}{orderTotal}</span>
                 </div>
               </>
             )}
 
             {/* Delivery estimate */}
             <p className="font-body text-[12px] text-green-ink">
-              {deliveryMessage}
+              {t('deliveryWindow')}
             </p>
 
             {/* Free shipping progress — subscriptions already deliver free, so
                 the nudge would contradict the free delivery shown above. */}
-            {!hasSubscription && !promoCoversShipping && dealSubtotal < FREE_SHIPPING_THRESHOLD && (
+            {!hasSubscription && !promoCoversShipping && !smallOrderShown && dealSubtotal < FREE_SHIPPING_THRESHOLD && (
               <div className="bg-cream rounded-xl px-4 py-3">
                 <p className="font-body text-[13px] text-earth mb-2">
                   {t('freeShippingAddMore').split('{n}').flatMap((part, i) => i === 0
