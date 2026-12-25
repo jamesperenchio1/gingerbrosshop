@@ -141,3 +141,10 @@ html.gb-early-pending body::after {
 @keyframes gb-early-spin {
   to { transform: rotate(360deg); }
 }
+
+@keyframes hero-float {
+  to { transform: translateY(-14px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-float { animation: hero-float 2.4s ease-in-out infinite alternate; }
+}
